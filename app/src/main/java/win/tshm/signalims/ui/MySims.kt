@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import win.tshm.signalims.control.NO_WIFI
 import win.tshm.signalims.control.Identity
 import win.tshm.signalims.control.ImsEvents
+import win.tshm.signalims.control.LiveIms
+import win.tshm.signalims.control.voiceReading
 import win.tshm.signalims.control.OfflineReading
 import win.tshm.signalims.control.LineState
 import win.tshm.signalims.control.offlineReading
@@ -200,7 +202,8 @@ internal fun MySims(
     var selected by remember { mutableIntStateOf(-1) }
     val sim = items.firstOrNull { it.subId == selected } ?: items.firstOrNull()
     val identity = sim?.identity
-    val event by ImsEvents.latest.collectAsStateWithLifecycle()
+    val latest by ImsEvents.latest.collectAsStateWithLifecycle()
+    val event = latest?.takeIf { it.identity == identity }
     var reading by remember(identity, wifi, revision, event) { mutableStateOf<OfflineReading?>(null) }
     val observed = identity?.takeIf { visible && requested }
     DisposableEffect(controller, observed) {
@@ -208,6 +211,22 @@ internal fun MySims(
     }
     LaunchedEffect(controller, observed, control.connected, control.connectPort) {
         if (observed != null) controller.observe(observed)
+    }
+
+    // Transport changes can arrive well after Wi-Fi is back, or without
+    // a default network change at all. Cancel on pause or on a newer event.
+    LaunchedEffect(resumed, identity, wifi, event, revision, control.connected) {
+        if (!resumed || !control.connected || wifi != WifiPhase.ONLINE ||
+            event == null || identity == null) return@LaunchedEffect
+        val fresh = withContext(Dispatchers.IO) {
+            try { context.voiceReading(identity, event) } catch (_: RuntimeException) { null }
+        } ?: return@LaunchedEffect
+        reading = fresh
+        if (event.registered == true && (event.voice == null ||
+                (event.voice && fresh.snapshot.confirmedVoice == 0))) {
+            delay(900)
+            controller.confirmEvent(event)
+        }
     }
 
     // Only consult the selected subscription. A change to its event invalidates a
@@ -265,7 +284,17 @@ internal fun MySims(
             settling = false
         }
     }
-    val checking = wifi == WifiPhase.CHECKING || (settling && local == null && control.connected)
+    val transitioning = event != null && event.registered == null &&
+        event.observedAt >= (line?.checkedAt ?: 0L)
+    var pending by remember(transitioning, identity) { mutableStateOf(transitioning) }
+    LaunchedEffect(transitioning, identity) {
+        if (transitioning) {
+            delay(6000)
+            pending = false
+        }
+    }
+    val checking = wifi == WifiPhase.CHECKING || pending ||
+        (settling && local?.snapshot?.registered == null && control.connected)
     if (control.connected && sim != null && line != null) {
         Column(Modifier.fillMaxSize()) {
             if (items.size > 1) {
@@ -279,7 +308,7 @@ internal fun MySims(
             }
             key(sim.subId, sim.slot) {
                 val display = if (wifi == WifiPhase.OFFLINE) line.offline(local)
-                    else line
+                    else line.withEvent(identity, event, reading)
                 CarrierEditor(sim, display, control, controller, reload, { onNetwork(sim.subId) },
                     hasSecondSim = items.size > 1, checking = checking)
             }
@@ -333,4 +362,16 @@ internal fun LineState.offline(reading: OfflineReading?): LineState {
     return copy(blocked = NO_WIFI, registered = live?.registered,
         wifiVoice = live?.wifiVoice, lteVoice = live?.lteVoice, nrVoice = live?.nrVoice,
         offlineLive = live?.registered != null, checkedAt = reading?.at ?: checkedAt)
+}
+
+// Overlay voice evidence only. Keep the saved profile and draft independent
+// from registration, and hide the previous route while a new event is read.
+internal fun LineState.withEvent(id: Identity?, event: LiveIms?, reading: OfflineReading?): LineState {
+    if (id == null || event == null || event.identity != id || slot != id.slot ||
+        event.observedAt < (checkedAt ?: 0L)) return this
+    val fresh = reading?.takeIf { it.id == id && it.at == event.observedAt &&
+        it.snapshot.registered == event.registered }?.snapshot
+    return copy(registered = fresh?.registered, lteVoice = fresh?.lteVoice,
+        wifiVoice = fresh?.wifiVoice, nrVoice = fresh?.nrVoice,
+        checkedAt = if (fresh == null) checkedAt else event.observedAt)
 }

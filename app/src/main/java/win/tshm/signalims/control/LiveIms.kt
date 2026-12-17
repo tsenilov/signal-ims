@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal enum class Bearer { CELL, WIFI, OTHER }
 internal data class LiveIms(
     val identity: Identity,
-    val registered: Boolean,
+    val registered: Boolean?,
     val bearer: Bearer?,
     val voice: Boolean?,
     val observedAt: Long,
@@ -30,7 +30,7 @@ internal data class LiveIms(
         val wifi = bearer == Bearer.WIFI
         val lte = voiceNetwork == TelephonyManager.NETWORK_TYPE_LTE
         val nr = voiceNetwork == TelephonyManager.NETWORK_TYPE_NR
-        val ready = registered && voice == true
+        val ready = registered == true && voice == true
         return Snapshot(null, null, registered,
             if (voice == null || (cell && !lte && !nr)) null else ready && cell && lte,
             if (voice == null) null else ready && wifi,
@@ -78,7 +78,7 @@ internal object ImsEvents {
     @Synchronized private fun publish(source: Listener) {
         if (current !== source || !source.enabled || wanted != source.id) return
         val registered = source.registered
-        data.value = if (registered == null) null else LiveIms(
+        data.value = LiveIms(
             source.id, registered, source.bearer, source.voice, System.currentTimeMillis())
     }
 
@@ -117,9 +117,11 @@ internal object ImsEvents {
         var voice: Boolean? = null
 
         private fun record(active: Boolean?, network: Bearer? = null) {
+            // The capability may arrive before the first registration, but a
+            // confirmed capability on a previous transport cannot be reused.
+            if (active != true || (bearer != null && network != bearer)) voice = null
             registered = active
             bearer = network
-            if (active == false) voice = null
             publish(this)
         }
         val registration = object : RegistrationManager.RegistrationCallback() {
@@ -165,13 +167,17 @@ internal fun Identity.stillActive(lines: () -> List<Identity>): Boolean = try {
     false
 }
 
+internal fun Context.voiceReading(id: Identity, event: LiveIms): OfflineReading? {
+    if (event.identity != id || !id.stillActive { activeLines() }) return null
+    val phone = getSystemService(TelephonyManager::class.java)?.createForSubscriptionId(id.subId)
+    val network = try { phone?.voiceNetworkType ?: 0 } catch (_: RuntimeException) { 0 }
+    return OfflineReading(id, event.snapshot(network), event.observedAt)
+}
+
 internal fun Context.offlineReading(id: Identity, event: LiveIms?, since: Long): OfflineReading? {
+    if (event != null && event.accepted(id, since)) return voiceReading(id, event)
     if (!id.stillActive { activeLines() }) return null
     val phone = getSystemService(TelephonyManager::class.java)?.createForSubscriptionId(id.subId) ?: return null
-    if (event != null && event.accepted(id, since)) {
-        val network = try { phone.voiceNetworkType } catch (_: RuntimeException) { 0 }
-        return OfflineReading(id, event.snapshot(network), event.observedAt)
-    }
     // Some releases expose the subscription-specific read to ordinary apps.
     // Respect platform filtering. The legacy method also returns false on IPC
     // errors, so a negative answer cannot prove lack of registration.

@@ -123,7 +123,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
             }
             Column(Modifier.weight(1f).padding(start = 14.dp, end = 2.dp)) {
                 val title = when {
-                    checking -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
+                    checking -> localized(R.string.voice_switching, "Переключаем сеть…")
                     paused -> localized(R.string.check_paused, "Проверка приостановлена")
                     else -> voice.voiceTitle()
                 }

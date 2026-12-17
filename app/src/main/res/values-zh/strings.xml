@@ -317,8 +317,8 @@
     <string name="update_open_permission_settings">"开放权限设置"</string>
     <string name="update_install_1">"安装 %1$s"</string>
     <string name="update_wait_for_the_sim_operation_to">"等待SIM操作完成."</string>
-    <string name="update_download_over_wi_fi">"通过Wi-Fi下载"</string>
-    <string name="update_github_source">"GitHub Releases · 点按安装"</string>
+    <string name="update_download_over_wi_fi">"通过 Wi-Fi 自动下载"</string>
+    <string name="update_github_source">"确认后安装"</string>
     <string name="update_enable_notifications">"启用通知"</string>
     <string name="update_check_now">"现在查看"</string>
     <string name="update_last_check">"最后一次检查 "</string>
@@ -413,4 +413,9 @@
     <string name="restore_result">"上次自动恢复"</string>
     <string name="offline_no_ims">"没有实时 IMS 数据。请先连接 Wi-Fi 并打开应用。"</string>
     <string name="update_release_notes">"更新内容"</string>
+    <string name="update_no_wifi">"请连接 Wi-Fi 以检查更新。"</string>
+    <string name="update_withdrawn">"版本已更改或不可用，请重新检查。"</string>
+    <string name="update_attempt">"上次尝试"</string>
+    <string name="update_success">"上次成功检查"</string>
+    <string name="voice_switching">"正在切换网络…"</string>
 </resources>

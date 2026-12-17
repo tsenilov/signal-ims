@@ -317,8 +317,8 @@
     <string name="update_open_permission_settings">"Setelan izin terbuka"</string>
     <string name="update_install_1">"Instal %1$s"</string>
     <string name="update_wait_for_the_sim_operation_to">"Tunggu operasi SIM selesai."</string>
-    <string name="update_download_over_wi_fi">"Unduh melalui Wi-Fi"</string>
-    <string name="update_github_source">"GitHub Releases · Ketuk untuk memasang"</string>
+    <string name="update_download_over_wi_fi">"Unduh otomatis lewat Wi-Fi"</string>
+    <string name="update_github_source">"Pasang setelah dikonfirmasi"</string>
     <string name="update_enable_notifications">"Memungkinkan pemberitahuan"</string>
     <string name="update_check_now">"Periksa sekarang"</string>
     <string name="update_last_check">"Cek terakhir "</string>
@@ -413,4 +413,9 @@
     <string name="restore_result">"Pemulihan otomatis terakhir"</string>
     <string name="offline_no_ims">"Data IMS tidak tersedia. Buka aplikasi dengan Wi-Fi terlebih dahulu."</string>
     <string name="update_release_notes">"Yang baru"</string>
+    <string name="update_no_wifi">"Hubungkan ke Wi-Fi untuk memeriksa pembaruan."</string>
+    <string name="update_withdrawn">"Rilis berubah atau tidak tersedia. Periksa lagi."</string>
+    <string name="update_attempt">"Upaya terakhir"</string>
+    <string name="update_success">"Pemeriksaan terakhir yang berhasil"</string>
+    <string name="voice_switching">"Beralih jaringan…"</string>
 </resources>

@@ -317,8 +317,8 @@
     <string name="update_open_permission_settings">"Налады адкрытых дазволаў"</string>
     <string name="update_install_1">"Устаноўка %1$s"</string>
     <string name="update_wait_for_the_sim_operation_to">"Пачакайце, пакуль SIM-аперацыя скончыцца."</string>
-    <string name="update_download_over_wi_fi">"Загрузка праз Wi-Fi"</string>
-    <string name="update_github_source">"GitHub Releases · Усталёўка па націску"</string>
+    <string name="update_download_over_wi_fi">"Аўтазагрузка праз Wi-Fi"</string>
+    <string name="update_github_source">"Усталяванне пасля пацвярджэння"</string>
     <string name="update_enable_notifications">"Дазволіць паведамленні"</string>
     <string name="update_check_now">"Праверце цяпер"</string>
     <string name="update_last_check">"Апошняя праверка "</string>
@@ -413,4 +413,9 @@
     <string name="restore_result">"Апошняе аўтаматычнае аднаўленне"</string>
     <string name="offline_no_ims">"Няма даных IMS. Спачатку адкрыйце праграму з Wi-Fi."</string>
     <string name="update_release_notes">"Што новага"</string>
+    <string name="update_no_wifi">"Падключыцеся да Wi-Fi для праверкі абнаўленняў."</string>
+    <string name="update_withdrawn">"Версія змянілася або недаступная. Праверце яшчэ раз."</string>
+    <string name="update_attempt">"Апошняя спроба"</string>
+    <string name="update_success">"Паспяховая праверка"</string>
+    <string name="voice_switching">"Пераключаем сетку…"</string>
 </resources>

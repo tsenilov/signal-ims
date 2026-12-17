@@ -317,8 +317,8 @@
     <string name="update_open_permission_settings">"Paramètres d\' ouverture des autorisations"</string>
     <string name="update_install_1">"Installez %1$s"</string>
     <string name="update_wait_for_the_sim_operation_to">"Attendez que l\'opération SIM soit terminée."</string>
-    <string name="update_download_over_wi_fi">"Télécharger par Wi-Fi"</string>
-    <string name="update_github_source">"GitHub Releases · Appuyez pour installer"</string>
+    <string name="update_download_over_wi_fi">"Téléchargement auto en Wi-Fi"</string>
+    <string name="update_github_source">"Installation après confirmation"</string>
     <string name="update_enable_notifications">"Activer les notifications"</string>
     <string name="update_check_now">"Vérifiez maintenant"</string>
     <string name="update_last_check">"Dernière vérification "</string>
@@ -413,4 +413,9 @@
     <string name="restore_result">"Dernière restauration automatique"</string>
     <string name="offline_no_ims">"Données IMS indisponibles. Ouvrez d’abord l’appli en Wi-Fi."</string>
     <string name="update_release_notes">"Nouveautés"</string>
+    <string name="update_no_wifi">"Connectez-vous au Wi-Fi pour rechercher des mises à jour."</string>
+    <string name="update_withdrawn">"La version a changé ou est indisponible. Relancez la recherche."</string>
+    <string name="update_attempt">"Dernière tentative"</string>
+    <string name="update_success">"Dernière vérification réussie"</string>
+    <string name="voice_switching">"Changement de réseau…"</string>
 </resources>

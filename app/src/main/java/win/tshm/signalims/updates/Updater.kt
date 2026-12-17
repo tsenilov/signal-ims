@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import win.tshm.signalims.BuildConfig
 import win.tshm.signalims.MainActivity
 import win.tshm.signalims.R
@@ -44,6 +43,8 @@ internal data class UpdateState(
     val progress: Int? = null,
     val message: String? = null,
     val last: Long = 0,
+    val attempted: Long = 0,
+    val failure: CheckResult? = null,
 )
 
 internal object Updater {
@@ -58,12 +59,15 @@ internal object Updater {
         val prefs = app.options()
         val cached = prefs.getString("ready", null)?.let { runCatching { Release.parse(it) }.getOrNull() }
         val release = cached?.takeIf { it.code > BuildConfig.VERSION_CODE && it.file(app).length() == it.size }
-        if (cached != null && release == null) {
-            cached.file(app).delete()
+        if (prefs.contains("ready") && release == null) {
+            cached?.file(app)?.delete()
             prefs.edit().remove("ready").apply()
             app.getSystemService(NotificationManager::class.java)?.cancel(NOTICE)
         }
-        data.value = UpdateState(automatic = prefs.getBoolean("auto",true),
+        cleanUpdates(java.io.File(app.cacheDir, "updates"), release?.filename)
+        val failure = CheckResult.entries.firstOrNull { it.name == prefs.getString("failure", null) }
+        data.value = UpdateState(attempted = prefs.getLong("attempted", 0), failure = failure,
+            message = failure?.let { explanation(it) }, automatic = prefs.getBoolean("auto",true),
             ready = release, last = prefs.getLong("githubLast",0))
         initialized = true
     }
@@ -84,7 +88,7 @@ internal object Updater {
         wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<HomeCheck>(SIX_HOURS, TimeUnit.HOURS)
                 .setConstraints(limits).setInitialDelay(SIX_HOURS, TimeUnit.HOURS).build())
-        if (System.currentTimeMillis() - data.value.last !in 0L..900_000L) {
+        if (System.currentTimeMillis() - maxOf(data.value.last, data.value.attempted) !in 0L..900_000L) {
             wm.enqueueUniqueWork(START, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<HomeCheck>()
                 .setConstraints(limits).build())
         }
@@ -98,29 +102,63 @@ internal object Updater {
 
     fun report(message: String) = data.update { it.copy(message = message) }
 
-    suspend fun check(context: Context, manual: Boolean) = withContext(Dispatchers.IO) {
+    private fun explanation(result: CheckResult): String? = when (result) {
+        CheckResult.NO_WIFI -> localized(R.string.update_no_wifi, "Подключитесь к Wi-Fi для проверки обновлений.")
+        CheckResult.NETWORK, CheckResult.FAILED -> localized(R.string.installer_github_unavailable, "Нет связи с GitHub Releases. Повторите попытку.")
+        CheckResult.WITHDRAWN -> localized(R.string.update_withdrawn, "Релиз изменён или недоступен. Проверьте обновления снова.")
+        CheckResult.UNTRUSTED -> localized(R.string.installer_update_verification_failed_installation_stopped, "Проверка обновления не пройдена. Установка остановлена.")
+        else -> null
+    }
+
+    private fun discard(app: Context) {
+        val old = data.value.ready
+        data.update { it.copy(ready = null) }
+        app.options().edit().remove("ready").apply()
+        app.getSystemService(NotificationManager::class.java)?.cancel(NOTICE)
+        old?.file(app)?.delete()
+    }
+
+    private fun record(app: Context, result: CheckResult): CheckResult {
+        val now = System.currentTimeMillis()
+        val failure = result.takeUnless { it == CheckResult.OK }
+        val prefs = app.options().edit().putLong("attempted", now).putString("failure", failure?.name)
+        if (failure == null) prefs.putLong("githubLast", now)
+        prefs.apply()
+        data.update {
+            it.copy(last = if (failure == null) now else it.last, attempted = now, failure = failure,
+                message = explanation(result) ?: it.message)
+        }
+        return result
+    }
+
+    private fun failed(app: Context, error: Exception): CheckResult {
+        val result = checkFailure(error)
+        if (result == CheckResult.WITHDRAWN || result == CheckResult.UNTRUSTED) discard(app)
+        val outcome = record(app, result)
+        if (error is SSLException) report(localized(R.string.installer_server_certificate_unverified_download_stopped,
+            "Сертификат сервера не подтверждён. Загрузка остановлена."))
+        return outcome
+    }
+
+    suspend fun check(context: Context, manual: Boolean): CheckResult = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         init(app)
-        if (!lock.tryLock()) return@withContext
+        if (!lock.tryLock()) return@withContext CheckResult.BUSY
         try {
-            if (data.value.session != null || (!manual && !data.value.automatic)) return@withContext
+            if (!manual && !data.value.automatic) return@withContext CheckResult.OK
+            if (data.value.session != null) return@withContext CheckResult.BUSY
             data.update { it.copy(busy = true, message = null) }
             val feed = GitHubFeed(app)
             val release = feed.latest()
             val old = data.value.ready
-            val now = System.currentTimeMillis()
-            require(release.code >= BuildConfig.VERSION_CODE && (old == null ||
-                release.code > old.code || release == old))
+            release.validateListing(BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME, old, installing = false)
+            if (old != null && old != release) discard(app)
             if (release.code == BuildConfig.VERSION_CODE) {
-                require(release.version == BuildConfig.VERSION_NAME)
                 report(localized(R.string.installer_up_to_date, "Установлена последняя версия"))
             } else {
                 val cached = release == old && runCatching { release.verify(app) }.isSuccess
                 if (!cached) {
-                    if (release == old) {
-                        data.update { it.copy(ready = null) }
-                        app.options().edit().remove("ready").apply()
-                    }
+                    if (release == old) discard(app)
                     val job = currentCoroutineContext()
                     feed.download(release) { progress ->
                         job.ensureActive()
@@ -132,18 +170,11 @@ internal object Updater {
                 data.update { it.copy(ready = release, message = localized(R.string.installer_file_and_signature_verified, "Файл и подпись проверены"), progress = null) }
                 if (!cached) notifyReady(app)
             }
-            app.options().edit().putLong("githubLast",now).apply()
-            data.update { it.copy(last = now) }
+            record(app, CheckResult.OK)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: SSLException) {
-            report(localized(R.string.installer_server_certificate_unverified_download_stopped, "Сертификат сервера не подтверждён. Загрузка остановлена."))
-        } catch (_: IllegalArgumentException) {
-            report(localized(R.string.installer_update_verification_failed_installation_stopped, "Проверка обновления не пройдена. Установка остановлена."))
-        } catch (_: java.io.IOException) {
-            if (manual) report(localized(R.string.installer_github_unavailable, "Нет связи с GitHub Releases. Проверьте Wi-Fi и повторите попытку."))
-        } catch (_: Exception) {
-            report(localized(R.string.installer_update_failed_check_installation_permission_and, "Не удалось обновить приложение. Проверьте доступ к установке и свободное место."))
+        } catch (e: Exception) {
+            failed(app, e)
         } finally {
             data.update { it.copy(busy = false, progress = null) }
             lock.unlock()
@@ -183,15 +214,37 @@ internal object Updater {
             }
             data.update { it.copy(busy = true, message = localized(R.string.installer_preparing_update, "Подготовка обновления…")) }
             withContext(Dispatchers.IO) {
-                selected.verify(app)
-                radioLock.withLock {
+                try {
+                    selected.verify(app)
+                } catch (e: java.io.IOException) {
+                    throw IllegalArgumentException(e)
+                }
+                // Never hold the SIM operation lock while waiting for GitHub.
+                try {
+                    GitHubFeed(app).latest().validateListing(BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME,
+                        selected, installing = true)
+                    record(app, CheckResult.OK)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failed(app, e)
+                    return@withContext
+                }
+                if (!radioLock.tryLock()) {
+                    report(localized(R.string.update_wait_for_the_sim_operation_to, "Дождитесь завершения операции с SIM."))
+                    return@withContext
+                }
+                try {
                     ensureActive()
                     commit(app, selected)
+                } finally {
+                    radioLock.unlock()
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: IllegalArgumentException) {
+            discard(app)
             report(localized(R.string.installer_file_verification_failed_download_the_update, "Файл не прошёл проверку. Загрузите обновление заново."))
         } catch (_: Exception) {
             report(localized(R.string.installer_cannot_start_installation_check_permissions_and, "Не удалось начать установку. Проверьте разрешение и свободное место."))
@@ -274,8 +327,12 @@ internal object Updater {
 
 class HomeCheck(context: Context, params: WorkerParameters) : CoroutineWorker(context,params) {
     override suspend fun doWork(): Result {
-        Updater.check(applicationContext, false)
-        return Result.success()
+        val result = Updater.check(applicationContext, false)
+        return when {
+            result == CheckResult.OK -> Result.success()
+            result.retry(runAttemptCount) -> Result.retry()
+            else -> Result.failure()
+        }
     }
 }
 

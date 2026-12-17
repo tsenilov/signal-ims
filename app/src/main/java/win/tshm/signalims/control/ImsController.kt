@@ -368,6 +368,23 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // One foreground read for an incomplete callback, including events after
+    // the initial handover window. Never discovers, pairs or writes.
+    internal suspend fun confirmEvent(event: LiveIms) {
+        val id = event.identity
+        val before = data.value
+        val line = before.lines[id.subId] ?: return
+        val port = before.connectPort ?: return
+        if (!before.connected || before.busy || before.searching || before.watching != null ||
+            identities[id.subId] != id || line.slot != id.slot || ImsEvents.latest.value != event ||
+            (line.checkedAt ?: 0) > event.observedAt) return
+        val fresh = try { sampleLine(id, port, line) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { return }
+        if (ImsEvents.latest.value == event && identities[id.subId] == id)
+            data.compareAndSet(before, before.copy(lines = before.lines + (id.subId to fresh)))
+    }
+
     private suspend fun sampleLine(id: Identity, port: Int, line: LineState) = withContext(Dispatchers.IO) {
         radioLock.withLock {
             if (id !in app.activeLines()) throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))

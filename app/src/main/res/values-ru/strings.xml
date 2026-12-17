@@ -317,8 +317,8 @@
     <string name="update_open_permission_settings">"Открыть разрешение"</string>
     <string name="update_install_1">"Установить %1$s"</string>
     <string name="update_wait_for_the_sim_operation_to">"Дождитесь завершения операции с SIM."</string>
-    <string name="update_download_over_wi_fi">"Загружать по Wi-Fi"</string>
-    <string name="update_github_source">"GitHub Releases · Установка по кнопке"</string>
+    <string name="update_download_over_wi_fi">"Автозагрузка по Wi-Fi"</string>
+    <string name="update_github_source">"Установка после подтверждения"</string>
     <string name="update_enable_notifications">"Включить уведомления"</string>
     <string name="update_check_now">"Проверить сейчас"</string>
     <string name="update_last_check">"Последняя проверка "</string>
@@ -413,4 +413,9 @@
     <string name="restore_result">"Последнее автоприменение"</string>
     <string name="offline_no_ims">"Нет данных IMS. Сначала откройте приложение с Wi-Fi."</string>
     <string name="update_release_notes">"Что нового"</string>
+    <string name="update_no_wifi">"Подключитесь к Wi-Fi для проверки обновлений."</string>
+    <string name="update_withdrawn">"Релиз изменён или недоступен. Проверьте обновления снова."</string>
+    <string name="update_attempt">"Последняя попытка"</string>
+    <string name="update_success">"Успешная проверка"</string>
+    <string name="voice_switching">"Переключаем сеть…"</string>
 </resources>

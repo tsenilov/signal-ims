@@ -6,7 +6,7 @@
 
 <p align="center">Check IMS registration and manage voice calling on each SIM.<br>Built for Android in Kotlin and Jetpack Compose. No root or Shizuku required.</p>
 
-<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.0</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
+<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.1</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
 
 <p align="center">
   <img src="docs/media/wifi-en.png" width="31%" alt="Wi-Fi calling available with the VoWiFi row highlighted">
@@ -55,7 +55,7 @@ On supported devices the open app can follow the switch to LTE when Wi-Fi drops.
 
 Download the APK from [GitHub Releases](https://github.com/tsenilov/signal-ims/releases/latest). In **⋮ → Updates**, choose automatic downloads or tap **Check now** over Wi-Fi. Background checks are scheduled every six hours on unmetered connections and may also run on launch. **What’s new** opens the release notes.
 
-The app checks the size, SHA-256, package, version and signing certificate. Tap **Install** to start installation. Android may ask for permission or confirmation. No GitHub account is required.
+The app checks the size, SHA-256, package, version and signing certificate. Tap **Install** while connected to Wi-Fi. The app checks GitHub again and stops if the release has changed or been withdrawn. Android may ask for permission or confirmation. No GitHub account is required.
 
 ## Build
 

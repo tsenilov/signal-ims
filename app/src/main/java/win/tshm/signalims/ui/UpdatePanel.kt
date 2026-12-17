@@ -80,7 +80,7 @@ internal fun UpdatePanel(radioBusy: Boolean, about: () -> Unit) {
         title = { Text(localized(R.string.update_updates, "Обновления")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("signal-ims · ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
+                Text("signal-ims · ${BuildConfig.VERSION_NAME} · GitHub Releases", style = MaterialTheme.typography.titleMedium)
                 if (ready != null && !installing) {
                     Text(localized(R.string.update_new_version_1, "Новая версия · ${ready.version}", ready.version), color = MaterialTheme.colorScheme.primary)
                 }
@@ -109,7 +109,7 @@ internal fun UpdatePanel(radioBusy: Boolean, about: () -> Unit) {
                     context.openSettings(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(page)))
                 }) { Text(localized(R.string.update_release_notes, "Что нового")) }
                 HorizontalDivider()
-                SettingRow(localized(R.string.update_download_over_wi_fi, "Загружать по Wi-Fi"),localized(R.string.update_github_source, "GitHub Releases · Установка по кнопке"),
+                SettingRow(localized(R.string.update_download_over_wi_fi, "Автозагрузка по Wi-Fi"),localized(R.string.update_github_source, "Установка после подтверждения"),
                     state.automatic, idle, inset = false) { Updater.preferences(context,it) }
                 if (!notices && state.automatic && Build.VERSION.SDK_INT >= 33) {
                     TextButton(onClick = { request.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
@@ -118,9 +118,14 @@ internal fun UpdatePanel(radioBusy: Boolean, about: () -> Unit) {
                 }
                 OutlinedButton(onClick = { scope.launch { Updater.check(context, true) } },
                     enabled = idle, modifier = Modifier.fillMaxWidth()) { Text(localized(R.string.update_check_now, "Проверить сейчас")) }
-                if (state.last > 0) Text(localized(R.string.update_last_check, "Последняя проверка ") +
-                    DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(state.last)),
-                    style = MaterialTheme.typography.bodySmall)
+                val format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM)
+                if (state.failure != null && state.attempted > 0) {
+                    Text(localized(R.string.update_attempt, "Последняя попытка") + " · " +
+                        format.format(Date(state.attempted)), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error)
+                }
+                if (state.last > 0) Text(localized(R.string.update_success, "Успешная проверка") + " · " +
+                    format.format(Date(state.last)), style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { TextButton(onClick = { expanded = false }) { Text(localized(R.string.editor_close, "Закрыть")) } },

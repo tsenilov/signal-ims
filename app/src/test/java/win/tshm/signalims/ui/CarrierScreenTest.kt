@@ -275,7 +275,7 @@ class CarrierScreenTest {
                 val marks = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }
                     .filter { it.startsWith("voice-") }
                 if (paused || checking) {
-                    val title = if (checking) "Проверяем регистрацию…" else "Проверка приостановлена"
+                    val title = if (checking) "Переключаем сеть…" else "Проверка приостановлена"
                     assertTrue(title in labels)
                     assertTrue(labels.any { it.contains("Последняя проверка") })
                     assertFalse(labels.any { it.contains("Доступно сейчас") || it.contains("Голос по Wi-Fi") })
@@ -303,7 +303,8 @@ class CarrierScreenTest {
                 } else {
                     assertEquals(listOf("voice-VoWiFi"), marks)
                     assertTrue("Wi-Fi · Доступно сейчас" in labels)
-                    assertTrue("Звонки по 5G SA" in labels)
+                    assertTrue("5G SA · Сейчас неактивно" in labels)
+                    assertTrue("4G · Сейчас неактивно" in labels)
                 }
             }
             if (name == "restore") {

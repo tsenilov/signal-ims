@@ -1,0 +1,62 @@
+package win.tshm.signalims.updates
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.IOException
+import java.nio.file.Files
+import javax.net.ssl.SSLException
+
+class UpdatePolicyTest {
+    private fun release(code: Int, hash: String = "a") =
+        Release.parse("signal-ims-v1 $code 1.0.$code 100 " + hash.repeat(64))
+
+    @Test fun withdrawalAndSameCodeReplacementInvalidateReady() {
+        for (next in listOf(release(1), release(2), release(3, "b"))) {
+            for (install in listOf(true, false)) {
+                assertThrows(MissingRelease::class.java) {
+                    next.validateListing(2, "1.0.2", release(3), install)
+                }
+            }
+        }
+    }
+
+    @Test fun neverSilentlySubstituteAnotherUpdate() {
+        release(3).validateListing(2, "1.0.2", release(3), true)
+        release(4).validateListing(2, "1.0.2", release(3), false)
+        assertThrows(MissingRelease::class.java) {
+            release(4).validateListing(2, "1.0.2", release(3), true)
+        }
+    }
+
+    @Test fun installedVersionMustMatch() {
+        release(2).validateListing(2, "1.0.2", null, false)
+        for (code in 1..2) assertThrows(IllegalArgumentException::class.java) {
+            release(code).validateListing(2, "1.0.9", null, false)
+        }
+    }
+
+    @Test fun onlyTransientFailuresRetryTwice() {
+        for (result in listOf(CheckResult.BUSY, checkFailure(NoWifi()), checkFailure(IOException()),
+            checkFailure(HttpFailure(503)), checkFailure(HttpFailure(429)))) {
+            assertTrue(result.retry(0))
+            assertTrue(result.retry(1))
+            assertFalse(result.retry(2))
+        }
+        for (error in listOf(SSLException("test"), IllegalArgumentException(), MissingRelease(),
+            java.nio.charset.MalformedInputException(1), HttpFailure(403))) {
+            assertFalse(checkFailure(error).retry(0))
+            assertNotEquals(CheckResult.OK, checkFailure(error))
+        }
+        assertFalse(CheckResult.OK.retry(0))
+    }
+
+    @Test fun migrationOnlyDeletesObsoleteAppPackages() {
+        val dir = Files.createTempDirectory("update-test").toFile()
+        try {
+            val keep = listOf("signal-ims-0.11.2.apk", "other.apk", "signal-ims-notes.txt")
+            (keep + "signal-ims-23.apk" + "signal-ims-0.11.0.apk").forEach { dir.resolve(it).createNewFile() }
+            repeat(2) { cleanUpdates(dir, keep.first()) }
+            assertEquals(keep.toSet(), dir.list()!!.toSet())
+        } finally { dir.deleteRecursively() }
+    }
+}

@@ -317,8 +317,8 @@
     <string name="update_open_permission_settings">"اجازت کی ترتیبات کھولیں"</string>
     <string name="update_install_1">"انسٹال کریں %1$s"</string>
     <string name="update_wait_for_the_sim_operation_to">"SIM آپریشن ختم ہونے کا انتظار کریں."</string>
-    <string name="update_download_over_wi_fi">"وائی فائی پر ڈاؤن لوڈ کریں"</string>
-    <string name="update_github_source">"GitHub Releases · انسٹال کرنے کے لیے تھپتھپائیں"</string>
+    <string name="update_download_over_wi_fi">"Wi-Fi پر خودکار ڈاؤن لوڈ"</string>
+    <string name="update_github_source">"تصدیق کے بعد انسٹال کریں"</string>
     <string name="update_enable_notifications">"اطلاعات کو فعال کرنا"</string>
     <string name="update_check_now">"ابھی چیک کریں"</string>
     <string name="update_last_check">"آخری چیک "</string>
@@ -413,4 +413,9 @@
     <string name="restore_result">"آخری خودکار بحالی"</string>
     <string name="offline_no_ims">"IMS کا ڈیٹا دستیاب نہیں۔ پہلے Wi-Fi پر ایپ کھولیں۔"</string>
     <string name="update_release_notes">"نیا کیا ہے"</string>
+    <string name="update_no_wifi">"اپ ڈیٹس چیک کرنے کے لیے Wi-Fi سے جڑیں۔"</string>
+    <string name="update_withdrawn">"ورژن بدل گیا ہے یا دستیاب نہیں۔ دوبارہ چیک کریں۔"</string>
+    <string name="update_attempt">"آخری کوشش"</string>
+    <string name="update_success">"آخری کامیاب جانچ"</string>
+    <string name="voice_switching">"نیٹ ورک تبدیل ہو رہا ہے…"</string>
 </resources>

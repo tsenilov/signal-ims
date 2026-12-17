@@ -190,10 +190,12 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                         val on = draft and option.bit != 0
                         val pending = (draft xor mask) and option.bit != 0
                         val active = option.bit and activeVoice != 0
+                        // A saved preference is independent of the current calling route.
+                        val showStatus = hasReading && (active || (on && !pending && line.registered == true))
                         val subtitle = when {
-                            (!hasReading || !active) && option == Option.LTE -> localized(R.string.editor_4g_calling, "Звонки по 4G")
-                            (!hasReading || !active) && option == Option.WIFI -> localized(R.string.editor_wi_fi_calling, "Звонки по Wi-Fi")
-                            (!hasReading || !active) && option == Option.NR -> localized(R.string.editor_5g_sa_calling, "Звонки по 5G SA")
+                            !showStatus && option == Option.LTE -> localized(R.string.editor_4g_calling, "Звонки по 4G")
+                            !showStatus && option == Option.WIFI -> localized(R.string.editor_wi_fi_calling, "Звонки по Wi-Fi")
+                            !showStatus && option == Option.NR -> localized(R.string.editor_5g_sa_calling, "Звонки по 5G SA")
                             option == Option.CROSS && !hasSecondSim -> localized(R.string.need_second_sim, "Нужна вторая активная SIM")
                             option == Option.LTE -> line.serviceStatus("4G", line.lteVoice)
                             option == Option.WIFI -> line.serviceStatus("Wi-Fi", line.wifiVoice)

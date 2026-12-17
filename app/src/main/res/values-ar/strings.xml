@@ -317,8 +317,8 @@
     <string name="update_open_permission_settings">"إعدادات الإذن المفتوحة"</string>
     <string name="update_install_1">"إثباط %1$s"</string>
     <string name="update_wait_for_the_sim_operation_to">"انتظر حتى تنتهي عملية السيم"</string>
-    <string name="update_download_over_wi_fi">"تحميل عبر Wi-Fi"</string>
-    <string name="update_github_source">"GitHub Releases · اضغط للتثبيت"</string>
+    <string name="update_download_over_wi_fi">"تنزيل تلقائي عبر Wi-Fi"</string>
+    <string name="update_github_source">"التثبيت بعد التأكيد"</string>
     <string name="update_enable_notifications">"تمكين الإخطارات"</string>
     <string name="update_check_now">"تحقق الآن"</string>
     <string name="update_last_check">"الفحص الأخير "</string>
@@ -413,4 +413,9 @@
     <string name="restore_result">"آخر استعادة تلقائية"</string>
     <string name="offline_no_ims">"لا تتوفر بيانات IMS. افتح التطبيق أولًا مع تشغيل Wi-Fi."</string>
     <string name="update_release_notes">"الميزات الجديدة"</string>
+    <string name="update_no_wifi">"اتصل بشبكة Wi-Fi للبحث عن تحديثات."</string>
+    <string name="update_withdrawn">"تغيّر الإصدار أو لم يعد متاحًا. تحقق مرة أخرى."</string>
+    <string name="update_attempt">"آخر محاولة"</string>
+    <string name="update_success">"آخر تحقق ناجح"</string>
+    <string name="voice_switching">"جارٍ تبديل الشبكة…"</string>
 </resources>

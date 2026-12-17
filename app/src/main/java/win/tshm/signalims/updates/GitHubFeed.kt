@@ -56,9 +56,9 @@ internal class GitHubFeed(private val app: Context) {
     // the transfer instead of continuing on a cellular connection.
     private val network: Network by lazy {
         val cm = app.getSystemService(ConnectivityManager::class.java) ?: throw IOException()
-        val net = cm.activeNetwork ?: throw IOException()
+        val net = cm.activeNetwork ?: throw NoWifi()
         if (cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true)
-            throw IOException()
+            throw NoWifi()
         net
     }
 
@@ -73,7 +73,7 @@ internal class GitHubFeed(private val app: Context) {
                 conn.instanceFollowRedirects = false
                 conn.setRequestProperty("Accept-Encoding", "identity")
                 conn.setRequestProperty("User-Agent", "signal-ims")
-                when (conn.responseCode) {
+                when (val status = conn.responseCode) {
                     301, 302, 303, 307, 308 ->
                         url = redirect(url, conn.getHeaderField("Location") ?: throw IOException())
                     200 -> {
@@ -81,7 +81,8 @@ internal class GitHubFeed(private val app: Context) {
                         require(length == -1L || length in 1..max)
                         return conn.inputStream.use(consume)
                     }
-                    else -> throw IOException()
+                    404, 410 -> throw MissingRelease()
+                    else -> throw HttpFailure(status)
                 }
             } finally {
                 conn.disconnect()
@@ -105,7 +106,7 @@ internal class GitHubFeed(private val app: Context) {
             release.verify(app, part)
             target.parentFile?.mkdirs()
             if (!part.renameTo(target)) throw IOException()
-            target.parentFile?.listFiles()?.filter { it != target && it.name.endsWith(".apk") }?.forEach { it.delete() }
+            target.parentFile?.let { cleanUpdates(it, target.name) }
         } finally { part.delete() }
     }
 }

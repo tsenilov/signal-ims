@@ -317,8 +317,8 @@
     <string name="update_open_permission_settings">"Ашық рұқсаттар параметрлері"</string>
     <string name="update_install_1">"%1$s орнату"</string>
     <string name="update_wait_for_the_sim_operation_to">"SIM операциясы аяқталғанша күтіңіз."</string>
-    <string name="update_download_over_wi_fi">"Wi-Fi арқылы жүктеу"</string>
-    <string name="update_github_source">"GitHub Releases · Орнату үшін басыңыз"</string>
+    <string name="update_download_over_wi_fi">"Wi-Fi арқылы автоматты жүктеу"</string>
+    <string name="update_github_source">"Растағаннан кейін орнату"</string>
     <string name="update_enable_notifications">"Хабарламаларды рұқсат ету"</string>
     <string name="update_check_now">"Қазір тексеріңіз"</string>
     <string name="update_last_check">"Соңғы тексеру "</string>
@@ -413,4 +413,9 @@
     <string name="restore_result">"Соңғы автоматты қалпына келтіру"</string>
     <string name="offline_no_ims">"IMS деректері жоқ. Алдымен қолданбаны Wi-Fi желісінде ашыңыз."</string>
     <string name="update_release_notes">"Не жаңалық бар"</string>
+    <string name="update_no_wifi">"Жаңартуларды тексеру үшін Wi-Fi желісіне қосылыңыз."</string>
+    <string name="update_withdrawn">"Нұсқа өзгерген немесе қолжетімсіз. Қайта тексеріңіз."</string>
+    <string name="update_attempt">"Соңғы әрекет"</string>
+    <string name="update_success">"Сәтті тексеру"</string>
+    <string name="voice_switching">"Желі ауысуда…"</string>
 </resources>
