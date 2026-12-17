@@ -418,4 +418,6 @@
     <string name="update_attempt">"Último intento"</string>
     <string name="update_success">"Última comprobación correcta"</string>
     <string name="voice_switching">"Cambiando de red…"</string>
+    <string name="profile_read_only">"Solo lectura"</string>
+    <string name="update_storage_error">"No se pudo guardar la actualización. Comprueba el espacio libre del teléfono."</string>
 </resources>

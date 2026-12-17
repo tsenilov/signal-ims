@@ -143,6 +143,7 @@ class CarrierScreenTest {
         assertTrue(plan.members().isEmpty())
     }
 
+    @Test fun stableProfilePositionAcrossHandover() = render("handover", false, false, 1f)
     @Test fun checkingMasksTheOldReading() = render("checking", false, false, 1f)
     @Test fun offlineDarkSwitches() = render("offline", false, true, 1f)
     @Test fun lteOnReturn() = render("lte", false, false, 1f)
@@ -204,7 +205,7 @@ class CarrierScreenTest {
                 lteVoice = false, wifiVoice = external, availableVoice = if (external) 3 else 1)
             val paused = name in listOf("paused", "offline")
             val checking = name == "checking"
-            val active = name in listOf("active", "edited", "paused", "day", "checking", "offline", "lte", "nr", "cell", "registered", "restore")
+            val active = name == "handover" || name in listOf("active", "edited", "paused", "day", "checking", "offline", "lte", "nr", "cell", "registered", "restore")
             val initialLine = if (active) sample.copy(
                 // Keep stale positive flags on purpose. The UI must mask them while access is suspended.
                 registered = true, wifiVoice = name != "lte" && name != "nr", vowifi = true, availableVoice = 3,
@@ -220,6 +221,8 @@ class CarrierScreenTest {
                 else -> initialLine
             }
             if (!external && !active) assertTrue(line.quickApply(line.initialSelection()))
+            val shown = androidx.compose.runtime.mutableStateOf(line)
+            val changing = androidx.compose.runtime.mutableStateOf(checking)
             val state = ControlState(connected = true, lines = mapOf(1 to line))
             activity.setContent(parent = recomposer) {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
@@ -239,7 +242,7 @@ class CarrierScreenTest {
                                         }
                                     }
                                 }
-                            } else CarrierEditor(sim, line, state, controller, {}, {}, checking = checking)
+                            } else CarrierEditor(sim, shown.value, state, controller, {}, {}, checking = changing.value)
                         }
                     }
                 }
@@ -267,6 +270,23 @@ class CarrierScreenTest {
                 assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
                 settle()
             }
+            if (name == "handover") {
+                fun firstRow() = nodes().first { it.config.contains(SemanticsProperties.ToggleableState) }.boundsInRoot.top
+                val top = firstRow()
+                shown.value = line.offline(OfflineReading(checkNotNull(sim.identity),
+                    Snapshot.parse("SIGNAL2 111100"), 1736158544000L))
+                settle()
+                assertNotNull(tag("readOnly"))
+                assertEquals(top, firstRow(), 0.1f)
+                changing.value = true
+                shown.value = line
+                settle()
+                assertEquals(top, firstRow(), 0.1f)
+                changing.value = false
+                settle()
+                assertNull(tag("readOnly"))
+                assertEquals(top, firstRow(), 0.1f)
+            }
             if (active || external) assertNull(tag("actions"))
             if (active) {
                 assertNotNull(tag("networkLabel"))
@@ -274,6 +294,7 @@ class CarrierScreenTest {
                 assertTrue("Нужна вторая активная SIM" in labels)
                 val marks = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }
                     .filter { it.startsWith("voice-") }
+                if (line.blocked != NO_WIFI) assertNull(tag("readOnly"))
                 if (paused || checking) {
                     val title = if (checking) "Переключаем сеть…" else "Проверка приостановлена"
                     assertTrue(title in labels)
@@ -284,7 +305,11 @@ class CarrierScreenTest {
                     assertTrue(switches.isNotEmpty())
                     assertTrue(switches.all { it.config.contains(SemanticsProperties.Disabled) })
                 } else if (name == "cell" || name == "registered") {
-                    assertTrue("Для изменений нужен Wi-Fi" in labels || labels.any { it.startsWith("Для изменений нужен Wi-Fi") })
+                    assertTrue("Только просмотр" in labels)
+                    assertNotNull(tag("readOnly"))
+                    assertTrue(nodes().any {
+                        "Для изменений нужен Wi-Fi" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    })
                     assertTrue(nodes().filter { it.config.contains(SemanticsProperties.ToggleableState) }
                         .all { it.config.contains(SemanticsProperties.Disabled) })
                     if (name == "cell") {

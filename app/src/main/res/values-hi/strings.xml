@@ -418,4 +418,6 @@
     <string name="update_attempt">"पिछला प्रयास"</string>
     <string name="update_success">"पिछली सफल जाँच"</string>
     <string name="voice_switching">"नेटवर्क बदला जा रहा है…"</string>
+    <string name="profile_read_only">"केवल देखें"</string>
+    <string name="update_storage_error">"अपडेट सेव नहीं हुआ। फ़ोन में खाली जगह की जाँच करें।"</string>
 </resources>

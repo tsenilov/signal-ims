@@ -418,4 +418,6 @@
     <string name="update_attempt">"آخری کوشش"</string>
     <string name="update_success">"آخری کامیاب جانچ"</string>
     <string name="voice_switching">"نیٹ ورک تبدیل ہو رہا ہے…"</string>
+    <string name="profile_read_only">"صرف پڑھنے کے لیے"</string>
+    <string name="update_storage_error">"اپ ڈیٹ محفوظ نہیں ہو سکی۔ فون پر خالی جگہ چیک کریں۔"</string>
 </resources>

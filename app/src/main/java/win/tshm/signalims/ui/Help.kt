@@ -49,9 +49,14 @@ internal fun GroupHeading(title: String, help: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun GroupHelp(title: String, options: List<Option>) {
+internal fun GroupHelp(title: String, options: List<Option>, readOnly: Boolean = false) {
     Explanation(title) {
         if (Option.LTE in options) {
+            if (readOnly) {
+                Text(localized(R.string.offline_read_only, "Для изменений нужен Wi-Fi"),
+                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(8.dp))
+            }
             Text(localized(R.string.profile_help, "Переключатели задают профиль SIM. Подписи показывают, где сейчас доступны звонки. Время в карточке — последняя проверка IMS."))
             Spacer(Modifier.height(18.dp))
         }

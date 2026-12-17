@@ -418,4 +418,6 @@
     <string name="update_attempt">"Upaya terakhir"</string>
     <string name="update_success">"Pemeriksaan terakhir yang berhasil"</string>
     <string name="voice_switching">"Beralih jaringan…"</string>
+    <string name="profile_read_only">"Hanya baca"</string>
+    <string name="update_storage_error">"Pembaruan tidak dapat disimpan. Periksa ruang kosong di ponsel."</string>
 </resources>

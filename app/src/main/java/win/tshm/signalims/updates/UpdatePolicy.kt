@@ -4,17 +4,39 @@ import java.io.File
 import java.io.IOException
 import javax.net.ssl.SSLException
 
+internal class StorageFailure(cause: Throwable? = null) : IOException(cause)
+
+// Scope this to the file operation itself. A socket and the cache can both
+// throw IOException while a single download is being streamed.
+internal inline fun <T> localFile(block: () -> T): T = try {
+    block()
+} catch (e: StorageFailure) {
+    throw e
+} catch (e: IOException) {
+    throw StorageFailure(e)
+} catch (e: SecurityException) {
+    throw StorageFailure(e)
+}
+
+internal fun publishDownload(part: File, target: File) = localFile {
+    val directory = target.parentFile ?: throw StorageFailure()
+    if (!directory.isDirectory && !directory.mkdirs()) throw StorageFailure()
+    if (!part.renameTo(target)) throw StorageFailure()
+    cleanUpdates(directory, target.name)
+}
+
 internal class NoWifi : IOException()
 internal class MissingRelease : IOException()
 internal class HttpFailure(val status: Int) : IOException()
 
 internal enum class CheckResult {
-    OK, BUSY, NETWORK, NO_WIFI, WITHDRAWN, UNTRUSTED, FAILED;
+    OK, BUSY, NETWORK, NO_WIFI, WITHDRAWN, UNTRUSTED, STORAGE, FAILED;
 
     fun retry(attempt: Int) = attempt < 2 && this in setOf(BUSY, NETWORK, NO_WIFI)
 }
 
 internal fun checkFailure(error: Exception): CheckResult = when (error) {
+    is StorageFailure -> CheckResult.STORAGE
     is NoWifi -> CheckResult.NO_WIFI
     is MissingRelease -> CheckResult.WITHDRAWN
     is SSLException, is java.nio.charset.CharacterCodingException, is IllegalArgumentException -> CheckResult.UNTRUSTED

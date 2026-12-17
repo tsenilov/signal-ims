@@ -418,4 +418,6 @@
     <string name="update_attempt">"Апошняя спроба"</string>
     <string name="update_success">"Паспяховая праверка"</string>
     <string name="voice_switching">"Пераключаем сетку…"</string>
+    <string name="profile_read_only">"Толькі прагляд"</string>
+    <string name="update_storage_error">"Не ўдалося захаваць абнаўленне. Праверце, ці хапае вольнага месца на тэлефоне."</string>
 </resources>

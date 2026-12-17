@@ -133,9 +133,9 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                         else localized(R.string.update_last_check, "Последняя проверка ") + time
                     paused -> localized(R.string.offline_no_ims, "Нет данных IMS. Сначала откройте приложение с Wi-Fi.")
                     watching -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
-                    line.offlineLive && !ready -> localized(R.string.offline_read_only, "Для изменений нужен Wi-Fi")
                     ready -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
                     line.registered == true -> localized(R.string.voice_voice_unavailable, "Голос пока недоступен")
+                    line.offlineLive -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
                     line.externalProfile -> localized(R.string.voice_managed_outside_signal_ims, "Управление вне signal-ims")
                     line.profileCode != 0 && !line.profileMissing -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
                     line.editableProfile() && (line.profileMissing || !line.profileSaved) && !line.deniedProfile() ->
@@ -149,8 +149,6 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                         localized(R.string.update_last_check, "Последняя проверка ") + time
                     else -> "$detail · $time"
                 }, style = t.bodyMedium)
-                if (line.offlineLive && ready) Text(localized(R.string.offline_read_only, "Для изменений нужен Wi-Fi"),
-                    style = t.bodySmall)
             }
             HelpButton(localized(R.string.voice_ims_registration, "Регистрация IMS"), IMS_HELP)
         }

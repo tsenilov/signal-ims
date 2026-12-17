@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -202,6 +203,10 @@ internal fun MySims(
     var selected by remember { mutableIntStateOf(-1) }
     val sim = items.firstOrNull { it.subId == selected } ?: items.firstOrNull()
     val identity = sim?.identity
+    // Keep only timestamps across network changes. Never cache a bearer or
+    // capability here. Drop removed subscriptions and clear on screen disposal.
+    val times = remember { CheckTimes() }
+    SideEffect { times.retain(items.mapNotNull { it.identity }) }
     val latest by ImsEvents.latest.collectAsStateWithLifecycle()
     val event = latest?.takeIf { it.identity == identity }
     var reading by remember(identity, wifi, revision, event) { mutableStateOf<OfflineReading?>(null) }
@@ -285,7 +290,7 @@ internal fun MySims(
         }
     }
     val transitioning = event != null && event.registered == null &&
-        event.observedAt >= (line?.checkedAt ?: 0L)
+        event.order > (line?.voiceOrder ?: 0L)
     var pending by remember(transitioning, identity) { mutableStateOf(transitioning) }
     LaunchedEffect(transitioning, identity) {
         if (transitioning) {
@@ -309,7 +314,9 @@ internal fun MySims(
             key(sim.subId, sim.slot) {
                 val display = if (wifi == WifiPhase.OFFLINE) line.offline(local)
                     else line.withEvent(identity, event, reading)
-                CarrierEditor(sim, display, control, controller, reload, { onNetwork(sim.subId) },
+                val lastCheck = times.latest(identity, display.checkedAt)
+                SideEffect { times.record(identity, lastCheck) }
+                CarrierEditor(sim, display.copy(checkedAt = lastCheck), control, controller, reload, { onNetwork(sim.subId) },
                     hasSecondSim = items.size > 1, checking = checking)
             }
         }
@@ -361,17 +368,31 @@ internal fun LineState.offline(reading: OfflineReading?): LineState {
     val live = reading?.snapshot
     return copy(blocked = NO_WIFI, registered = live?.registered,
         wifiVoice = live?.wifiVoice, lteVoice = live?.lteVoice, nrVoice = live?.nrVoice,
-        offlineLive = live?.registered != null, checkedAt = reading?.at ?: checkedAt)
+        offlineLive = live?.registered != null,
+        checkedAt = if (live?.registered != null) reading.at else checkedAt)
 }
 
 // Overlay voice evidence only. Keep the saved profile and draft independent
 // from registration, and hide the previous route while a new event is read.
 internal fun LineState.withEvent(id: Identity?, event: LiveIms?, reading: OfflineReading?): LineState {
     if (id == null || event == null || event.identity != id || slot != id.slot ||
-        event.observedAt < (checkedAt ?: 0L)) return this
-    val fresh = reading?.takeIf { it.id == id && it.at == event.observedAt &&
+        event.order <= voiceOrder) return this
+    val fresh = reading?.takeIf { it.id == id && it.order == event.order && it.at == event.observedAt &&
         it.snapshot.registered == event.registered }?.snapshot
     return copy(registered = fresh?.registered, lteVoice = fresh?.lteVoice,
         wifiVoice = fresh?.wifiVoice, nrVoice = fresh?.nrVoice,
-        checkedAt = if (fresh == null) checkedAt else event.observedAt)
+        checkedAt = if (fresh?.registered == null) checkedAt else event.observedAt,
+        voiceOrder = event.order)
+}
+
+internal class CheckTimes {
+    private val last = mutableMapOf<Identity, Long>()
+    fun latest(id: Identity?, at: Long?): Long? {
+        val saved = id?.let { last[it] } ?: return at
+        return if (at == null || at < saved) saved else at
+    }
+    fun record(id: Identity?, at: Long?) {
+        if (id != null && at != null) last[id] = maxOf(at, last[id] ?: at)
+    }
+    fun retain(active: List<Identity>) { last.keys.retainAll(active.toSet()) }
 }

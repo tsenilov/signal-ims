@@ -7,7 +7,7 @@ import win.tshm.signalims.ui.*
 
 internal class LiveImsTest {
     private val id = Identity(11, 1, 100, true)
-    private val live = LiveIms(id, true, Bearer.CELL, true, 1500L)
+    private val live = LiveIms(id, true, Bearer.CELL, true, 1500L, 1L)
 
     @Test fun cellularNetworkTypeIsNotEvidenceOfImsOrVoice() {
         for (radio in listOf(TelephonyManager.NETWORK_TYPE_LTE, TelephonyManager.NETWORK_TYPE_NR)) {

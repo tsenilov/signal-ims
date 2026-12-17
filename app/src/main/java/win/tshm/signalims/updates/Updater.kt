@@ -104,7 +104,9 @@ internal object Updater {
 
     private fun explanation(result: CheckResult): String? = when (result) {
         CheckResult.NO_WIFI -> localized(R.string.update_no_wifi, "Подключитесь к Wi-Fi для проверки обновлений.")
-        CheckResult.NETWORK, CheckResult.FAILED -> localized(R.string.installer_github_unavailable, "Нет связи с GitHub Releases. Повторите попытку.")
+        CheckResult.STORAGE -> localized(R.string.update_storage_error, "Не удалось сохранить обновление. Проверьте свободное место на телефоне.")
+        CheckResult.FAILED -> localized(R.string.installer_update_failed_check_installation_permission_and, "Не удалось обновить приложение. Проверьте разрешение и свободное место.")
+        CheckResult.NETWORK -> localized(R.string.installer_github_unavailable, "Нет связи с GitHub Releases. Повторите попытку.")
         CheckResult.WITHDRAWN -> localized(R.string.update_withdrawn, "Релиз изменён или недоступен. Проверьте обновления снова.")
         CheckResult.UNTRUSTED -> localized(R.string.installer_update_verification_failed_installation_stopped, "Проверка обновления не пройдена. Установка остановлена.")
         else -> null
@@ -156,7 +158,12 @@ internal object Updater {
             if (release.code == BuildConfig.VERSION_CODE) {
                 report(localized(R.string.installer_up_to_date, "Установлена последняя версия"))
             } else {
-                val cached = release == old && runCatching { release.verify(app) }.isSuccess
+                val cached = release == old && release.file(app).isFile && try {
+                    localFile { release.verify(app) }
+                    true
+                } catch (_: IllegalArgumentException) {
+                    false
+                }
                 if (!cached) {
                     if (release == old) discard(app)
                     val job = currentCoroutineContext()

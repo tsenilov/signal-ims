@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.rememberScrollState
@@ -183,7 +184,22 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                 Text(state.message, Modifier.padding(start = 4.dp, top = 8.dp), style = t.bodyMedium, color = c.onSurfaceVariant)
             }
             for ((title, options) in groups) {
-                GroupHeading(title) { GroupHelp(title, options) }
+                val readOnly = line.blocked == NO_WIFI && Option.LTE in options
+                GroupHeading(title) {
+                    if (readOnly) {
+                        Surface(shape = RoundedCornerShape(50), color = c.secondaryContainer,
+                            contentColor = c.onSecondaryContainer, modifier = Modifier.widthIn(max = 160.dp).testTag("readOnly")) {
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Icon(Icons.Rounded.Lock, localized(R.string.offline_read_only, "Для изменений нужен Wi-Fi"),
+                                    Modifier.size(14.dp))
+                                Text(localized(R.string.profile_read_only, "Только просмотр"), style = t.labelMedium)
+                            }
+                        }
+                    }
+                    GroupHelp(title, options, readOnly)
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     val rows = if (line.externalProfile) options else options.filterNot { it == Option.FOUR_LTE }
                     for ((i, option) in rows.withIndex()) {

@@ -83,4 +83,39 @@ internal class ReleaseTest {
         assertFalse(matchingInstall(55,55,null,PACKAGE,true))
         assertFalse(matchingInstall(55,55,PACKAGE,"other",true))
     }
+
+    @Test fun failedCacheWriteNeverTriggersANetworkRetry() {
+        val full = object : java.io.OutputStream() {
+            override fun write(b: Int) { throw java.io.IOException("no space") }
+        }
+        val error = assertThrows(StorageFailure::class.java) {
+            release.stream(payload.inputStream(), full)
+        }
+        assertEquals(CheckResult.STORAGE, checkFailure(error))
+        assertFalse(checkFailure(error).retry(0))
+    }
+
+    @Test fun brokenNetworkStreamRemainsRetryable() {
+        val socket = object : java.io.InputStream() {
+            override fun read(): Int = throw java.net.SocketTimeoutException()
+        }
+        val error = assertThrows(java.net.SocketTimeoutException::class.java) {
+            release.stream(socket, ByteArrayOutputStream())
+        }
+        assertEquals(CheckResult.NETWORK, checkFailure(error))
+        assertTrue(checkFailure(error).retry(0))
+    }
+
+    @Test fun failedMoveLeavesExistingPackageIntact() {
+        val dir = java.nio.file.Files.createTempDirectory("download").toFile()
+        try {
+            val target = dir.resolve(release.filename)
+            target.writeText("previous")
+            val missing = dir.resolve("missing.part")
+            val error = assertThrows(StorageFailure::class.java) { publishDownload(missing, target) }
+            assertFalse(checkFailure(error).retry(0))
+            assertEquals("previous", target.readText())
+            assertThrows(StorageFailure::class.java) { localFile { throw java.io.SyncFailedException("sync") } }
+        } finally { dir.deleteRecursively() }
+    }
 }

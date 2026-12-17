@@ -418,4 +418,6 @@
     <string name="update_attempt">"上次尝试"</string>
     <string name="update_success">"上次成功检查"</string>
     <string name="voice_switching">"正在切换网络…"</string>
+    <string name="profile_read_only">"只读"</string>
+    <string name="update_storage_error">"无法保存更新。请检查手机的可用存储空间。"</string>
 </resources>

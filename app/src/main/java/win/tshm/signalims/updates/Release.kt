@@ -35,7 +35,7 @@ internal data class Release private constructor(
             total += read
             require(total <= size)
             digest.update(buffer, 0, read)
-            output?.write(buffer, 0, read)
+            if (output != null) localFile { output.write(buffer, 0, read) }
             val value = (100 * total / size).toInt()
             if (value != percent) {
                 percent = value

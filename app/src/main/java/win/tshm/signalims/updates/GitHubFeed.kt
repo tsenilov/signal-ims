@@ -98,15 +98,14 @@ internal class GitHubFeed(private val app: Context) {
         val part = File(app.cacheDir, "update-download.apk")
         try {
             read(release.assetUrl(), release.size) { input ->
-                part.outputStream().use { out ->
+                val out = localFile { part.outputStream() }
+                java.io.Closeable { localFile { out.close() } }.use {
                     release.stream(input, out, progress)
-                    out.fd.sync()
+                    localFile { out.fd.sync() }
                 }
             }
-            release.verify(app, part)
-            target.parentFile?.mkdirs()
-            if (!part.renameTo(target)) throw IOException()
-            target.parentFile?.let { cleanUpdates(it, target.name) }
+            localFile { release.verify(app, part) }
+            publishDownload(part, target)
         } finally { part.delete() }
     }
 }

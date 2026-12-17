@@ -418,4 +418,6 @@
     <string name="update_attempt">"Last attempt"</string>
     <string name="update_success">"Last successful check"</string>
     <string name="voice_switching">"Switching networks…"</string>
+    <string name="profile_read_only">"Read only"</string>
+    <string name="update_storage_error">"Could not save the update. Check your phone’s available storage."</string>
 </resources>

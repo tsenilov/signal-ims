@@ -11,6 +11,7 @@ import android.telephony.ims.ImsRegistrationAttributes
 import android.telephony.ims.RegistrationManager
 import android.telephony.ims.feature.MmTelFeature
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,12 +19,19 @@ import kotlinx.coroutines.flow.asStateFlow
 // No phone number, IMS URI or disconnect reason is retained. A radio type alone
 // never establishes IMS registration or a voice capability.
 internal enum class Bearer { CELL, WIFI, OTHER }
+// Clock changes and same-millisecond events must not reorder modem samples.
+// Allocate the order BEFORE an asynchronous read, never on its return.
+private val voiceOrder = AtomicLong()
+internal data class VoiceStamp(val order: Long = voiceOrder.incrementAndGet(),
+                              val at: Long = System.currentTimeMillis())
+
 internal data class LiveIms(
     val identity: Identity,
     val registered: Boolean?,
     val bearer: Bearer?,
     val voice: Boolean?,
     val observedAt: Long,
+    val order: Long,
 ) {
     fun snapshot(voiceNetwork: Int): Snapshot {
         val cell = bearer == Bearer.CELL
@@ -77,9 +85,8 @@ internal object ImsEvents {
 
     @Synchronized private fun publish(source: Listener) {
         if (current !== source || !source.enabled || wanted != source.id) return
-        val registered = source.registered
-        data.value = LiveIms(
-            source.id, registered, source.bearer, source.voice, System.currentTimeMillis())
+        val stamp = VoiceStamp()
+        data.value = LiveIms(source.id, source.registered, source.bearer, source.voice, stamp.at, stamp.order)
     }
 
     @SuppressLint("MissingPermission")
@@ -154,7 +161,7 @@ internal object ImsEvents {
     }
 }
 
-internal data class OfflineReading(val id: Identity, val snapshot: Snapshot, val at: Long)
+internal data class OfflineReading(val id: Identity, val snapshot: Snapshot, val at: Long, val order: Long = 0)
 
 // Only rely on fresh cellular events after a loss of Wi-Fi. Never replay a
 // pre-handover IWLAN result. Check the subscription again before presenting it.
@@ -171,7 +178,7 @@ internal fun Context.voiceReading(id: Identity, event: LiveIms): OfflineReading?
     if (event.identity != id || !id.stillActive { activeLines() }) return null
     val phone = getSystemService(TelephonyManager::class.java)?.createForSubscriptionId(id.subId)
     val network = try { phone?.voiceNetworkType ?: 0 } catch (_: RuntimeException) { 0 }
-    return OfflineReading(id, event.snapshot(network), event.observedAt)
+    return OfflineReading(id, event.snapshot(network), event.observedAt, event.order)
 }
 
 internal fun Context.offlineReading(id: Identity, event: LiveIms?, since: Long): OfflineReading? {

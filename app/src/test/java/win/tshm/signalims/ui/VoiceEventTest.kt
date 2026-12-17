@@ -6,9 +6,9 @@ import win.tshm.signalims.control.*
 
 class VoiceEventTest {
     private val id = Identity(12, 1, 100, true)
-    private val line = LineState(1, true, true, true, lteVoice = true, checkedAt = 1000L)
-    private val event = LiveIms(id, true, Bearer.WIFI, true, 46000L)
-    private val wifi = OfflineReading(id, event.snapshot(0), event.observedAt)
+    private val line = LineState(1, true, true, true, lteVoice = true, checkedAt = 1000L, voiceOrder = 1L)
+    private val event = LiveIms(id, true, Bearer.WIFI, true, 46000L, 2L)
+    private val wifi = OfflineReading(id, event.snapshot(0), event.observedAt, event.order)
 
     @Test fun lateWifiUpdatesVoiceWithoutChangingSettings() {
         val result = line.withEvent(id, event, wifi)
@@ -20,17 +20,65 @@ class VoiceEventTest {
     @Test fun lostRegistrationImmediatelyHidesPreviousRoute() {
         val active = line.withEvent(id, event, wifi)
         for (state in listOf(null, false)) {
-            val lost = event.copy(registered = state, bearer = null, voice = null, observedAt = 47000L)
+            val lost = event.copy(registered = state, bearer = null, voice = null, observedAt = 47000L, order = 3L)
             assertEquals(0, active.withEvent(id, lost, null).activeVoiceMask(false))
             assertEquals(0, active.withEvent(id, lost, wifi).activeVoiceMask(false))
-            val fresh = OfflineReading(id, lost.snapshot(0), lost.observedAt)
+            val fresh = OfflineReading(id, lost.snapshot(0), lost.observedAt, lost.order)
             assertEquals(state, active.withEvent(id, lost, fresh).registered)
         }
     }
 
     @Test fun rejectAnotherSimAndOlderEvents() {
         assertSame(line, line.withEvent(id.copy(carrier = 123), event, wifi))
-        assertSame(line, line.withEvent(id, event.copy(observedAt = 100), wifi))
+        assertSame(line, line.withEvent(id, event.copy(observedAt = 100, order = 0), wifi))
         assertEquals(0, line.withEvent(id, event, wifi.copy(id = id.copy(slot = 0))).activeVoiceMask(false))
+    }
+
+    @Test fun delayedAdbCannotRestoreWifiAfterLoss() {
+        val start = VoiceStamp()
+        val loss = VoiceStamp()
+        val unregistered = event.copy(registered = false, voice = null, bearer = null,
+            observedAt = start.at, order = loss.order)
+        val delayed = line.withReadback(Snapshot.parse("SIGNAL2 111010"), null, true, 3, start)
+        val guarded = delayed.guardVoice(id, line, unregistered)
+        assertEquals(0, guarded.activeVoiceMask(false))
+        assertEquals(line.checkedAt, guarded.checkedAt)
+        val result = guarded.withEvent(id, unregistered,
+            OfflineReading(id, unregistered.snapshot(0), start.at, loss.order))
+        assertEquals(false, result.registered)
+        assertEquals(0, result.activeVoiceMask(false))
+        assertEquals(delayed.editBasis(), result.editBasis())
+        assertSame(delayed, delayed.guardVoice(id, line, unregistered.copy(identity = id.copy(subId = 99))))
+    }
+
+    @Test fun callbackOrderWinsEvenWhenClockMovesBackwards() {
+        val other = event.copy(observedAt = 999, order = 3)
+        val reading = wifi.copy(at = 999, order = 3)
+        assertEquals(2, line.withEvent(id, other, reading).activeVoiceMask(false))
+        assertEquals(0, line.withEvent(id, other, reading.copy(order = 2)).activeVoiceMask(false))
+        assertSame(line, line.withEvent(id, event.copy(order = 1), wifi))
+    }
+
+    @Test fun timestampsSurviveTransportChangesButNeverMoveToAnotherSim() {
+        val times = CheckTimes()
+        val second = id.copy(carrier = 13)
+        times.record(id, 1000)
+        times.record(id, 27000)
+        assertEquals(27000L, times.latest(id, 1000))
+        assertEquals(27000L, times.latest(id, null))
+        assertNull(times.latest(second, null))
+        times.record(second, 4000)
+        times.retain(listOf(second))
+        assertNull(times.latest(id, null))
+        assertEquals(4000L, times.latest(second, null))
+    }
+
+    @Test fun registeringDoesNotAdvanceTimeOrClaimVoice() {
+        val pending = event.copy(registered = null)
+        val reading = wifi.copy(snapshot = pending.snapshot(0))
+        for (result in listOf(line.offline(reading), line.withEvent(id, pending, reading))) {
+            assertEquals(line.checkedAt, result.checkedAt)
+            assertEquals(0, result.activeVoiceMask(false))
+        }
     }
 }
