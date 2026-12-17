@@ -95,7 +95,7 @@ private fun ProbeButton(report: String?, enabled: Boolean, check: () -> Unit) {
 @Composable
 internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState, controller: ImsController,
                           refresh: () -> Unit, network: () -> Unit, hasSecondSim: Boolean = false,
-                          checking: Boolean = false, journal: VoiceJournal? = null) {
+                          checking: Boolean = false, journal: VoiceJournal? = null, resolving: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val busy = state.busy || checking
@@ -141,6 +141,64 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     }
     val scroll = rememberScrollState()
     var tools by remember { mutableStateOf(false) }
+    var showingHistory by remember(journal) { mutableStateOf(false) }
+    var disabling by remember { mutableStateOf(false) }
+    if (showingHistory && journal != null) {
+        HistoryPage(journal, sim.name) { showingHistory = false }
+        return
+    }
+    if (disabling) DisableRestoreDialog(controller) { disabling = false }
+    if (tools) {
+        DetailPage(localized(R.string.editor_connection_and_diagnostics, "Подключение и диагностика"), { tools = false }) {
+            SettingsGroup(localized(R.string.diagnostics_title, "Диагностика")) {
+                if (journal != null) {
+                    Row(Modifier.fillMaxWidth().testTag("toolsHistory").clickable { showingHistory = true }
+                        .heightIn(min = 52.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(localized(R.string.history_title, "История переключений"), Modifier.weight(1f), style = t.titleMedium)
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.onSurfaceVariant)
+                    }
+                }
+                ProbeButton(state.diagnostics[sim.subId], canReset) {
+                    controller.checkSupport(sim.subId, sim.slot)
+                }
+                if (!line.externalProfile) TextButton(onClick = { tools = false; action = Action.RESTART },
+                    enabled = canReset) { Text(localized(R.string.editor_restart_ims, "Перезапустить IMS")) }
+            }
+            SettingsGroup(localized(R.string.wireless_connection_settings, "Настройки подключения")) {
+                Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(sim.name, style = t.titleMedium)
+                        Text(if (line.blocked == NO_WIFI) localized(R.string.editor_no_wi_fi_connection, "Нет подключения по Wi-Fi") else localized(R.string.editor_wireless_debugging_connected, "Беспроводная отладка подключена"), style = t.bodyMedium)
+                    }
+                    HelpButton(localized(R.string.editor_phone_access, "Доступ к телефону"), ACCESS_HELP)
+                }
+                TextButton(onClick = { tools = false; network() }, enabled = !busy) {
+                    Text(localized(R.string.editor_android_sim_settings, "Настройки SIM в Android"))
+                }
+                TextButton(onClick = { tools = false; controller.disconnect() }, enabled = !busy) {
+                    Text(localized(R.string.editor_disconnect_from_adb, "Отключиться от ADB"))
+                }
+            }
+            val rollback = !line.externalProfile && (callsOnly || (line.profileSaved && (!line.profileMissing || line.restore != null)))
+            if (state.autoCount > 0 || rollback) SettingsGroup(localized(R.string.recovery_title, "Восстановление")) {
+                if (state.autoCount > 0) {
+                    Text(localized(R.string.disconnect_keeps_restore, "Отключение от ADB не отменяет автоприменение после перезагрузки. Его можно выключить отдельно."),
+                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = t.bodyMedium, color = c.onSurfaceVariant)
+                    TextButton(onClick = { disabling = true }, enabled = !busy) {
+                        Text(localized(R.string.wireless_disable_automatic_restore_for_all_sims, "Отключить автоприменение для всех SIM"))
+                    }
+                }
+                if (rollback) {
+                    if (state.autoCount > 0) HorizontalDivider()
+                    TextButton(onClick = { tools = false; action = Action.ROLLBACK }, enabled = ready,
+                        colors = ButtonDefaults.textButtonColors(contentColor = c.error)) {
+                        Text(if (callsOnly) localized(R.string.editor_restore_call_settings, "Вернуть настройки звонков") else localized(R.string.editor_restore_carrier_settings, "Вернуть настройки оператора"))
+                    }
+                }
+            }
+        }
+        return
+    }
     var submitted by remember { mutableStateOf(false) }
     LaunchedEffect(submitted, busy) {
         if (submitted && !busy) {
@@ -150,7 +208,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("options").verticalScroll(scroll).padding(horizontal = 16.dp)) {
-            VoiceHeader(sim, line, busy, waiting, checking, refresh)
+            VoiceHeader(sim, line, busy, waiting, checking, refresh, resolving,
+                if (journal == null) null else ({ showingHistory = true }))
             if (!checking && (busy || waiting)) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
             if (line.externalProfile) {
                 Text(localized(R.string.editor_another_app_changed_these_settings_read, "Настройки изменены другим приложением. Доступен только просмотр."),
@@ -322,50 +381,6 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
             }
         }
     }
-    var disabling by remember { mutableStateOf(false) }
-    if (disabling) DisableRestoreDialog(controller) { disabling = false }
-    if (tools) AlertDialog(
-        onDismissRequest = { tools = false },
-        title = { Text(localized(R.string.editor_manage_sim, "Управление SIM")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(sim.name, style = t.titleMedium)
-                        Text(if (line.blocked == NO_WIFI) localized(R.string.editor_no_wi_fi_connection, "Нет подключения по Wi-Fi") else localized(R.string.editor_wireless_debugging_connected, "Беспроводная отладка подключена"), style = t.bodyMedium)
-                    }
-                    HelpButton(localized(R.string.editor_phone_access, "Доступ к телефону"), ACCESS_HELP)
-                }
-                TextButton(onClick = { tools = false; network() }, enabled = !busy) {
-                    Text(localized(R.string.editor_android_sim_settings, "Настройки SIM в Android"))
-                }
-                ProbeButton(state.diagnostics[sim.subId], canReset) {
-                    controller.checkSupport(sim.subId, sim.slot)
-                }
-                if (!line.externalProfile) TextButton(onClick = { tools = false; action = Action.RESTART },
-                    enabled = canReset) { Text(localized(R.string.editor_restart_ims, "Перезапустить IMS")) }
-                journal?.let { HistorySection(it) }
-                if (state.autoCount > 0) {
-                    Text(localized(R.string.disconnect_keeps_restore, "Отключение от ADB не отменяет автоприменение после перезагрузки. Его можно выключить отдельно."),
-                        style = t.bodyMedium, color = c.onSurfaceVariant)
-                    TextButton(onClick = { tools = false; disabling = true }, enabled = !busy) {
-                        Text(localized(R.string.wireless_disable_automatic_restore_for_all_sims, "Отключить автоприменение для всех SIM"))
-                    }
-                }
-                TextButton(onClick = { tools = false; controller.disconnect() }, enabled = !busy) {
-                    Text(localized(R.string.editor_disconnect_from_adb, "Отключиться от ADB"))
-                }
-                if (!line.externalProfile && (callsOnly || (line.profileSaved && (!line.profileMissing || line.restore != null)))) {
-                    HorizontalDivider()
-                    TextButton(onClick = { tools = false; action = Action.ROLLBACK }, enabled = ready) {
-                        Text(if (callsOnly) localized(R.string.editor_restore_call_settings, "Вернуть настройки звонков") else localized(R.string.editor_restore_carrier_settings, "Вернуть настройки оператора"), color = c.error)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { tools = false }) { Text(localized(R.string.editor_close, "Закрыть")) } },
-    )
-
     val decision = action ?: return
     AlertDialog(
         onDismissRequest = { action = null },

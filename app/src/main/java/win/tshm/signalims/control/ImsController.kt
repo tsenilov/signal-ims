@@ -83,6 +83,7 @@ data class LineState(
     val nrVoice: Boolean? = null,
     val checkedAt: Long? = null,
     val voiceOrder: Long = 0,
+    val voiceElapsed: Long = 0,
     val autoPaused: Boolean = false,
     val legacyDenied: Boolean = false,
     val offlineLive: Boolean = false,
@@ -98,6 +99,7 @@ internal fun LineState.withReadback(live: Snapshot?, record: Record?, idle: Bool
         nrVoice = live?.nrVoice,
         checkedAt = if (live?.registered != null) stamp.at else checkedAt,
         voiceOrder = if (live?.registered != null) stamp.order else voiceOrder,
+        voiceElapsed = if (live?.registered != null) stamp.elapsed else voiceElapsed,
         restore = record?.original,
         conflict = record != null && settings != null && !record.matches(settings) && settings != record.original,
         blocked = when {
@@ -114,7 +116,7 @@ internal fun LineState.cleanStart() = profileMissing && profileSaved && profileB
     initialCalls != Settings(volte, vowifi)
 
 // Only measured voice and time can change without invalidating an open confirmation.
-internal fun LineState.editBasis() = copy(checkedAt = null, voiceOrder = 0, lteVoice = null, wifiVoice = null,
+internal fun LineState.editBasis() = copy(checkedAt = null, voiceOrder = 0, voiceElapsed = 0, lteVoice = null, wifiVoice = null,
     nrVoice = null, registered = null)
 
 // Do not accept the voice part of a stale read, even when the profile
@@ -122,8 +124,23 @@ internal fun LineState.editBasis() = copy(checkedAt = null, voiceOrder = 0, lteV
 internal fun LineState.guardVoice(id: Identity, previous: LineState?, latest: LiveIms?): LineState =
     if (latest?.identity == id && latest.order > voiceOrder)
         copy(registered = null, lteVoice = null, wifiVoice = null, nrVoice = null,
-            checkedAt = previous?.checkedAt, voiceOrder = previous?.voiceOrder ?: 0L)
+            checkedAt = previous?.checkedAt, voiceOrder = previous?.voiceOrder ?: 0L,
+            voiceElapsed = previous?.voiceElapsed ?: 0L)
     else this
+
+// A healthy callback stream already supplies voice evidence. Keep only a few
+// fallback reads for a lost callback, and the full schedule on other devices.
+internal fun LiveIms?.hasVoiceFor(id: Identity, line: LineState) =
+    this != null && identity == id && registered == true && voice == true &&
+        bearer == Bearer.CELL && (order >= line.voiceOrder ||
+            (line.registered == true && (line.lteVoice == true || line.nrVoice == true)))
+
+internal fun shouldReadVoice(current: LineState, requested: LineState, id: Identity,
+                             latest: LiveIms?, trigger: LiveIms?, offline: Boolean): Boolean {
+    if (offline || current.slot != id.slot || current.voiceOrder != requested.voiceOrder) return false
+    return if (trigger != null) trigger == latest && trigger.identity == id && trigger.order > current.voiceOrder
+    else !current.wifiConfirmed(id, latest)
+}
 
 // Measure start-to-start. The shell read and radio lock can themselves cost seconds.
 // Skip missed ticks instead of launching a burst of reads when a slow device catches up.
@@ -356,13 +373,18 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         }
         if (!needsSample(start)) return
         var missed = false
+        var tick = 0
         followHandover(android.os.SystemClock::elapsedRealtime, { delay(it) }, returned) {
             val before = data.value
             if (before.busy || before.watching != null || before.searching) return@followHandover true
             if (!needsSample(before)) return@followHandover false
             val line = before.lines.getValue(subId)
-            val updated = try {
-                sampleLine(id, port, line, handover = true)
+            tick++
+            val event = ImsEvents.latest.value
+            if (ImsEvents.attached(id) && event.hasVoiceFor(id, line) &&
+                tick % (if (returned) 3 else 2) != 0) return@followHandover true
+            try {
+                foregroundSample(id, port, line, null)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ControlError) {
@@ -375,8 +397,6 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 return@followHandover true
             }
             missed = false
-            val after = before.copy(lines = before.lines + (subId to updated))
-            data.compareAndSet(before, after)
             needsSample(data.value)
         }
     }
@@ -391,24 +411,39 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         if (!before.connected || before.busy || before.searching || before.watching != null ||
             identities[id.subId] != id || line.slot != id.slot || ImsEvents.latest.value != event ||
             line.voiceOrder > event.order) return
-        val fresh = try { sampleLine(id, port, line) }
-            catch (e: CancellationException) { throw e }
-            catch (_: Exception) { return }
-        if (ImsEvents.latest.value == event && identities[id.subId] == id)
-            data.compareAndSet(before, before.copy(lines = before.lines + (id.subId to fresh)))
+        try { foregroundSample(id, port, line, event) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { return }
     }
 
-    private suspend fun sampleLine(id: Identity, port: Int, line: LineState, handover: Boolean = false) = withContext(Dispatchers.IO) {
+    // One writer to the foreground state, inside the same lock as the read.
+    // The second caller sees the first result before deciding whether to read.
+    private suspend fun foregroundSample(id: Identity, port: Int, requested: LineState,
+                                         trigger: LiveIms?) = withContext(Dispatchers.IO) {
         radioLock.withLock {
-            // Callback delivery can race an earlier request waiting for the lock.
-            if (handover && (wifiPowerOff || line.wifiConfirmed(id, ImsEvents.latest.value))) return@withLock line
-            if (id !in app.activeLines()) throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
-            val stamp = VoiceStamp()
-            val live = withDevice(app, port) { adb -> Device(app, adb, id).snapshot() }
-            if (id !in app.activeLines()) throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
-            line.withReadback(live, RecoveryStore(app, id).load(), app.idle(), app.availableVoice(id.subId), stamp)
-                .guardVoice(id, line, ImsEvents.latest.value)
+            val state = data.value
+            val line = state.lines[id.subId] ?: return@withLock
+            if (!state.connected || state.connectPort != port || state.busy || state.searching ||
+                state.watching != null || identities[id.subId] != id ||
+                !shouldReadVoice(line, requested, id, ImsEvents.latest.value, trigger, wifiPowerOff)) return@withLock
+            val fresh = readLine(id, port, line)
+            if (!wifiPowerOff && identities[id.subId] == id)
+                data.compareAndSet(state, state.copy(lines = state.lines + (id.subId to fresh)))
         }
+    }
+
+    private suspend fun sampleLine(id: Identity, port: Int, line: LineState) = withContext(Dispatchers.IO) {
+        radioLock.withLock { readLine(id, port, line) }
+    }
+
+    private fun readLine(id: Identity, port: Int, line: LineState): LineState {
+        if (id !in app.activeLines()) throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
+        val start = VoiceStamp()
+        val live = withDevice(app, port) { adb -> Device(app, adb, id).snapshot() }
+        val stamp = VoiceStamp(order = start.order)
+        if (id !in app.activeLines()) throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
+        return line.withReadback(live, RecoveryStore(app, id).load(), app.idle(), app.availableVoice(id.subId), stamp)
+            .guardVoice(id, line, ImsEvents.latest.value)
     }
 
     // Explicit, read-only capability check. Neither submit a profile request nor reset IMS.
@@ -629,8 +664,9 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     val idle = app.idle()
                     val rows = ids.mapValues { (_, id) ->
                         val record = RecoveryStore(app, id).load()
-                        val stamp = VoiceStamp()
+                        val start = VoiceStamp()
                         val live = try { Device(app, adb, id).snapshot() } catch (_: ControlError) { null }
+                        val stamp = VoiceStamp(order = start.order)
                         val profile = ProfileFile(app, id).load()
                         var problem: String? = null
                         var external = false

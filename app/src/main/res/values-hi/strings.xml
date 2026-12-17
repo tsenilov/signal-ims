@@ -427,4 +427,10 @@
     <string name="history_duration">"%1$s से॰"</string>
     <string name="history_clear">"इतिहास मिटाएँ"</string>
     <string name="boot_read_missing">"कॉल की सेटिंग की पुष्टि नहीं हुई। सिम की स्थिति रीफ़्रेश करें।"</string>
+    <string name="history_average">"औसत समय"</string>
+    <string name="history_recent">"हाल के बदलाव"</string>
+    <string name="diagnostics_title">"समस्या की जाँच"</string>
+    <string name="recovery_title">"बहाली"</string>
+    <string name="voice_resolving">"कॉल नेटवर्क की जाँच हो रही है…"</string>
+    <string name="voice_switch_help">"स्विच आपकी पसंद दिखाते हैं। सही का निशान वॉइस सेवा की पुष्टि दिखाता है।"</string>
 </resources>

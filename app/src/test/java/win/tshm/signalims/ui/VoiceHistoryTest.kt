@@ -55,4 +55,44 @@ internal class VoiceHistoryTest {
         assertNull(Transition.decode("VoLTE,VoNR,1,99000"))
         assertNull(Transition.decode("broken"))
     }
+
+    @Test fun rapidWifiBounceCancelsTheAbandonedTimer() {
+        val t = RouteTracker()
+        t.observe(ONLINE, 2, false, 1, 1)
+        t.observe(OFFLINE, 0, true, 100, 100)
+        t.observe(CHECKING, 0, false, 200, 200)
+        assertNull(t.observe(ONLINE, 2, false, 300, 300))
+        t.observe(OFFLINE, 0, false, 400, 400)
+        assertEquals(500L, t.observe(OFFLINE, 1, false, 900, 900)!!.duration)
+    }
+
+    @Test fun missingDurationsExcludedAndDirectionsNotPooled() {
+        val entries = listOf(Transition(Route.VoLTE, Route.VoWiFi, 1, 22000L),
+            Transition(Route.VoLTE, Route.VoWiFi, 2, 24000L),
+            Transition(Route.VoLTE, Route.VoWiFi, 3, null),
+            Transition(Route.VoWiFi, Route.VoLTE, 4, 2100L),
+            Transition(Route.VoLTE, Route.VoNR, 5, null))
+        assertEquals(mapOf((Route.VoLTE to Route.VoWiFi) to 23000L,
+            (Route.VoWiFi to Route.VoLTE) to 2100L), entries.averages())
+    }
+
+    @Test fun sourceTimesAreIndependentOfRenderAndWallClock() {
+        val id = win.tshm.signalims.control.Identity(1, 1, 100, true)
+        val log = mutableListOf<Transition>()
+        val s = RouteSession(id, ONLINE, 10L) { log.add(it) }
+        s.sample(id, 1, 12, 10000, 2, false)
+        s.network(OFFLINE, 15)
+        s.sample(id.copy(slot = 0), 2, 18, 11000, 1, false)
+        s.sample(id, 3, 2115, 8000, 1, false)
+        s.sample(id, 2, 2000, 8200, 4, false)
+        assertEquals(listOf(Transition(Route.VoWiFi, Route.VoLTE, 8000, 2100)), log)
+    }
+
+    @Test fun returningFromBackgroundCannotReplayAnOldSnapshot() {
+        val id = win.tshm.signalims.control.Identity(1, 1, 100, true)
+        val s = RouteSession(id, OFFLINE, 3000L) { fail("unexpected transition") }
+        s.sample(id, 4, 2999, 42, 4, false)
+        s.sample(id, 5, 3050, 50, 2, false)
+        s.sample(id, 6, 3100, 53, 1, false)
+    }
 }

@@ -142,4 +142,20 @@ internal class BootRecoveryTest : Radio, CarrierPort {
         assertTrue(first.summary(Snapshot.parse("SIGNAL1 11110")).contains("Доступен VoLTE"))
         assertTrue(first.summary(Snapshot.parse("SIGNAL1 11101")).contains("Доступен VoWiFi"))
     }
+
+    @Test fun missingSubscriptionCanReturnForOneReadOnlyRetry() {
+        val id = Identity(10, 0, 100, true)
+        assertEquals(ReadbackLine.WAIT, id.readbackLine(null, true))
+        assertEquals(ReadbackLine.WAIT, id.readbackLine(emptyList(), true))
+        assertEquals(ReadbackLine.CURRENT, id.readbackLine(listOf(id), true))
+        assertTrue(events.isEmpty())
+    }
+
+    @Test fun replacementOrOptOutStopsReadback() {
+        val id = Identity(10, 0, 100, true)
+        assertEquals(ReadbackLine.CHANGED, id.readbackLine(listOf(id.copy(subId = 12)), true))
+        assertEquals(ReadbackLine.CHANGED, id.readbackLine(listOf(id.copy(slot = 1)), true))
+        assertEquals(ReadbackLine.CHANGED, id.readbackLine(listOf(id), false))
+        assertEquals(ReadbackLine.CHANGED, id.readbackLine(null, false))
+    }
 }

@@ -427,4 +427,10 @@
     <string name="history_duration">"%1$s dtk"</string>
     <string name="history_clear">"Hapus riwayat"</string>
     <string name="boot_read_missing">"Setelan panggilan tidak dapat diverifikasi. Muat ulang status SIM."</string>
+    <string name="history_average">"Waktu rata-rata"</string>
+    <string name="history_recent">"Peralihan terbaru"</string>
+    <string name="diagnostics_title">"Diagnostik"</string>
+    <string name="recovery_title">"Pemulihan"</string>
+    <string name="voice_resolving">"Memeriksa jaringan panggilan…"</string>
+    <string name="voice_switch_help">"Sakelar menunjukkan pilihan Anda. Tanda centang menunjukkan layanan suara yang telah dikonfirmasi."</string>
 </resources>

@@ -119,6 +119,16 @@ class BootReceiver : BroadcastReceiver() {
     }
 }
 
+internal enum class ReadbackLine { CURRENT, WAIT, CHANGED }
+
+internal fun Identity.readbackLine(active: List<Identity>?, unchanged: Boolean): ReadbackLine = when {
+    !unchanged -> ReadbackLine.CHANGED
+    active == null -> ReadbackLine.WAIT
+    this in active -> ReadbackLine.CURRENT
+    active.any { it.slot == slot || it.subId == subId } -> ReadbackLine.CHANGED
+    else -> ReadbackLine.WAIT
+}
+
 class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val app = applicationContext
     private val plan = BootPlan(app)
@@ -214,9 +224,14 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             // Release the radio lock while the modem settles. Recheck that the user
             // has not edited the line or disabled recovery in the meantime.
             if (verified.values.any { it.restart }) delay(20_000)
-            fun current(id: Identity, outcome: BootRecovery.Outcome) =
-                plan.enabled(id) && ProfileFile(app, id).load() == outcome.profile &&
-                    RecoveryStore(app, id).load() == outcome.switches && id.stillActive { app.activeLines() }
+            fun status(id: Identity, outcome: BootRecovery.Outcome): ReadbackLine {
+                val unchanged = plan.enabled(id) && ProfileFile(app, id).load() == outcome.profile &&
+                    RecoveryStore(app, id).load() == outcome.switches
+                val lines = if (!unchanged) null else try { app.activeLines() }
+                    catch (_: ControlError) { null }
+                    catch (_: SecurityException) { null }
+                return id.readbackLine(lines, unchanged)
+            }
 
             // Only the read-back can be repeated. Never re-enter restore or restart IMS.
             var pending = verified.toMap()
@@ -227,13 +242,24 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                 radioLock.withLock {
                     if (plan.boot() != generation) return@withContext Result.success()
                     for ((id, outcome) in pending) {
-                        if (!current(id, outcome)) continue
+                        fun skipUnavailable(): Boolean {
+                            when (status(id, outcome)) {
+                                ReadbackLine.CURRENT -> return false
+                                ReadbackLine.WAIT -> {
+                                    messages[id] = Notice(NoticeKind.READBACK_MISSING)
+                                    if (pass == 0) retry[id] = outcome
+                                }
+                                ReadbackLine.CHANGED -> messages.remove(id)
+                            }
+                            return true
+                        }
+                        if (skipUnavailable()) continue
                         val live = try {
                             withDevice(app, port) { adb -> Device(app, adb, id).snapshot() }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) { null }
-                        if (!current(id, outcome)) continue
+                        if (skipUnavailable()) continue
                         val notice = outcome.notice(live)
                         val previous = messages[id]
                         if (previous == null || (live != null &&
@@ -247,7 +273,7 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             radioLock.withLock {
                 if (plan.boot() != generation) return@withLock Result.success()
                 val results = messages.filterKeys { id ->
-                    verified[id]?.let { current(id, it) } ?: plan.enabled(id)
+                    verified[id]?.let { status(id, it) != ReadbackLine.CHANGED } ?: plan.enabled(id)
                 }.map { (id, status) ->
                     plan.rememberResult(id.fileName, status)
                     status.copy(slot = id.slot + 1)

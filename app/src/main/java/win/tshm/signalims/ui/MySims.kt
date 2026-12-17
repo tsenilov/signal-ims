@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.distinctUntilChanged
 import win.tshm.signalims.control.NO_WIFI
 import win.tshm.signalims.control.Identity
+import win.tshm.signalims.control.monotonicMs
+import kotlinx.coroutines.flow.collect
 import win.tshm.signalims.control.ImsEvents
 import win.tshm.signalims.control.LiveIms
 import win.tshm.signalims.control.voiceReading
@@ -195,6 +197,7 @@ internal fun MySims(
     var wifi by remember { mutableStateOf<WifiPhase?>(null) }
     var previousWifi by remember { mutableStateOf<Network?>(null) }
     var powerOff by remember { mutableStateOf(false) }
+    var session by remember { mutableStateOf<RouteSession?>(null) }
     // A default-network callback can arrive seconds after Wi-Fi starts turning off.
     // The broadcast can only lock editing. Unlocking still requires a real network.
     DisposableEffect(context, controller, visible, requested) {
@@ -205,6 +208,7 @@ internal fun MySims(
                 powerOff = wifiBlocked(state, powerOff)
                 controller.wifiPowerOff = powerOff
                 if (powerOff) {
+                    session?.network(WifiPhase.OFFLINE, monotonicMs())
                     wifi = WifiPhase.OFFLINE
                     previousWifi = null
                 }
@@ -237,6 +241,39 @@ internal fun MySims(
     val identity = sim?.identity
     val line = sim?.let { item -> control.lines[item.subId]?.takeIf { it.slot == item.slot } }
     val observedLine by rememberUpdatedState(line)
+    val journal = remember(context, identity) { identity?.let { VoiceJournal(context, it) } }
+    val recording = resumed && visible && requested && control.connected
+    DisposableEffect(identity, journal, recording) {
+        if (recording && identity != null && journal != null) {
+            session = RouteSession(identity, wifi, monotonicMs(), journal::append)
+        }
+        onDispose { session = null }
+    }
+    LaunchedEffect(session, identity, controller) {
+        val active = session ?: return@LaunchedEffect
+        val id = identity ?: return@LaunchedEffect
+        controller.state.collect { state ->
+            val update = state.lines[id.subId] ?: return@collect
+            val latestEvent = ImsEvents.latest.value
+            if (session !== active || !state.connected || update.slot != id.slot ||
+                (latestEvent?.identity == id && latestEvent.order > update.voiceOrder)) return@collect
+            active.sample(id, update.voiceOrder, update.voiceElapsed, update.checkedAt ?: return@collect,
+                update.voiceSnapshot().confirmedVoice, update.registered == false)
+        }
+    }
+    LaunchedEffect(session, identity) {
+        val active = session ?: return@LaunchedEffect
+        ImsEvents.latest.collect { signal ->
+            if (session === active && signal != null && signal.identity == identity && signal.registered != true)
+                active.sample(signal.identity, signal.order, signal.elapsed, signal.observedAt, 0, true)
+        }
+    }
+    fun recordSignal(signal: LiveIms, result: OfflineReading) {
+        if (signal == ImsEvents.latest.value && result.order == signal.order &&
+            result.snapshot.confirmedVoice != 0 && signal.order > (observedLine?.voiceOrder ?: 0L))
+            session?.sample(result.id, signal.order, signal.elapsed, signal.observedAt,
+                result.snapshot.confirmedVoice, false)
+    }
     // Keep only timestamps across network changes. Never cache a bearer or
     // capability here. Drop removed subscriptions and clear on screen disposal.
     val times = remember { CheckTimes() }
@@ -252,6 +289,7 @@ internal fun MySims(
         if (observed != null) controller.observe(observed)
     }
 
+    var resolving by remember(identity, wifi, event, resumed) { mutableStateOf(false) }
     // Transport changes can arrive well after Wi-Fi is back, or without
     // a default network change at all. Cancel on pause or on a newer event.
     LaunchedEffect(resumed, identity, wifi, event, revision, control.connected) {
@@ -261,10 +299,15 @@ internal fun MySims(
             try { context.voiceReading(identity, event) } catch (_: RuntimeException) { null }
         } ?: return@LaunchedEffect
         reading = fresh
+        recordSignal(event, fresh)
         if (event.registered == true && (event.voice == null ||
                 (event.voice && fresh.snapshot.confirmedVoice == 0))) {
-            delay(900)
-            controller.confirmEvent(event)
+            resolving = true
+            try {
+                // Let a companion capability callback cancel the fallback first.
+                delay(200)
+                controller.confirmEvent(event)
+            } finally { resolving = false }
         }
     }
 
@@ -280,7 +323,10 @@ internal fun MySims(
                 catch (_: RuntimeException) { null }
             }
             reading = fresh
-            if (fresh != null && fresh.snapshot.confirmedVoice != 0) break
+            if (fresh != null && fresh.snapshot.confirmedVoice != 0) {
+                if (event != null) recordSignal(event, fresh)
+                break
+            }
         }
     }
 
@@ -290,8 +336,12 @@ internal fun MySims(
         cm.wifiChanges().onEach { network ->
             // Lock the screen before waiting for a previous shell read to finish.
             if (network == null) {
+                session?.network(WifiPhase.OFFLINE, monotonicMs())
                 previousWifi = null
                 wifi = WifiPhase.OFFLINE
+            } else if (!controller.wifiPowerOff && (wifi == WifiPhase.OFFLINE ||
+                    previousWifi != null && previousWifi != network)) {
+                session?.network(WifiPhase.CHECKING, monotonicMs())
             }
         }.collectLatest { network ->
             if (network == null || controller.wifiPowerOff) return@collectLatest
@@ -304,6 +354,7 @@ internal fun MySims(
                 controller.wifiReturned()
             }
             if (controller.wifiPowerOff) return@collectLatest
+            session?.network(WifiPhase.ONLINE, monotonicMs())
             wifi = WifiPhase.ONLINE
             if (sim != null) controller.followWifi(sim.subId, returned)
         }
@@ -345,12 +396,11 @@ internal fun MySims(
             key(sim.subId, sim.slot) {
                 val display = if (wifi == WifiPhase.OFFLINE) line.offline(local)
                     else line.withEvent(identity, event, reading)
-                val journal = rememberJournal(identity, resumed && visible && requested, wifi,
-                    display.activeVoiceMask(checking), transitioning || display.registered == false)
                 val lastCheck = times.latest(identity, display.checkedAt)
                 SideEffect { times.record(identity, lastCheck) }
                 CarrierEditor(sim, display.copy(checkedAt = lastCheck), control, controller, reload, { onNetwork(sim.subId) },
-                    hasSecondSim = items.size > 1, checking = checking, journal = journal)
+                    hasSecondSim = items.size > 1, checking = checking, journal = journal,
+                    resolving = resolving && display.voiceSnapshot().confirmedVoice == 0)
             }
         }
         return

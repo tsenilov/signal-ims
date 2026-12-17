@@ -427,4 +427,10 @@
     <string name="history_duration">"%1$s с"</string>
     <string name="history_clear">"Очистить историю"</string>
     <string name="boot_read_missing">"Не удалось сверить настройки звонков. Обновите статус SIM."</string>
+    <string name="history_average">"Среднее время"</string>
+    <string name="history_recent">"Последние переходы"</string>
+    <string name="diagnostics_title">"Диагностика"</string>
+    <string name="recovery_title">"Восстановление"</string>
+    <string name="voice_resolving">"Уточняем сеть звонков…"</string>
+    <string name="voice_switch_help">"Переключатели показывают выбранные услуги, галочка — подтверждённую сеть звонков."</string>
 </resources>

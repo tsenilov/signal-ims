@@ -82,4 +82,24 @@ internal class LiveImsTest {
         assertNull(EventRequests.take(consumed))
         assertThrows(IllegalArgumentException::class.java) { eventCommand("garbage") }
     }
+
+    @Test fun oneReadSatisfiesConcurrentForegroundRequests() {
+        val old = LineState(1, true, true, true, voiceOrder = 2L)
+        val trigger = live.copy(bearer = Bearer.WIFI, voice = null, order = 3L)
+        val fresh = old.copy(voiceOrder = 4L, wifiVoice = true)
+        assertTrue(shouldReadVoice(old, old, id, trigger, trigger, false))
+        assertFalse(shouldReadVoice(fresh, old, id, trigger, null, false))
+        assertFalse(shouldReadVoice(fresh, old, id, trigger, trigger, false))
+        assertFalse(shouldReadVoice(old, old, id, live, trigger, false))
+        assertFalse(shouldReadVoice(old, old, id, trigger, trigger, true))
+    }
+
+    @Test fun fallbackThrottlesOnlyWhenCellVoiceIsConfirmed() {
+        val active = LineState(1, true, true, true, lteVoice = true, voiceOrder = 2L)
+        assertTrue(live.hasVoiceFor(id, active))
+        assertFalse(live.copy(voice = null).hasVoiceFor(id, active))
+        assertFalse(live.copy(bearer = Bearer.WIFI).hasVoiceFor(id, active))
+        assertFalse(live.hasVoiceFor(id.copy(subId = 5), active))
+        assertFalse(live.hasVoiceFor(id, active.copy(registered = false)))
+    }
 }

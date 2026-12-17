@@ -427,4 +427,10 @@
     <string name="history_duration">"%1$s с"</string>
     <string name="history_clear">"Ачысціць гісторыю"</string>
     <string name="boot_read_missing">"Не ўдалося праверыць налады выклікаў. Абнавіце стан SIM."</string>
+    <string name="history_average">"Сярэдні час"</string>
+    <string name="history_recent">"Апошнія пераключэнні"</string>
+    <string name="diagnostics_title">"Дыягностыка"</string>
+    <string name="recovery_title">"Аднаўленне"</string>
+    <string name="voice_resolving">"Удакладняем сетку выклікаў…"</string>
+    <string name="voice_switch_help">"Пераключальнікі паказваюць выбраныя паслугі, а птушка — пацверджаную сетку выклікаў."</string>
 </resources>

@@ -1,7 +1,16 @@
 package win.tshm.signalims.ui
 
-import android.os.SystemClock
+import win.tshm.signalims.control.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -11,7 +20,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import win.tshm.signalims.R
 import win.tshm.signalims.localized
-import win.tshm.signalims.control.Identity
 import java.util.Date
 
 internal enum class Route { VoLTE, VoWiFi, VoNR }
@@ -45,6 +53,10 @@ internal class RouteTracker {
     private var targetWifi: Boolean? = null
 
     fun observe(network: WifiPhase?, voice: Int, registering: Boolean, now: Long, at: Long): Transition? {
+        if (started?.let { now - it > 90_000L } == true) {
+            started = null
+            targetWifi = null
+        }
         val old = route
         val before = phase
         phase = network
@@ -95,55 +107,133 @@ internal class VoiceJournal(context: android.content.Context, id: Identity) {
     }
 }
 
-@Composable
-internal fun rememberJournal(id: Identity?, visible: Boolean, phase: WifiPhase?,
-                             voice: Int, registering: Boolean): VoiceJournal? {
-    val context = LocalContext.current
-    val journal = remember(context, id) { id?.let { VoiceJournal(context, it) } }
-    val tracker = remember(id, visible) { RouteTracker() }
-    LaunchedEffect(tracker, phase, voice, registering) {
-        if (visible && journal != null) {
-            tracker.observe(phase, voice, registering, SystemClock.elapsedRealtime(),
-                System.currentTimeMillis())?.let(journal::append)
-        }
+// All inputs run on the foreground main dispatcher. Use source timestamps,
+// never the time of a recomposition. A new session cannot inherit a baseline.
+internal class RouteSession(private val id: Identity, initial: WifiPhase?, private val since: Long,
+                            private val save: (Transition) -> Unit) {
+    private val tracker = RouteTracker()
+    private var phase = initial
+    private var lastOrder = 0L
+
+    fun network(next: WifiPhase, now: Long) {
+        if (phase == next) return
+        phase = next
+        tracker.observe(next, 0, false, now, 0)
     }
-    return journal
+
+    fun sample(identity: Identity, order: Long, elapsed: Long, at: Long, voice: Int, lost: Boolean) {
+        if (identity != id || elapsed < since || order <= lastOrder) return
+        if (phase == WifiPhase.OFFLINE && voice and 2 != 0) return
+        lastOrder = order
+        tracker.observe(phase, voice, lost, elapsed, at)?.let(save)
+    }
+}
+
+internal fun List<Transition>.averages(): Map<Pair<Route, Route>, Long> =
+    groupBy { it.from to it.to }.mapNotNull { (direction, changes) ->
+        val times = changes.mapNotNull { it.duration }
+        if (times.isEmpty()) null else direction to (times.sum() + times.size / 2) / times.size
+    }.toMap()
+
+@Composable
+internal fun DetailPage(title: String, back: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
+    BackHandler(onBack = back)
+    val t = MaterialTheme.typography
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = back, modifier = Modifier.testTag("detailBack")) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, localized(R.string.demo_back, "Назад"))
+            }
+            Text(title, style = t.headlineSmall, modifier = Modifier.weight(1f).semantics { heading() })
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().testTag("detailBody").verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp), content = body)
+    }
 }
 
 @Composable
-internal fun HistorySection(journal: VoiceJournal) {
+internal fun SettingsGroup(label: String, body: @Composable ColumnScope.() -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Text(label, style = MaterialTheme.typography.titleSmall, color = c.primary,
+        modifier = Modifier.padding(start = 12.dp, top = 8.dp).semantics { heading() })
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = c.surfaceContainer) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), content = body)
+    }
+}
+
+private fun direction(from: Route, to: Route) = "\u2066$from → $to\u2069"
+
+@Composable
+internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
     val context = LocalContext.current
-    val colors = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
+    val c = MaterialTheme.colorScheme
+    val t = MaterialTheme.typography
     val entries = journal.entries
-    val title = localized(R.string.history_title, "История переключений")
-    HorizontalDivider()
-    Text(title, style = type.titleSmall, color = colors.primary, modifier = Modifier.padding(top = 8.dp))
-    Text(localized(R.string.history_hint, "Время от первого сигнала смены сети до подтверждения голоса. Только при открытом приложении."),
-        style = type.bodySmall, color = colors.onSurfaceVariant)
-    if (entries.isEmpty()) {
-        Text(localized(R.string.history_empty, "Переходов пока нет"), style = type.bodyMedium,
-            modifier = Modifier.padding(vertical = 8.dp))
-        return
-    }
+    val averages = remember(entries) { entries.averages() }
+    val max = entries.mapNotNull { it.duration }.maxOrNull() ?: 1L
     val locale = context.resources.configuration.locales[0]
-    val clock = android.text.format.DateFormat.getTimeFormat(context)
-    val day = android.text.format.DateFormat.getDateFormat(context)
-    entries.forEach { change ->
-        val date = Date(change.at)
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("\u2066${change.from} → ${change.to}\u2069", style = type.titleSmall)
-                Text(day.format(date) + " · " + clock.format(date), style = type.bodySmall,
-                    color = colors.onSurfaceVariant)
-            }
-            Text(change.duration?.let {
-                val value = String.format(locale, "%.1f", it / 1000.0)
-                localized(R.string.history_duration, "$value с", value)
-            } ?: "—", style = type.titleMedium, color = colors.primary)
-        }
+    val skeleton = if (android.text.format.DateFormat.is24HourFormat(context)) "Hms" else "hms"
+    val clock = remember(locale, skeleton) {
+        java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton), locale)
     }
-    TextButton(onClick = journal::clear, modifier = Modifier.testTag("clearHistory")) {
-        Text(localized(R.string.history_clear, "Очистить историю"))
+    val date = remember(locale) { android.text.format.DateFormat.getDateFormat(context) }
+    fun duration(ms: Long?): String {
+        if (ms == null) return "—"
+        val value = String.format(locale, "%.1f", ms / 1000.0)
+        return localized(R.string.history_duration, "$value с", value)
+    }
+    DetailPage(localized(R.string.history_title, "История переключений"), back) {
+        Text(sim, style = t.titleMedium, modifier = Modifier.padding(start = 12.dp), color = c.onSurfaceVariant)
+        if (averages.isNotEmpty()) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
+                color = c.primaryContainer, contentColor = c.onPrimaryContainer) {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                    Text(localized(R.string.history_average, "Среднее время"), style = t.labelLarge)
+                    averages.forEach { (pair, ms) ->
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp).semantics(mergeDescendants = true) {},
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(direction(pair.first, pair.second), Modifier.weight(1f), style = t.titleMedium)
+                            Text(duration(ms), style = t.titleLarge)
+                        }
+                    }
+                }
+            }
+        }
+        Text(localized(R.string.history_hint, "Время от первого сигнала смены сети до подтверждения голоса. Только при открытом приложении."),
+            style = t.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
+        if (entries.isEmpty()) {
+            Text(localized(R.string.history_empty, "Переходов пока нет"), style = t.bodyLarge,
+                modifier = Modifier.padding(12.dp))
+        } else {
+            SettingsGroup(localized(R.string.history_recent, "Последние переходы")) {
+                entries.forEachIndexed { index, change ->
+                    if (index != 0) HorizontalDivider(color = c.outlineVariant)
+                    Column(Modifier.padding(vertical = 12.dp).semantics(mergeDescendants = true) {}) {
+                        val at = Date(change.at)
+                        val tone = if (change.to == Route.VoWiFi) c.primary else c.tertiary
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(direction(change.from, change.to), style = t.titleSmall)
+                                Text(date.format(at) + " · " + clock.format(at), style = t.bodySmall,
+                                    color = c.onSurfaceVariant)
+                            }
+                            Text(duration(change.duration), style = t.titleMedium, color = tone)
+                        }
+                        change.duration?.let { ms ->
+                            val shape = RoundedCornerShape(4.dp)
+                            Box(Modifier.padding(top = 9.dp).fillMaxWidth().height(6.dp)
+                                .background(tone.copy(alpha = .12f), shape)) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(ms.toFloat() / max).background(tone, shape))
+                            }
+                        }
+                    }
+                }
+            }
+            TextButton(onClick = journal::clear, modifier = Modifier.testTag("clearHistory")) {
+                Text(localized(R.string.history_clear, "Очистить историю"))
+            }
+        }
     }
 }

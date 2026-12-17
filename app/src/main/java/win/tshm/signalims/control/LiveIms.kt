@@ -21,9 +21,11 @@ import kotlinx.coroutines.flow.asStateFlow
 internal enum class Bearer { CELL, WIFI, OTHER }
 // Clock changes and same-millisecond events must not reorder modem samples.
 // Allocate the order BEFORE an asynchronous read, never on its return.
+internal fun monotonicMs() = System.nanoTime() / 1_000_000L
 private val voiceOrder = AtomicLong()
 internal data class VoiceStamp(val order: Long = voiceOrder.incrementAndGet(),
-                              val at: Long = System.currentTimeMillis())
+                              val at: Long = System.currentTimeMillis(),
+                              val elapsed: Long = monotonicMs())
 
 internal data class LiveIms(
     val identity: Identity,
@@ -32,6 +34,7 @@ internal data class LiveIms(
     val voice: Boolean?,
     val observedAt: Long,
     val order: Long,
+    val elapsed: Long = monotonicMs(),
 ) {
     fun snapshot(voiceNetwork: Int): Snapshot {
         val cell = bearer == Bearer.CELL
@@ -78,13 +81,19 @@ internal object ImsEvents {
 
     fun select(id: Identity?) {
         wanted = id
+        // Returning before asynchronous unregister completes must request a new
+        // registration snapshot. A retired listener must never publish again.
+        current?.takeIf { it.id != id }?.retired = true
         if (data.value?.identity != id) data.value = null
     }
-    fun attached(id: Identity?) = current?.id == id && (id == null || current?.enabled == true)
+    fun attached(id: Identity?): Boolean {
+        val listener = current ?: return id == null
+        return listener.id == id && listener.enabled && !listener.retired
+    }
     fun accepts(id: Identity?) = wanted == id
 
     @Synchronized private fun publish(source: Listener) {
-        if (current !== source || !source.enabled || wanted != source.id) return
+        if (current !== source || !source.enabled || source.retired || wanted != source.id) return
         val stamp = VoiceStamp()
         data.value = LiveIms(source.id, source.registered, source.bearer, source.voice, stamp.at, stamp.order)
     }
@@ -118,6 +127,7 @@ internal object ImsEvents {
 
     private class Listener(val id: Identity, val manager: ImsMmTelManager) {
         @Volatile var enabled = false
+        @Volatile var retired = false
         var hasCapability = false
         var registered: Boolean? = null
         var bearer: Bearer? = null
@@ -153,10 +163,14 @@ internal object ImsEvents {
 
         @SuppressLint("MissingPermission")
         fun close() {
-            if (enabled) manager.unregisterImsRegistrationCallback(registration)
-            enabled = false
-            if (hasCapability) manager.unregisterMmTelCapabilityCallback(capability)
-            hasCapability = false
+            retired = true
+            try {
+                if (enabled) manager.unregisterImsRegistrationCallback(registration)
+                enabled = false
+            } finally {
+                if (hasCapability) manager.unregisterMmTelCapabilityCallback(capability)
+                hasCapability = false
+            }
         }
     }
 }

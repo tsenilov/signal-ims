@@ -427,4 +427,10 @@
     <string name="history_duration">"%1$s سیکنڈ"</string>
     <string name="history_clear">"تاریخ صاف کریں"</string>
     <string name="boot_read_missing">"کال کی ترتیبات کی تصدیق نہیں ہو سکی۔ سم کی حالت ریفریش کریں۔"</string>
+    <string name="history_average">"اوسط وقت"</string>
+    <string name="history_recent">"حالیہ تبدیلیاں"</string>
+    <string name="diagnostics_title">"تشخیص"</string>
+    <string name="recovery_title">"بحالی"</string>
+    <string name="voice_resolving">"کال کا نیٹ ورک چیک ہو رہا ہے…"</string>
+    <string name="voice_switch_help">"سوئچ آپ کا انتخاب دکھاتے ہیں۔ درست کا نشان وائس سروس کی تصدیق دکھاتا ہے۔"</string>
 </resources>

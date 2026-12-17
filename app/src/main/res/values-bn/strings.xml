@@ -427,4 +427,10 @@
     <string name="history_duration">"%1$s সে"</string>
     <string name="history_clear">"ইতিহাস মুছুন"</string>
     <string name="boot_read_missing">"কল সেটিংস যাচাই করা যায়নি। সিমের অবস্থা রিফ্রেশ করুন।"</string>
+    <string name="history_average">"গড় সময়"</string>
+    <string name="history_recent">"সাম্প্রতিক পরিবর্তন"</string>
+    <string name="diagnostics_title">"সমস্যা নির্ণয়"</string>
+    <string name="recovery_title">"পুনরুদ্ধার"</string>
+    <string name="voice_resolving">"কলের নেটওয়ার্ক যাচাই করা হচ্ছে…"</string>
+    <string name="voice_switch_help">"সুইচগুলি আপনার পছন্দ দেখায়। টিক চিহ্ন নিশ্চিত ভয়েস পরিষেবা দেখায়।"</string>
 </resources>

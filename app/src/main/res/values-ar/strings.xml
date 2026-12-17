@@ -427,4 +427,10 @@
     <string name="history_duration">"%1$s ث"</string>
     <string name="history_clear">"مسح السجل"</string>
     <string name="boot_read_missing">"تعذّر التحقق من إعدادات المكالمات. حدّث حالة شريحة SIM."</string>
+    <string name="history_average">"متوسط الوقت"</string>
+    <string name="history_recent">"آخر التبديلات"</string>
+    <string name="diagnostics_title">"التشخيص"</string>
+    <string name="recovery_title">"الاستعادة"</string>
+    <string name="voice_resolving">"جارٍ التحقق من شبكة المكالمات…"</string>
+    <string name="voice_switch_help">"تُظهر المفاتيح الخدمات المختارة، وتشير علامة الصح إلى خدمة المكالمات المؤكدة."</string>
 </resources>

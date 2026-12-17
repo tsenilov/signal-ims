@@ -116,6 +116,8 @@ class CarrierScreenTest {
     @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-port-mdpi")
     fun englishCalls() = render("english", false, false, 1f)
 
+    @Test fun diagnosticsGroupsAndBackNavigation() = render("tools", false, false, 1f)
+    @Test fun tenSwitchesWithLargeText() = render("historyLarge", false, true, 1.4f, 340)
     @Test fun historyWithMeasuredAndUnknownTime() = render("history", false, false, 1f)
 
     @Test fun operatorExamples() = render("operators", false, false, 1f, 600)
@@ -207,7 +209,7 @@ class CarrierScreenTest {
                 lteVoice = false, wifiVoice = external, availableVoice = if (external) 3 else 1)
             val paused = name in listOf("paused", "offline")
             val checking = name == "checking"
-            val active = name == "handover" || name in listOf("active", "edited", "paused", "day", "checking", "offline", "lte", "nr", "cell", "registered", "restore")
+            val active = name == "handover" || name == "tools" || name in listOf("active", "edited", "paused", "day", "checking", "offline", "lte", "nr", "cell", "registered", "restore")
             val initialLine = if (active) sample.copy(
                 // Keep stale positive flags on purpose. The UI must mask them while access is suspended.
                 registered = true, wifiVoice = name != "lte" && name != "nr", vowifi = true, availableVoice = 3,
@@ -225,21 +227,20 @@ class CarrierScreenTest {
             if (!external && !active) assertTrue(line.quickApply(line.initialSelection()))
             val shown = androidx.compose.runtime.mutableStateOf(line)
             val changing = androidx.compose.runtime.mutableStateOf(checking)
-            val state = ControlState(connected = true, lines = mapOf(1 to line))
-            val history = if (name == "history") VoiceJournal(activity, checkNotNull(sim.identity)).apply {
+            val state = ControlState(connected = true, autoCount = 1, lines = mapOf(1 to line))
+            val history = VoiceJournal(activity, checkNotNull(sim.identity)).apply {
                 clear()
-                append(Transition(Route.VoWiFi, Route.VoLTE, 1736158544000L, null))
-                append(Transition(Route.VoLTE, Route.VoWiFi, 1736158664000L, 3700L))
-            } else null
+                repeat(if (name == "historyLarge") 5 else 2) { i ->
+                    append(Transition(Route.VoWiFi, Route.VoLTE, 1736158544000L + i * 240000,
+                        if (i == 0) null else 2100L))
+                    append(Transition(Route.VoLTE, Route.VoWiFi, 1736158664000L + i * 240000, 22100L + i * 200))
+                }
+            }
             activity.setContent(parent = recomposer) {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                         Surface(Modifier.fillMaxSize()) {
-                            if (history != null) {
-                                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    HistorySection(history)
-                                }
-                            } else if (name == "operators") {
+                            if (name == "operators") {
                                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                                     operators.values.distinct().filter { it.logo != null }.chunked(5).forEach { group ->
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -253,7 +254,7 @@ class CarrierScreenTest {
                                         }
                                     }
                                 }
-                            } else CarrierEditor(sim, shown.value, state, controller, {}, {}, checking = changing.value)
+                            } else CarrierEditor(sim, shown.value, state, controller, {}, {}, checking = changing.value, journal = history)
                         }
                     }
                 }
@@ -374,15 +375,41 @@ class CarrierScreenTest {
                 val last = checkNotNull(tag("tools")).boundsInRoot
                 assertTrue("Last row=$last, action=$before", last.height >= 48 && last.bottom <= before.top)
             }
-            if (!external && (!active || name == "edited") && name != "operators" && history == null) {
+            if (!external && (!active || name == "edited") && name != "operators" && !name.startsWith("history")) {
                 val button = checkNotNull(tag("apply")).boundsInRoot
                 assertTrue("Button bounds $button", button.top > height / 2f && button.bottom <= height && button.height >= 48)
+            }
+            if (name.startsWith("history")) {
+                click(checkNotNull(tag("openHistory")))
+                assertNotNull(tag("detailBack"))
+                assertNull(tag("apply"))
+                val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                assertTrue(labels.any { it.text == "Среднее время" })
+                assertTrue(labels.any { it.text.contains(Regex("[0-9]{1,2}:[0-9]{2}:[0-9]{2}")) })
+            }
+            if (name == "tools" || name == "edited") {
+                val list = checkNotNull(tag("options"))
+                list.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 2300f)
+                settle()
+                val position = checkNotNull(tag("options")).config[SemanticsProperties.VerticalScrollAxisRange].value()
+                click(checkNotNull(tag("tools")))
+                click(checkNotNull(tag("toolsHistory")))
+                click(checkNotNull(tag("detailBack")))
+                assertNotNull(tag("toolsHistory"))
+                if (name == "edited") {
+                    click(checkNotNull(tag("detailBack")))
+                    assertNotNull(tag("discard"))
+                    assertEquals(position, checkNotNull(tag("options")).config[SemanticsProperties.VerticalScrollAxisRange].value(), .5f)
+                }
             }
             val frame = Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
             content.draw(Canvas(frame))
             val output = ByteArrayOutputStream()
             assertTrue(frame.compress(Bitmap.CompressFormat.PNG,100,output))
-            if (history != null) {
+            if (name.startsWith("history")) {
+                val detail = checkNotNull(tag("detailBody"))
+                detail.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 3500f)
+                settle()
                 val id = checkNotNull(sim.identity)
                 assertEquals(history.entries, VoiceJournal(activity, id).entries)
                 assertTrue(VoiceJournal(activity, id.copy(subId = 3)).entries.isEmpty())

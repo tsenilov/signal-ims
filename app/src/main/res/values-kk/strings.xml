@@ -427,4 +427,10 @@
     <string name="history_duration">"%1$s с"</string>
     <string name="history_clear">"Тарихты тазалау"</string>
     <string name="boot_read_missing">"Қоңырау параметрлерін тексеру мүмкін болмады. SIM күйін жаңартыңыз."</string>
+    <string name="history_average">"Орташа уақыт"</string>
+    <string name="history_recent">"Соңғы ауысулар"</string>
+    <string name="diagnostics_title">"Диагностика"</string>
+    <string name="recovery_title">"Қалпына келтіру"</string>
+    <string name="voice_resolving">"Қоңырау желісі тексерілуде…"</string>
+    <string name="voice_switch_help">"Қосқыштар таңдалған қызметтерді көрсетеді. Құсбелгі дауыстық байланыс расталғанын білдіреді."</string>
 </resources>

@@ -3,6 +3,11 @@ package win.tshm.signalims.ui
 import win.tshm.signalims.R
 import win.tshm.signalims.localized
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -83,7 +88,8 @@ internal fun LineState.voiceSnapshot() = Snapshot(volte, vowifi, registered, lte
 
 @Composable
 internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watching: Boolean,
-                         checking: Boolean, refresh: () -> Unit) {
+                         checking: Boolean, refresh: () -> Unit, resolving: Boolean = false,
+                         openHistory: (() -> Unit)? = null) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val voice = line.voiceSnapshot()
@@ -114,18 +120,24 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
         }
     }
     val color by animateColorAsState(if (ready) c.primaryContainer else c.surfaceContainerHigh)
+    val history = localized(R.string.history_title, "История переключений")
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = color,
         contentColor = if (ready) c.onPrimaryContainer else c.onSurface) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
+        val tap = if (openHistory == null) Modifier else Modifier.testTag("openHistory")
+            .clickable(onClickLabel = history, onClick = openHistory)
+        Row(tap.padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = CircleShape, color = if (ready) c.primary else c.secondaryContainer) {
-                if (checking) CircularProgressIndicator(Modifier.padding(11.dp).size(22.dp),
-                    color = c.onSecondaryContainer, strokeWidth = 2.dp)
-                else Icon(Icons.Rounded.Phone, null, Modifier.padding(11.dp).size(22.dp))
+                Crossfade(checking || resolving, animationSpec = tween(180), label = "voiceProgress") { pending ->
+                    if (pending) CircularProgressIndicator(Modifier.padding(11.dp).size(22.dp),
+                        color = c.onSecondaryContainer, strokeWidth = 2.dp)
+                    else Icon(Icons.Rounded.Phone, null, Modifier.padding(11.dp).size(22.dp))
+                }
             }
             Column(Modifier.weight(1f).padding(start = 14.dp, end = 2.dp)) {
                 val title = when {
                     checking -> localized(R.string.voice_switching, "Переключаем сеть…")
+                    resolving -> localized(R.string.voice_resolving, "Уточняем сеть звонков…")
                     paused -> localized(R.string.check_paused, "Проверка приостановлена")
                     else -> voice.voiceTitle()
                 }
@@ -134,6 +146,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     checking -> if (time == null) localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
                         else localized(R.string.update_last_check, "Последняя проверка ") + time
                     paused -> localized(R.string.offline_no_ims, "Нет данных IMS. Сначала откройте приложение с Wi-Fi.")
+                    resolving -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
                     watching -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
                     ready -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
                     line.registered == true && (line.lteVoice == null || line.wifiVoice == null) ->
@@ -148,7 +161,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     else -> localized(R.string.voice_check_service_availability, "Проверьте доступность услуг")
                 }
                 val caption = when {
-                    checking || time == null || watching -> detail
+                    checking || resolving || time == null || watching -> detail
                     paused || line.registered == null -> localized(R.string.update_last_check, "Последняя проверка ") + time
                     else -> "$detail · $time"
                 }
@@ -162,7 +175,10 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
             }
             val help = if (paused) localized(R.string.offline_no_ims,
                 "Нет данных IMS. Сначала откройте приложение с Wi-Fi.") + "\n\n" + IMS_HELP else IMS_HELP
-            HelpButton(localized(R.string.voice_ims_registration, "Регистрация IMS"), help)
+            HelpButton(localized(R.string.voice_ims_registration, "Регистрация IMS"), help + "\n\n" +
+                localized(R.string.voice_switch_help, "Переключатели показывают выбранные услуги, галочка — подтверждённую сеть звонков."))
+            if (openHistory != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, history,
+                Modifier.padding(end = 6.dp).size(20.dp))
         }
     }
 }

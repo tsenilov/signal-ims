@@ -427,4 +427,10 @@
     <string name="history_duration">"%1$s s"</string>
     <string name="history_clear">"Clear history"</string>
     <string name="boot_read_missing">"Could not verify calling settings. Refresh SIM status."</string>
+    <string name="history_average">"Average time"</string>
+    <string name="history_recent">"Recent switches"</string>
+    <string name="diagnostics_title">"Diagnostics"</string>
+    <string name="recovery_title">"Recovery"</string>
+    <string name="voice_resolving">"Checking voice network…"</string>
+    <string name="voice_switch_help">"Switches show your preferences. A check mark indicates confirmed voice service."</string>
 </resources>

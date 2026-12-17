@@ -6,7 +6,7 @@
 
 <p align="center">Check IMS registration and manage voice calling on each SIM.<br>Built for Android in Kotlin and Jetpack Compose. No root or Shizuku required.</p>
 
-<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.3</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
+<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.4</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
 
 <p align="center">
   <img src="docs/media/wifi-en.png" width="31%" alt="Wi-Fi calling available with the VoWiFi row highlighted">
@@ -33,7 +33,7 @@ A switch shows what you selected for the SIM. A check mark shows which voice ser
 
 On supported devices the open app can follow the switch to LTE when Wi-Fi drops. If you start the app offline, Android may withhold IMS events. Editing requires a connection.
 
-**Manage SIM → Switching history** keeps the last ten confirmed voice network changes for that SIM on the device. Only changes observed with the app open are recorded. The duration is what the app observed, from the first sign of a change until voice service was confirmed. A dash means timing was unavailable. Clear the list in the same section.
+Tap the **IMS card** or go to **Connection and diagnostics → Switching history**. The app keeps the ten most recent switches per SIM on the device while open. Bars show durations on the same scale. The mean for each direction excludes unknown durations (—). Timing starts at the first observed sign of a switch and ends at voice confirmation. You can clear the list on this screen.
 
 ## Try it on your phone
 

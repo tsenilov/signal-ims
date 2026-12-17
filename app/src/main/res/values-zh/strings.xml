@@ -427,4 +427,10 @@
     <string name="history_duration">"%1$s 秒"</string>
     <string name="history_clear">"清空记录"</string>
     <string name="boot_read_missing">"无法核实通话设置。请刷新 SIM 卡状态。"</string>
+    <string name="history_average">"平均用时"</string>
+    <string name="history_recent">"最近切换"</string>
+    <string name="diagnostics_title">"诊断"</string>
+    <string name="recovery_title">"恢复"</string>
+    <string name="voice_resolving">"正在检查通话网络…"</string>
+    <string name="voice_switch_help">"开关表示已选择的服务，对勾表示已确认的语音服务。"</string>
 </resources>

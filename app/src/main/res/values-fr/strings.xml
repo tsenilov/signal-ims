@@ -427,4 +427,10 @@
     <string name="history_duration">"%1$s s"</string>
     <string name="history_clear">"Effacer l’historique"</string>
     <string name="boot_read_missing">"Impossible de vérifier les paramètres d’appel. Actualisez l’état de la SIM."</string>
+    <string name="history_average">"Durée moyenne"</string>
+    <string name="history_recent">"Changements récents"</string>
+    <string name="diagnostics_title">"Diagnostic"</string>
+    <string name="recovery_title">"Restauration"</string>
+    <string name="voice_resolving">"Vérification du réseau vocal…"</string>
+    <string name="voice_switch_help">"Les interrupteurs indiquent vos préférences. La coche indique le service vocal confirmé."</string>
 </resources>
