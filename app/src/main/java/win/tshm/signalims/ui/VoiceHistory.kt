@@ -76,7 +76,7 @@ internal class RouteTracker {
             (network == WifiPhase.OFFLINE || network == WifiPhase.CHECKING)) {
             val toWifi = network == WifiPhase.CHECKING
             if (toWifi != (old == Route.VoWiFi)) {
-                if (toWifi || started == null || (targetWifi != null && targetWifi != toWifi)) started = now
+                if (toWifi || started == null || targetWifi == true) started = now
                 targetWifi = toWifi
             } else {
                 started = null
@@ -303,7 +303,6 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
                                     drawRoundRect(tone, Offset(left, 0f), Size(width, size.height),
                                         CornerRadius(size.height / 2))
                                 })
-
                         }
                     }
                 }

@@ -112,7 +112,8 @@ internal fun UpdatePanel(radioBusy: Boolean, about: () -> Unit) {
                 SettingRow(localized(R.string.update_download_over_wi_fi, "Автозагрузка по Wi-Fi"),localized(R.string.update_github_source, "Установка после подтверждения"),
                     state.automatic, idle, inset = false) { Updater.preferences(context,it) }
                 if (state.automatic) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         win.tshm.signalims.updates.checkHours.forEach { hours ->
                             FilterChip(selected = state.hours == hours, enabled = idle,
                                 onClick = { Updater.preferences(context, true, hours) },

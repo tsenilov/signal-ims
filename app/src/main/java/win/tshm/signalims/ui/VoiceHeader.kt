@@ -87,6 +87,18 @@ internal fun OperatorMark(operator: Operator, name: String) {
 internal fun LineState.voiceSnapshot() = Snapshot(volte, vowifi, registered, lteVoice, wifiVoice, nrVoice)
 
 @Composable
+internal fun sampleTime(at: Long): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val locale = context.resources.configuration.locales[0]
+    val skeleton = if (android.text.format.DateFormat.is24HourFormat(context)) "Hms" else "hms"
+    val format = remember(locale, skeleton) {
+        val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton)
+        java.text.SimpleDateFormat(pattern, locale)
+    }
+    return remember(format, at) { format.format(java.util.Date(at)) }
+}
+
+@Composable
 internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watching: Boolean,
                          checking: Boolean, refresh: () -> Unit, resolving: Boolean = false,
                          openHistory: (() -> Unit)? = null) {
@@ -94,15 +106,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
     val t = MaterialTheme.typography
     val voice = line.voiceSnapshot()
     val paused = line.blocked == NO_WIFI && !line.offlineLive
-    val time = line.checkedAt?.let {
-        val context = androidx.compose.ui.platform.LocalContext.current
-        val locale = context.resources.configuration.locales[0]
-        val skeleton = if (android.text.format.DateFormat.is24HourFormat(context)) "Hms" else "hms"
-        val format = remember(locale, skeleton) {
-            java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton), locale)
-        }
-        format.format(java.util.Date(it))
-    }
+    val time = line.checkedAt?.let { sampleTime(it) }
     val ready = line.activeVoiceMask(checking) != 0
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 2.dp, top = 14.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically) {

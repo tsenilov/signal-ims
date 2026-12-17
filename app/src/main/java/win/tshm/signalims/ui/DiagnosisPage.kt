@@ -51,15 +51,20 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
             loading = false
         }
     }
+    DiagnosisScreen(name, loading, result, back) { attempt++ }
+}
+
+@Composable
+internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
+                             back: () -> Unit, refresh: () -> Unit) {
     DetailPage(title, back) {
         if (loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(localized(R.string.voice_checking_registration, "Проверяем регистрацию…"))
         } else {
-            val report = result
-            if (report != null) DiagnosisResults(name, report)
+            if (result != null) DiagnosisResults(name, result)
             else Text(localized(R.string.device_android_could_not_query_ims_refresh, "Android не выполнил запрос IMS. Обновите состояние."))
-            OutlinedButton(onClick = { attempt++ }, modifier = Modifier.fillMaxWidth().testTag("repeatCheck")) {
+            OutlinedButton(onClick = refresh, modifier = Modifier.fillMaxWidth().testTag("repeatCheck")) {
                 Text(localized(R.string.refresh, "Обновить"))
             }
         }
@@ -67,7 +72,7 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
 }
 
 @Composable
-internal fun DiagnosisResults(name: String, report: Diagnosis) {
+private fun DiagnosisResults(name: String, report: Diagnosis) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val unknown = localized(R.string.editor_unknown, "Нет данных")
@@ -76,8 +81,13 @@ internal fun DiagnosisResults(name: String, report: Diagnosis) {
     Surface(Modifier.fillMaxWidth().testTag("diagnosisResult"), shape = RoundedCornerShape(24.dp),
         color = if (active.isEmpty()) c.surfaceContainerHigh else c.primaryContainer) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(name, style = t.labelLarge)
+            Text(name + " · " + sampleTime(report.at), style = t.labelLarge)
             Text(active.ifEmpty { localized(R.string.voice_unconfirmed, "Голос не подтверждён") }, style = t.headlineSmall)
+            Text(when (report.voice?.registered) {
+                true -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
+                false -> localized(R.string.voice_ims_not_registered, "Нет регистрации IMS")
+                null -> localized(R.string.boot_ims_unknown, "IMS · Нет данных")
+            }, style = t.bodyMedium)
             if (advice != null) Text(advice, style = t.bodyMedium)
         }
     }
@@ -89,8 +99,10 @@ internal fun DiagnosisResults(name: String, report: Diagnosis) {
     @Composable fun item(label: String, value: String) {
         Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), style = t.bodyLarge)
-            Text(value, Modifier.weight(1f, fill = false), style = t.titleSmall, color = c.primary)
+            Text(label, Modifier.weight(1.5f), style = t.bodyLarge)
+            Text(value, Modifier.weight(1f), style = t.titleSmall,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                color = if (value == unknown) c.onSurfaceVariant else c.primary)
         }
     }
     SettingsGroup(localized(R.string.profile_sim, "Профиль SIM")) {
@@ -103,13 +115,7 @@ internal fun DiagnosisResults(name: String, report: Diagnosis) {
         HorizontalDivider(color = c.outlineVariant)
         item("VoWiFi", flag(report.vowifi))
     }
-    SettingsGroup(localized(R.string.diagnostics_title, "Диагностика")) {
-        item("IMS", when (report.voice?.registered) {
-            true -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
-            false -> localized(R.string.voice_ims_not_registered, "Нет регистрации IMS")
-            null -> unknown
-        })
-        HorizontalDivider(color = c.outlineVariant)
-        item(localized(R.string.boot_after_restart, "После перезагрузки"), flag(report.restore))
+    SettingsGroup(localized(R.string.boot_after_restart, "После перезагрузки")) {
+        item(localized(R.string.restore_apply_automatically, "Применять автоматически"), flag(report.restore))
     }
 }

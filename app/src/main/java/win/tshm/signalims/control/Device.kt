@@ -34,7 +34,8 @@ internal fun Context.appliedConfig(subId: Int, vararg keys: String): Persistable
 }
 
 internal data class Diagnosis(val allowed: Int?, val volte: Boolean?, val vowifi: Boolean?,
-                              val voice: Snapshot?, val restore: Boolean, val paused: Boolean)
+                              val voice: Snapshot?, val restore: Boolean, val paused: Boolean,
+                              val at: Long = System.currentTimeMillis())
 
 internal fun Context.availableVoice(subId: Int) = voicePolicy(subId, requireBoth = false) ?: 0
 

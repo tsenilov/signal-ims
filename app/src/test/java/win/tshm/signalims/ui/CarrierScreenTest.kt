@@ -116,6 +116,7 @@ class CarrierScreenTest {
     @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-port-mdpi")
     fun englishCalls() = render("english", false, false, 1f)
 
+    @Test fun partialDiagnosisLargeText() = render("diagnosisLarge", false, true, 1.4f, 340)
     @Test fun oneTapDiagnosisResults() = render("diagnosis", false, false, 1f)
     @Test fun diagnosticsGroupsAndBackNavigation() = render("tools", false, false, 1f)
     @Test fun tenSwitchesWithLargeText() = render("historyLarge", false, true, 1.4f, 340)
@@ -241,14 +242,11 @@ class CarrierScreenTest {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                         Surface(Modifier.fillMaxSize()) {
-                            if (name == "diagnosis") {
-                                DetailPage("Самодиагностика", {}) {
-                                    DiagnosisResults(sim.name, win.tshm.signalims.control.Diagnosis(3, true, true,
-                                        Snapshot(true, true, true, wifiVoice = true), true, false))
-                                    androidx.compose.material3.OutlinedButton(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Обновить")
-                                    }
-                                }
+                            if (name.startsWith("diagnosis")) {
+                                val report = Diagnosis(3, true, true, Snapshot(true, true, true, wifiVoice = true),
+                                    true, false, 1736158544000L)
+                                DiagnosisScreen(sim.name, false, if (name == "diagnosis") report
+                                    else report.copy(volte = null, vowifi = null, voice = null), {}, {})
                             } else if (name == "operators") {
                                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                                     operators.values.distinct().filter { it.logo != null }.chunked(5).forEach { group ->
@@ -384,7 +382,7 @@ class CarrierScreenTest {
                 val last = checkNotNull(tag("tools")).boundsInRoot
                 assertTrue("Last row=$last, action=$before", last.height >= 48 && last.bottom <= before.top)
             }
-            if (!external && (!active || name == "edited") && name != "operators" && name != "diagnosis" && !name.startsWith("history")) {
+            if (!external && (!active || name == "edited") && name != "operators" && !name.startsWith("diagnosis") && !name.startsWith("history")) {
                 val button = checkNotNull(tag("apply")).boundsInRoot
                 assertTrue("Button bounds $button", button.top > height / 2f && button.bottom <= height && button.height >= 48)
             }
@@ -441,7 +439,14 @@ class CarrierScreenTest {
                 click(checkNotNull(tag("detailBack")))
                 assertNotNull(tag("diagnose"))
             }
-            if (name == "diagnosis") assertNotNull(tag("diagnosisResult"))
+            if (name.startsWith("diagnosis")) {
+                assertNotNull(tag("diagnosisResult"))
+                assertNotNull(tag("repeatCheck"))
+                val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                assertEquals(name == "diagnosis", labels.any { it.text == "IMS зарегистрирован" })
+                assertEquals(name != "diagnosis", labels.any { it.text == "Нет данных" })
+                assertNull(tag("apply"))
+            }
             if (name == "arabic") {
                 assertEquals("ar", win.tshm.signalims.appLanguage())
                 assertEquals("ملف تعريف SIM", groups.first().first)

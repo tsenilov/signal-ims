@@ -59,7 +59,7 @@ In **Updates**, choose 6, 12 or 24 hours between automatic Wi-Fi checks. Disable
 
 ## Updates
 
-Download the APK from [GitHub Releases](https://github.com/tsenilov/signal-ims/releases/latest). In **⋮ → Updates**, choose automatic downloads or tap **Check now** over Wi-Fi. Background checks are scheduled every six hours on unmetered connections and may also run on launch. **What’s new** opens the release notes.
+Download the APK from [GitHub Releases](https://github.com/tsenilov/signal-ims/releases/latest). In **⋮ → Updates**, choose automatic downloads or tap **Check now** over Wi-Fi. The default schedule is every six hours on unmetered connections. Checks can also run on launch when due. **What’s new** opens the release notes.
 
 The app checks the size, SHA-256, package, version and signing certificate. Tap **Install** while connected to Wi-Fi. The app checks GitHub again and stops if the release has changed or been withdrawn. Android may ask for permission or confirmation. No GitHub account is required.
 

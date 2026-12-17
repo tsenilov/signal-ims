@@ -294,7 +294,7 @@ internal fun MySims(
     LaunchedEffect(items) { times.retain(items.mapNotNull { it.identity }) }
     val latest by ImsEvents.latest.collectAsStateWithLifecycle()
     val event = latest?.takeIf { it.identity == identity }
-    var reading by remember(identity, wifi, revision, event) { mutableStateOf<OfflineReading?>(null) }
+    var reading by remember(identity, wifi, revision, event, resumed) { mutableStateOf<OfflineReading?>(null) }
     val observed = identity?.takeIf { visible && requested }
     DisposableEffect(controller, observed) {
         onDispose { if (observed != null && visible) controller.stopObserving() }
@@ -408,7 +408,7 @@ internal fun MySims(
     val reconnecting = wifi == WifiPhase.CHECKING
     val cell = reading?.takeIf {
         reconnecting && identity != null && event != null && event.accepted(identity, line) &&
-            it.id == identity && it.order == event.order && it.snapshot.confirmedVoice in setOf(1, 4)
+            it.id == identity && it.order == event.order && (it.snapshot.confirmedVoice == 1 || it.snapshot.confirmedVoice == 4)
     }
     val checking = wifi == null || (reconnecting && cell == null) || pending ||
         (settling && local?.snapshot?.registered == null && control.connected)
@@ -465,7 +465,7 @@ internal fun MySims(
             } else TextButton(onClick = { localHistory = true }) {
                 Text(localized(R.string.history_title, "История переключений") + " · " + sim.name)
             }
-            DiagnoseButton(!control.busy && !control.searching) { diagnose = true }
+            DiagnoseButton(!control.busy) { diagnose = true }
         }
         if (canConnect || control.connected || control.searching || control.busy || control.message != null ||
             control.autoCount > 0) {

@@ -321,13 +321,15 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 val event = ImsEvents.latest.value?.takeIf { it.identity == id && ImsEvents.attached(id) }
                 val fallback = when {
                     !online || wifiPowerOff -> app.offlineReading(id, event, state.lines[id.subId])
-                    event != null && (live == null || event.order > start.order) -> app.voiceReading(id, event)
+                    event != null && event.order > (state.lines[id.subId]?.voiceOrder ?: 0L) &&
+                        (live == null || event.order > start.order) -> app.voiceReading(id, event)
                     else -> null
                 }
                 val allowed = app.voicePolicy(id.subId)
                 if (!id.stillActive { app.activeLines() }) return@withLock null
                 val newest = ImsEvents.latest.value?.takeIf { it.identity == id }
                 val voice = when {
+                    fallback != null && fallback.order != 0L && newest?.order != fallback.order -> null
                     newest != event && newest != null && newest.order > start.order -> null
                     fallback != null -> fallback.snapshot
                     !online || wifiPowerOff -> null
