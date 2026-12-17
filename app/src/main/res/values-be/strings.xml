@@ -421,4 +421,10 @@
     <string name="profile_read_only">"Толькі прагляд"</string>
     <string name="update_storage_error">"Не ўдалося захаваць абнаўленне. Праверце, ці хапае вольнага месца на тэлефоне."</string>
     <string name="voice_unconfirmed">"Голас не пацверджаны"</string>
+    <string name="history_title">"Гісторыя пераключэнняў"</string>
+    <string name="history_hint">"Час ад першай прыкметы змены сеткі да пацвярджэння галасавой сувязі. Толькі калі праграма адкрытая."</string>
+    <string name="history_empty">"Пераключэнняў пакуль няма"</string>
+    <string name="history_duration">"%1$s с"</string>
+    <string name="history_clear">"Ачысціць гісторыю"</string>
+    <string name="boot_read_missing">"Не ўдалося праверыць налады выклікаў. Абнавіце стан SIM."</string>
 </resources>

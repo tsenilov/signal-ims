@@ -421,4 +421,10 @@
     <string name="profile_read_only">"للقراءة فقط"</string>
     <string name="update_storage_error">"تعذّر حفظ التحديث. تحقّق من مساحة التخزين المتاحة على هاتفك."</string>
     <string name="voice_unconfirmed">"المكالمات غير مؤكدة"</string>
+    <string name="history_title">"سجل التبديل"</string>
+    <string name="history_hint">"الوقت من أول إشارة لتغيّر الشبكة حتى تأكيد خدمة المكالمات أثناء فتح التطبيق."</string>
+    <string name="history_empty">"لا توجد عمليات تبديل بعد"</string>
+    <string name="history_duration">"%1$s ث"</string>
+    <string name="history_clear">"مسح السجل"</string>
+    <string name="boot_read_missing">"تعذّر التحقق من إعدادات المكالمات. حدّث حالة شريحة SIM."</string>
 </resources>

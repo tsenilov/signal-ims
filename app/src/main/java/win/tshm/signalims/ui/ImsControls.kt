@@ -5,7 +5,9 @@ import win.tshm.signalims.localized
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -63,7 +65,9 @@ internal fun SettingRow(
                 if (changed) Box(Modifier.padding(end = 8.dp).size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
                 Text(name, style = MaterialTheme.typography.titleMedium,
                     color = if (changed || active) c.primary else c.onSurface)
-                AnimatedVisibility(active, enter = fadeIn() + scaleIn(initialScale = .76f), exit = ExitTransition.None) {
+                AnimatedVisibility(active,
+                    enter = fadeIn(tween(160, delayMillis = 80)) + scaleIn(tween(180, delayMillis = 80), initialScale = .84f),
+                    exit = fadeOut(tween(80)) + scaleOut(tween(80), targetScale = .88f)) {
                     Icon(Icons.Rounded.CheckCircle, contentDescription = null,
                         modifier = Modifier.padding(start = 6.dp).size(17.dp).testTag("voice-$name"), tint = c.primary)
                 }

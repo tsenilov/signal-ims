@@ -1,0 +1,58 @@
+package win.tshm.signalims.ui
+
+import android.net.wifi.WifiManager
+import org.junit.Assert.*
+import org.junit.Test
+import win.tshm.signalims.ui.WifiPhase.*
+
+internal class VoiceHistoryTest {
+    @Test fun wifiPowerTransitionsLockBeforeDefaultNetworkChanges() {
+        assertTrue(wifiBlocked(WifiManager.WIFI_STATE_DISABLING, false))
+        assertTrue(wifiBlocked(WifiManager.WIFI_STATE_DISABLED, false))
+        assertTrue(wifiBlocked(WifiManager.WIFI_STATE_ENABLING, false))
+        assertTrue(wifiBlocked(WifiManager.WIFI_STATE_UNKNOWN, true))
+        assertFalse(wifiBlocked(WifiManager.WIFI_STATE_ENABLED, true))
+    }
+
+    @Test fun roundTripUsesElapsedTimeAndWaitsForVoice() {
+        val t = RouteTracker()
+        assertNull(t.observe(ONLINE, 2, false, 40, 1000))
+        assertNull(t.observe(OFFLINE, 0, true, 100, 1100))
+        assertNull(t.observe(OFFLINE, 0, false, 900, 2000))
+        assertEquals(Transition(Route.VoWiFi, Route.VoLTE, 900, 1200),
+            t.observe(OFFLINE, 1, false, 1300, 900))
+        assertNull(t.observe(CHECKING, 0, false, 1400, 950))
+        assertNull(t.observe(ONLINE, 1, false, 2100, 2000))
+        assertEquals(Transition(Route.VoLTE, Route.VoWiFi, 3000, 1200),
+            t.observe(ONLINE, 2, false, 2600, 3000))
+        assertNull(t.observe(ONLINE, 2, false, 2700, 3100))
+    }
+
+    @Test fun unknownStartsAndAmbiguousCapabilitiesNeverInventADuration() {
+        val t = RouteTracker()
+        assertNull(t.observe(ONLINE, 3, false, 1, 1))
+        assertNull(t.observe(ONLINE, 1, false, 2, 2))
+        assertNull(t.observe(ONLINE, 4, false, 300, 300)!!.duration)
+        assertNull(t.observe(ONLINE, 0, true, 400, 400))
+        assertNull(t.observe(ONLINE, 2, false, 92000, 92000)!!.duration)
+        assertNull(RouteTracker().observe(OFFLINE, 1, false, 93000, 93000))
+    }
+
+    @Test fun registrationMayStartWellBeforeWifiDisconnect() {
+        val t = RouteTracker()
+        t.observe(ONLINE, 2, false, 1, 1)
+        t.observe(ONLINE, 0, true, 100, 100)
+        t.observe(OFFLINE, 0, true, 5100, 5100)
+        assertEquals(6200L, t.observe(OFFLINE, 1, false, 6300, 6300)!!.duration)
+    }
+
+    @Test fun newestTenOnlyAndMalformedRowsIgnored() {
+        var entries = emptyList<Transition>()
+        for (i in 1L..13L) entries = entries.prepend(Transition(Route.VoLTE, Route.VoNR, i, null))
+        assertEquals((13L downTo 4L).toList(), entries.map { it.at })
+        assertEquals(entries, entries.map { Transition.decode(it.encode()) })
+        assertNull(Transition.decode("VoLTE,VoLTE,1,345"))
+        assertNull(Transition.decode("VoLTE,VoNR,1,99000"))
+        assertNull(Transition.decode("broken"))
+    }
+}

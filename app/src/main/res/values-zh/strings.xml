@@ -421,4 +421,10 @@
     <string name="profile_read_only">"只读"</string>
     <string name="update_storage_error">"无法保存更新。请检查手机的可用存储空间。"</string>
     <string name="voice_unconfirmed">"语音通话未确认"</string>
+    <string name="history_title">"切换记录"</string>
+    <string name="history_hint">"仅在应用打开时记录从首次检测到网络变化到确认语音服务所用的时间。"</string>
+    <string name="history_empty">"暂无切换记录"</string>
+    <string name="history_duration">"%1$s 秒"</string>
+    <string name="history_clear">"清空记录"</string>
+    <string name="boot_read_missing">"无法核实通话设置。请刷新 SIM 卡状态。"</string>
 </resources>

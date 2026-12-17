@@ -421,4 +421,10 @@
     <string name="profile_read_only">"Только просмотр"</string>
     <string name="update_storage_error">"Не удалось сохранить обновление. Проверьте свободное место на телефоне."</string>
     <string name="voice_unconfirmed">"Голос не подтверждён"</string>
+    <string name="history_title">"История переключений"</string>
+    <string name="history_hint">"Время от первого сигнала смены сети до подтверждения голоса. Только при открытом приложении."</string>
+    <string name="history_empty">"Переходов пока нет"</string>
+    <string name="history_duration">"%1$s с"</string>
+    <string name="history_clear">"Очистить историю"</string>
+    <string name="boot_read_missing">"Не удалось сверить настройки звонков. Обновите статус SIM."</string>
 </resources>

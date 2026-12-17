@@ -181,8 +181,9 @@ internal fun Context.voiceReading(id: Identity, event: LiveIms): OfflineReading?
     return OfflineReading(id, event.snapshot(network), event.observedAt, event.order)
 }
 
-internal fun Context.offlineReading(id: Identity, event: LiveIms?, since: Long): OfflineReading? {
-    if (event != null && event.accepted(id, since)) return voiceReading(id, event)
+internal fun Context.offlineReading(id: Identity, event: LiveIms?, last: LineState?): OfflineReading? {
+    if (event != null && event.accepted(id, last) && ImsEvents.latest.value == event &&
+        ImsEvents.attached(id)) return voiceReading(id, event)
     if (!id.stillActive { activeLines() }) return null
     val phone = getSystemService(TelephonyManager::class.java)?.createForSubscriptionId(id.subId) ?: return null
     // Some releases expose the subscription-specific read to ordinary apps.
@@ -196,5 +197,19 @@ internal fun Context.offlineReading(id: Identity, event: LiveIms?, since: Long):
     return OfflineReading(id, Snapshot(null, null, true), System.currentTimeMillis())
 }
 
-internal fun LiveIms.accepted(id: Identity, since: Long) =
-    identity == id && bearer != Bearer.WIFI && observedAt >= since
+// A cellular registration may arrive long before the default network changes.
+// Accept only the current listener's event and reject contradictory newer reads.
+internal fun LiveIms.accepted(id: Identity, last: LineState?): Boolean {
+    if (identity != id || bearer == Bearer.WIFI || (last != null && last.slot != id.slot)) return false
+    if (last == null || order > last.voiceOrder) return true
+    return bearer == Bearer.CELL && registered == true && voice == true &&
+        last.registered == true && last.wifiVoice != true &&
+        (last.lteVoice == true || last.nrVoice == true)
+}
+
+internal fun LineState.wifiConfirmed(id: Identity, event: LiveIms?): Boolean {
+    if (slot != id.slot) return false
+    if (event != null && event.identity == id && event.order > voiceOrder)
+        return event.registered == true && event.bearer == Bearer.WIFI && event.voice == true
+    return registered == true && wifiVoice == true
+}

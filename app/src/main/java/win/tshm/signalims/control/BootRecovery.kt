@@ -16,16 +16,27 @@ internal class BootRecovery(
     ) {
         fun summary(live: Snapshot?): String = notice(live).render()
 
-        fun notice(live: Snapshot?): Notice {
-            val mismatch = when {
-                switches != null -> live?.settings != switches.confirmed
-                else -> {
-                    val required = (profile?.applied?.mask ?: 0) and 3
-                    required != 0 && (live?.settings?.bits ?: 0) and required != required
-                }
+        private val required = if (switches != null) 3 else (profile?.applied?.mask ?: 0) and 3
+        private val expected = switches?.confirmed?.bits ?: required
+
+        private fun checkSwitches(live: Snapshot?): NoticeKind? {
+            val known = Settings(live?.volte != null, live?.vowifi != null).bits and required
+            val actual = Settings(live?.volte == true, live?.vowifi == true).bits
+            return when {
+                (actual xor expected) and known != 0 -> NoticeKind.MISMATCH
+                known != required -> NoticeKind.READBACK_MISSING
+                else -> null
             }
-            return Notice(when {
-                mismatch -> NoticeKind.MISMATCH
+        }
+
+        fun needsRecheck(live: Snapshot?): Boolean = when (checkSwitches(live)) {
+            NoticeKind.READBACK_MISSING -> true
+            NoticeKind.MISMATCH -> false
+            else -> restart && expected != 0 && (live?.confirmedVoice ?: 0) == 0
+        }
+
+        fun notice(live: Snapshot?): Notice {
+            return Notice(checkSwitches(live) ?: when {
                 changed -> NoticeKind.RESTORED
                 else -> NoticeKind.CURRENT
             }, live = live)

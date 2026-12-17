@@ -22,11 +22,30 @@ internal class LiveImsTest {
     }
 
     @Test fun rejectOldWifiAndAnotherSubscription() {
-        assertTrue(live.accepted(id, 1500L))
-        assertFalse(live.accepted(id, 1501L))
-        assertFalse(live.accepted(id.copy(subId = 12), 1000L))
-        assertFalse(live.accepted(id.copy(slot = 0), 1000L))
-        assertFalse(live.copy(bearer = Bearer.WIFI).accepted(id, 1000L))
+        assertTrue(live.accepted(id, null))
+        assertFalse(live.accepted(id.copy(subId = 12), null))
+        assertFalse(live.accepted(id.copy(slot = 0), null))
+        assertFalse(live.copy(bearer = Bearer.WIFI).accepted(id, null))
+    }
+
+    @Test fun cellularEventSurvivesDelayedNetworkCallbackUnlessContradicted() {
+        val later = LineState(1, true, true, true, lteVoice = true, checkedAt = 9000L, voiceOrder = 2L)
+        assertTrue(live.accepted(id, later))
+        assertFalse(live.accepted(id, later.copy(wifiVoice = true)))
+        assertFalse(live.accepted(id, later.copy(registered = false)))
+        assertFalse(live.accepted(id, later.copy(slot = 0)))
+        assertTrue(live.copy(order = 3L).accepted(id, later.copy(wifiVoice = true)))
+    }
+
+    @Test fun stopSamplingOnlyAfterCurrentWifiVoiceConfirmation() {
+        val wifi = live.copy(bearer = Bearer.WIFI)
+        val line = LineState(1, true, true, true, lteVoice = true)
+        assertTrue(line.wifiConfirmed(id, wifi))
+        assertFalse(line.wifiConfirmed(id, wifi.copy(voice = null)))
+        assertFalse(line.wifiConfirmed(id, wifi.copy(registered = false)))
+        assertFalse(line.wifiConfirmed(id.copy(subId = 12), wifi))
+        assertFalse(line.copy(voiceOrder = 2).wifiConfirmed(id, wifi))
+        assertFalse(line.copy(wifiVoice = true).wifiConfirmed(id, live))
     }
 
     @Test fun unavailableSimDuringHandoverIsNotARegistrationResult() {

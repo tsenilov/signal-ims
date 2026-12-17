@@ -421,4 +421,10 @@
     <string name="profile_read_only">"Hanya baca"</string>
     <string name="update_storage_error">"Pembaruan tidak dapat disimpan. Periksa ruang kosong di ponsel."</string>
     <string name="voice_unconfirmed">"Panggilan belum pasti"</string>
+    <string name="history_title">"Riwayat peralihan"</string>
+    <string name="history_hint">"Waktu dari tanda awal perubahan jaringan hingga layanan suara dikonfirmasi saat aplikasi terbuka."</string>
+    <string name="history_empty">"Belum ada peralihan"</string>
+    <string name="history_duration">"%1$s dtk"</string>
+    <string name="history_clear">"Hapus riwayat"</string>
+    <string name="boot_read_missing">"Setelan panggilan tidak dapat diverifikasi. Muat ulang status SIM."</string>
 </resources>

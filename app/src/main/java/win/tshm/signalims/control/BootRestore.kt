@@ -214,20 +214,41 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             // Release the radio lock while the modem settles. Recheck that the user
             // has not edited the line or disabled recovery in the meantime.
             if (verified.values.any { it.restart }) delay(20_000)
+            fun current(id: Identity, outcome: BootRecovery.Outcome) =
+                plan.enabled(id) && ProfileFile(app, id).load() == outcome.profile &&
+                    RecoveryStore(app, id).load() == outcome.switches && id.stillActive { app.activeLines() }
+
+            // Only the read-back can be repeated. Never re-enter restore or restart IMS.
+            var pending = verified.toMap()
+            for (pass in 0..1) {
+                if (pending.isEmpty()) break
+                if (pass == 1) delay(10_000)
+                val retry = linkedMapOf<Identity, BootRecovery.Outcome>()
+                radioLock.withLock {
+                    if (plan.boot() != generation) return@withContext Result.success()
+                    for ((id, outcome) in pending) {
+                        if (!current(id, outcome)) continue
+                        val live = try {
+                            withDevice(app, port) { adb -> Device(app, adb, id).snapshot() }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) { null }
+                        if (!current(id, outcome)) continue
+                        val notice = outcome.notice(live)
+                        val previous = messages[id]
+                        if (previous == null || (live != null &&
+                                (notice.kind != NoticeKind.READBACK_MISSING || previous.kind == notice.kind)))
+                            messages[id] = notice
+                        if (pass == 0 && outcome.needsRecheck(live)) retry[id] = outcome
+                    }
+                }
+                pending = retry
+            }
             radioLock.withLock {
                 if (plan.boot() != generation) return@withLock Result.success()
-                for ((id, outcome) in verified) {
-                    if (!plan.enabled(id) || ProfileFile(app, id).load() != outcome.profile ||
-                        RecoveryStore(app, id).load() != outcome.switches) continue
-                    val live = try {
-                        if (id !in app.activeLines()) null
-                        else withDevice(app, port) { adb -> Device(app, adb, id).snapshot() }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) { null }
-                    messages[id] = outcome.notice(live)
-                }
-                val results = messages.filterKeys { plan.enabled(it) }.map { (id, status) ->
+                val results = messages.filterKeys { id ->
+                    verified[id]?.let { current(id, it) } ?: plan.enabled(id)
+                }.map { (id, status) ->
                     plan.rememberResult(id.fileName, status)
                     status.copy(slot = id.slot + 1)
                 }.toMutableList()

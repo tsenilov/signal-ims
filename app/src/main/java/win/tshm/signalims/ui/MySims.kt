@@ -3,7 +3,11 @@ package win.tshm.signalims.ui
 import win.tshm.signalims.R
 import win.tshm.signalims.localized
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.wifi.WifiManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -12,6 +16,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.distinctUntilChanged
 import win.tshm.signalims.control.NO_WIFI
 import win.tshm.signalims.control.Identity
@@ -87,7 +92,7 @@ internal data class SimSummary(
     }
 }
 
-private enum class WifiPhase { OFFLINE, CHECKING, ONLINE }
+internal enum class WifiPhase { OFFLINE, CHECKING, ONLINE }
 
 private sealed interface Sims {
     data object Loading : Sims
@@ -189,7 +194,34 @@ internal fun MySims(
     }
     var wifi by remember { mutableStateOf<WifiPhase?>(null) }
     var previousWifi by remember { mutableStateOf<Network?>(null) }
-    var offlineSince by remember { mutableStateOf(0L) }
+    var powerOff by remember { mutableStateOf(false) }
+    // A default-network callback can arrive seconds after Wi-Fi starts turning off.
+    // The broadcast can only lock editing. Unlocking still requires a real network.
+    DisposableEffect(context, controller, visible, requested) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                if (intent.action != WifiManager.WIFI_STATE_CHANGED_ACTION) return
+                val state = intent.getIntExtra(WifiManager.EXTRA_WIFI_STATE, WifiManager.WIFI_STATE_UNKNOWN)
+                powerOff = wifiBlocked(state, powerOff)
+                controller.wifiPowerOff = powerOff
+                if (powerOff) {
+                    wifi = WifiPhase.OFFLINE
+                    previousWifi = null
+                }
+            }
+        }
+        val registered = visible && requested && runCatching {
+            val filter = IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            if (android.os.Build.VERSION.SDK_INT >= 33)
+                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else context.registerReceiver(receiver, filter)
+        }.isSuccess
+        onDispose {
+            if (registered) context.unregisterReceiver(receiver)
+            controller.wifiPowerOff = false
+            powerOff = false
+        }
+    }
     val state by produceState<Sims>(Sims.Loading, requested, resumed, revision, control.lines.keys, control.busy) {
         if (requested && resumed && !control.busy) {
             value = withContext(Dispatchers.IO) { readActiveSims(context) }
@@ -203,6 +235,8 @@ internal fun MySims(
     var selected by remember { mutableIntStateOf(-1) }
     val sim = items.firstOrNull { it.subId == selected } ?: items.firstOrNull()
     val identity = sim?.identity
+    val line = sim?.let { item -> control.lines[item.subId]?.takeIf { it.slot == item.slot } }
+    val observedLine by rememberUpdatedState(line)
     // Keep only timestamps across network changes. Never cache a bearer or
     // capability here. Drop removed subscriptions and clear on screen disposal.
     val times = remember { CheckTimes() }
@@ -242,7 +276,7 @@ internal fun MySims(
         for (pause in listOf(0L, 1300L, 2300L, 3500L, 6000L, 12000L)) {
             delay(pause)
             val fresh = withContext(Dispatchers.IO) {
-                try { context.offlineReading(identity, event, offlineSince) }
+                try { context.offlineReading(identity, event, observedLine) }
                 catch (_: RuntimeException) { null }
             }
             reading = fresh
@@ -250,20 +284,17 @@ internal fun MySims(
         }
     }
 
-    LaunchedEffect(resumed, requested, controller, sim?.subId, sim?.slot) {
-        if (!resumed || !requested) return@LaunchedEffect
+    LaunchedEffect(resumed, requested, controller, identity, powerOff) {
+        if (!resumed || !requested || powerOff) return@LaunchedEffect
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return@LaunchedEffect
-        cm.wifiChanges().collectLatest { network ->
+        cm.wifiChanges().onEach { network ->
+            // Lock the screen before waiting for a previous shell read to finish.
             if (network == null) {
-                if (wifi != WifiPhase.OFFLINE) {
-                    // Android may report the cellular registration before the default
-                    // network changes, e.g. while Quick Settings covers the activity.
-                    offlineSince = System.currentTimeMillis() - 3000L
-                }
                 previousWifi = null
                 wifi = WifiPhase.OFFLINE
-                return@collectLatest
             }
+        }.collectLatest { network ->
+            if (network == null || controller.wifiPowerOff) return@collectLatest
             val returned = wifi == WifiPhase.OFFLINE || wifi == WifiPhase.CHECKING ||
                 (previousWifi != null && previousWifi != network)
             previousWifi = network
@@ -272,11 +303,11 @@ internal fun MySims(
                 delay(1200)
                 controller.wifiReturned()
             }
+            if (controller.wifiPowerOff) return@collectLatest
             wifi = WifiPhase.ONLINE
             if (sim != null) controller.followWifi(sim.subId, returned)
         }
     }
-    val line = sim?.let { item -> control.lines[item.subId]?.takeIf { it.slot == item.slot } }
     val reload = { revision++; if (wifi != WifiPhase.OFFLINE) refresh(true) }
     val local = reading?.takeIf { it.id == identity && wifi == WifiPhase.OFFLINE }
 
@@ -298,7 +329,7 @@ internal fun MySims(
             pending = false
         }
     }
-    val checking = wifi == WifiPhase.CHECKING || pending ||
+    val checking = wifi == null || wifi == WifiPhase.CHECKING || pending ||
         (settling && local?.snapshot?.registered == null && control.connected)
     if (control.connected && sim != null && line != null) {
         Column(Modifier.fillMaxSize()) {
@@ -314,10 +345,12 @@ internal fun MySims(
             key(sim.subId, sim.slot) {
                 val display = if (wifi == WifiPhase.OFFLINE) line.offline(local)
                     else line.withEvent(identity, event, reading)
+                val journal = rememberJournal(identity, resumed && visible && requested, wifi,
+                    display.activeVoiceMask(checking), transitioning || display.registered == false)
                 val lastCheck = times.latest(identity, display.checkedAt)
                 SideEffect { times.record(identity, lastCheck) }
                 CarrierEditor(sim, display.copy(checkedAt = lastCheck), control, controller, reload, { onNetwork(sim.subId) },
-                    hasSecondSim = items.size > 1, checking = checking)
+                    hasSecondSim = items.size > 1, checking = checking, journal = journal)
             }
         }
         return
@@ -395,4 +428,10 @@ internal class CheckTimes {
         if (id != null && at != null) last[id] = maxOf(at, last[id] ?: at)
     }
     fun retain(active: List<Identity>) { last.keys.retainAll(active.toSet()) }
+}
+
+internal fun wifiBlocked(state: Int, wasBlocked: Boolean) = when (state) {
+    WifiManager.WIFI_STATE_DISABLED, WifiManager.WIFI_STATE_DISABLING, WifiManager.WIFI_STATE_ENABLING -> true
+    WifiManager.WIFI_STATE_ENABLED -> false
+    else -> wasBlocked
 }

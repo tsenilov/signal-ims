@@ -421,4 +421,10 @@
     <string name="profile_read_only">"Lecture seule"</string>
     <string name="update_storage_error">"Impossible d’enregistrer la mise à jour. Vérifiez l’espace disponible sur le téléphone."</string>
     <string name="voice_unconfirmed">"Voix non confirmée"</string>
+    <string name="history_title">"Historique des changements"</string>
+    <string name="history_hint">"Délai entre le premier signe de changement de réseau et la confirmation du service vocal lorsque l’application est ouverte."</string>
+    <string name="history_empty">"Aucun changement pour le moment"</string>
+    <string name="history_duration">"%1$s s"</string>
+    <string name="history_clear">"Effacer l’historique"</string>
+    <string name="boot_read_missing">"Impossible de vérifier les paramètres d’appel. Actualisez l’état de la SIM."</string>
 </resources>

@@ -421,4 +421,10 @@
     <string name="profile_read_only">"Read only"</string>
     <string name="update_storage_error">"Could not save the update. Check your phone’s available storage."</string>
     <string name="voice_unconfirmed">"Voice unconfirmed"</string>
+    <string name="history_title">"Switching history"</string>
+    <string name="history_hint">"Time from the first sign of a network change to voice confirmation while the app is open."</string>
+    <string name="history_empty">"No switches yet"</string>
+    <string name="history_duration">"%1$s s"</string>
+    <string name="history_clear">"Clear history"</string>
+    <string name="boot_read_missing">"Could not verify calling settings. Refresh SIM status."</string>
 </resources>

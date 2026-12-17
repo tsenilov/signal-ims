@@ -142,6 +142,7 @@ internal suspend fun followHandover(
 }
 
 class ImsController(private val app: Application) : AndroidViewModel(app) {
+    @Volatile internal var wifiPowerOff = false
     private val boot = BootPlan(app)
     private val failures = app.getSharedPreferences("activation_results", 0)
     private val pairPrefs = app.getSharedPreferences("wireless", 0)
@@ -350,7 +351,8 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         fun needsSample(state: ControlState): Boolean {
             val line = state.lines[subId] ?: return false
             return state.connected && state.connectPort == port && id == identities[subId] &&
-                line.slot == id.slot && line.vowifi != false && !(line.registered == true && line.wifiVoice == true)
+                !wifiPowerOff && line.slot == id.slot && line.vowifi != false &&
+                !line.wifiConfirmed(id, ImsEvents.latest.value)
         }
         if (!needsSample(start)) return
         var missed = false
@@ -360,7 +362,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
             if (!needsSample(before)) return@followHandover false
             val line = before.lines.getValue(subId)
             val updated = try {
-                sampleLine(id, port, line)
+                sampleLine(id, port, line, handover = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ControlError) {
@@ -396,8 +398,10 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
             data.compareAndSet(before, before.copy(lines = before.lines + (id.subId to fresh)))
     }
 
-    private suspend fun sampleLine(id: Identity, port: Int, line: LineState) = withContext(Dispatchers.IO) {
+    private suspend fun sampleLine(id: Identity, port: Int, line: LineState, handover: Boolean = false) = withContext(Dispatchers.IO) {
         radioLock.withLock {
+            // Callback delivery can race an earlier request waiting for the lock.
+            if (handover && (wifiPowerOff || line.wifiConfirmed(id, ImsEvents.latest.value))) return@withLock line
             if (id !in app.activeLines()) throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
             val stamp = VoiceStamp()
             val live = withDevice(app, port) { adb -> Device(app, adb, id).snapshot() }
@@ -540,7 +544,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     private fun currentId(subId: Int, slot: Int): Identity {
         // The default-network callback may trail the user's tap.
         val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
-        if (cm?.getNetworkCapabilities(cm.activeNetwork)
+        if (wifiPowerOff || cm?.getNetworkCapabilities(cm.activeNetwork)
                 ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) != true)
             throw ControlError(localized(R.string.offline_read_only, "Для изменений нужен Wi-Fi"))
         val id = identities[subId]
@@ -580,7 +584,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     private fun execute(message: String?, watch: Int? = null, operation: ((Kadb) -> Unit)? = null) {
         val old = data.value
         val port = old.connectPort ?: return
-        if (!old.connected || old.busy) return
+        if (!old.connected || old.busy || wifiPowerOff) return
         poll?.cancel()
         data.update { it.copy(busy = true, message = null, watching = null, diagnostics = emptyMap()) }
         viewModelScope.launch {

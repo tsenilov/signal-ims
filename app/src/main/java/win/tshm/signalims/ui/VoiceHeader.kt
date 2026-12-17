@@ -23,6 +23,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import win.tshm.signalims.control.LineState
 import win.tshm.signalims.control.NO_WIFI
@@ -145,10 +147,17 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     line.availableVoice == 0 && sim.profile.bothVoiceBlocked() -> localized(R.string.voice_calls_blocked_by_profile, "Звонки отключены в профиле")
                     else -> localized(R.string.voice_check_service_availability, "Проверьте доступность услуг")
                 }
-                Text(when {
+                val caption = when {
                     checking || time == null || watching -> detail
                     paused || line.registered == null -> localized(R.string.update_last_check, "Последняя проверка ") + time
                     else -> "$detail · $time"
+                }
+                val timeStyle = SpanStyle(color = LocalContentColor.current.copy(alpha = .78f),
+                    fontSize = t.bodySmall.fontSize)
+                Text(buildAnnotatedString {
+                    append(caption)
+                    if (time != null && caption.endsWith(time))
+                        addStyle(timeStyle, caption.length - time.length, caption.length)
                 }, style = t.bodyMedium)
             }
             val help = if (paused) localized(R.string.offline_no_ims,

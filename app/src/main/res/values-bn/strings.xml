@@ -421,4 +421,10 @@
     <string name="profile_read_only">"শুধু দেখুন"</string>
     <string name="update_storage_error">"আপডেট সংরক্ষণ করা যায়নি। ফোনে কতটা জায়গা খালি আছে তা দেখুন।"</string>
     <string name="voice_unconfirmed">"কল নিশ্চিত হয়নি"</string>
+    <string name="history_title">"নেটওয়ার্ক বদলের ইতিহাস"</string>
+    <string name="history_hint">"অ্যাপ খোলা থাকলে নেটওয়ার্ক বদলের প্রথম সংকেত থেকে ভয়েস পরিষেবা নিশ্চিত হওয়া পর্যন্ত সময়।"</string>
+    <string name="history_empty">"এখনও নেটওয়ার্ক বদলায়নি"</string>
+    <string name="history_duration">"%1$s সে"</string>
+    <string name="history_clear">"ইতিহাস মুছুন"</string>
+    <string name="boot_read_missing">"কল সেটিংস যাচাই করা যায়নি। সিমের অবস্থা রিফ্রেশ করুন।"</string>
 </resources>

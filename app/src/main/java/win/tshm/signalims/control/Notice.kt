@@ -5,7 +5,7 @@ import win.tshm.signalims.localized
 
 // Stable names, never translated strings or generated resource IDs, go to disk.
 internal enum class NoticeKind {
-    RESTORED, CURRENT, MISMATCH, LTE_OFF, WIFI_OFF,
+    RESTORED, CURRENT, MISMATCH, READBACK_MISSING, LTE_OFF, WIFI_OFF,
     NO_PERMISSION,
     SYSTEM_RESTORED,
     NEED_WIFI,
@@ -58,6 +58,8 @@ internal data class Notice(val kind: NoticeKind, val slot: Int? = null, val live
         val message = when (kind) {
             NoticeKind.RESTORED -> localized(R.string.boot_settings_restored, "Настройки восстановлены") + ". $voice"
             NoticeKind.CURRENT -> localized(R.string.boot_settings_already_applied, "Настройки уже действовали") + ". $voice"
+            NoticeKind.READBACK_MISSING -> localized(R.string.boot_read_missing,
+                "Не удалось сверить настройки звонков. Обновите статус SIM.") + " $voice"
             NoticeKind.MISMATCH -> localized(R.string.boot_check_android_call_settings_1, "Проверьте переключатели звонков в Android. $voice", voice)
             NoticeKind.LTE_OFF, NoticeKind.WIFI_OFF -> {
                 val service = if (kind == NoticeKind.LTE_OFF) "VoLTE" else "VoWiFi"

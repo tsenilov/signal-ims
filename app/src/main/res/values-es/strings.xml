@@ -421,4 +421,10 @@
     <string name="profile_read_only">"Solo lectura"</string>
     <string name="update_storage_error">"No se pudo guardar la actualización. Comprueba el espacio libre del teléfono."</string>
     <string name="voice_unconfirmed">"Voz sin confirmar"</string>
+    <string name="history_title">"Historial de cambios"</string>
+    <string name="history_hint">"Tiempo desde la primera señal de cambio de red hasta confirmar el servicio de voz con la app abierta."</string>
+    <string name="history_empty">"Aún no hay cambios"</string>
+    <string name="history_duration">"%1$s s"</string>
+    <string name="history_clear">"Borrar historial"</string>
+    <string name="boot_read_missing">"No se pudieron verificar los ajustes de llamadas. Actualiza el estado de la SIM."</string>
 </resources>

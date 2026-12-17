@@ -63,6 +63,27 @@ internal class BootRecoveryTest : Radio, CarrierPort {
         assertNull(profiles.load())
         assertNull(calls.load())
     }
+    @Test fun missingReadbackIsNotAMismatchAndRecheckCannotRepeatWrites() {
+        val result = restore.restore(true) { 3 }
+        assertEquals(NoticeKind.READBACK_MISSING, result.notice(null).kind)
+        assertTrue(result.needsRecheck(null))
+        assertTrue(result.needsRecheck(Snapshot.parse("SIGNAL1 1?101")))
+        assertTrue(result.needsRecheck(Snapshot.parse("SIGNAL1 11000")))
+        assertFalse(result.needsRecheck(Snapshot.parse("SIGNAL1 11110")))
+        assertFalse(result.needsRecheck(Snapshot.parse("SIGNAL1 ?0101")))
+        assertEquals(NoticeKind.MISMATCH, result.notice(Snapshot.parse("SIGNAL1 ?0101")).kind)
+        assertEquals(listOf("apply", "switch"), events)
+    }
+
+    @Test fun unrelatedUnknownPreferenceDoesNotInvalidateASingleService() {
+        profiles.save(profiles.load()!!.copy(applied = Plan.session(Option.LTE.bit)))
+        calls.save(null)
+        val result = restore.restore(true) { error("not needed") }
+        val lte = Snapshot.parse("SIGNAL1 1?110")
+        assertFalse(result.needsRecheck(lte))
+        assertEquals(NoticeKind.RESTORED, result.notice(lte).kind)
+    }
+
     @Test fun restoredDefaultsAvoidSecondSetterOrRepeatedProfile() {
         afterProfile = both
         val first = restore.restore(true) { 3 }

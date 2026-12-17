@@ -421,4 +421,10 @@
     <string name="profile_read_only">"केवल देखें"</string>
     <string name="update_storage_error">"अपडेट सेव नहीं हुआ। फ़ोन में खाली जगह की जाँच करें।"</string>
     <string name="voice_unconfirmed">"कॉल की पुष्टि नहीं हुई"</string>
+    <string name="history_title">"नेटवर्क बदलने का इतिहास"</string>
+    <string name="history_hint">"ऐप खुला होने पर नेटवर्क बदलने के पहले संकेत से वॉइस सेवा की पुष्टि तक का समय।"</string>
+    <string name="history_empty">"अभी तक कोई बदलाव नहीं"</string>
+    <string name="history_duration">"%1$s से॰"</string>
+    <string name="history_clear">"इतिहास मिटाएँ"</string>
+    <string name="boot_read_missing">"कॉल की सेटिंग की पुष्टि नहीं हुई। सिम की स्थिति रीफ़्रेश करें।"</string>
 </resources>

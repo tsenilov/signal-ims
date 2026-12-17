@@ -421,4 +421,10 @@
     <string name="profile_read_only">"صرف پڑھنے کے لیے"</string>
     <string name="update_storage_error">"اپ ڈیٹ محفوظ نہیں ہو سکی۔ فون پر خالی جگہ چیک کریں۔"</string>
     <string name="voice_unconfirmed">"کال کی تصدیق نہیں ہوئی"</string>
+    <string name="history_title">"نیٹ ورک کی تبدیلیوں کی تاریخ"</string>
+    <string name="history_hint">"ایپ کھلی ہونے پر نیٹ ورک بدلنے کے پہلے اشارے سے وائس سروس کی تصدیق تک کا وقت۔"</string>
+    <string name="history_empty">"ابھی کوئی تبدیلی نہیں ہوئی"</string>
+    <string name="history_duration">"%1$s سیکنڈ"</string>
+    <string name="history_clear">"تاریخ صاف کریں"</string>
+    <string name="boot_read_missing">"کال کی ترتیبات کی تصدیق نہیں ہو سکی۔ سم کی حالت ریفریش کریں۔"</string>
 </resources>

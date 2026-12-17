@@ -116,6 +116,8 @@ class CarrierScreenTest {
     @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-port-mdpi")
     fun englishCalls() = render("english", false, false, 1f)
 
+    @Test fun historyWithMeasuredAndUnknownTime() = render("history", false, false, 1f)
+
     @Test fun operatorExamples() = render("operators", false, false, 1f, 600)
 
     @Test fun presetOnCleanProfile() = render("preset", false, false, 1f)
@@ -224,11 +226,20 @@ class CarrierScreenTest {
             val shown = androidx.compose.runtime.mutableStateOf(line)
             val changing = androidx.compose.runtime.mutableStateOf(checking)
             val state = ControlState(connected = true, lines = mapOf(1 to line))
+            val history = if (name == "history") VoiceJournal(activity, checkNotNull(sim.identity)).apply {
+                clear()
+                append(Transition(Route.VoWiFi, Route.VoLTE, 1736158544000L, null))
+                append(Transition(Route.VoLTE, Route.VoWiFi, 1736158664000L, 3700L))
+            } else null
             activity.setContent(parent = recomposer) {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                         Surface(Modifier.fillMaxSize()) {
-                            if (name == "operators") {
+                            if (history != null) {
+                                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    HistorySection(history)
+                                }
+                            } else if (name == "operators") {
                                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                                     operators.values.distinct().filter { it.logo != null }.chunked(5).forEach { group ->
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -333,8 +344,9 @@ class CarrierScreenTest {
                 } else {
                     assertEquals(listOf("voice-VoWiFi"), marks)
                     assertTrue("Wi-Fi · Доступно сейчас" in labels)
-                    assertTrue("5G SA · Сейчас неактивно" in labels)
-                    assertTrue("4G · Сейчас неактивно" in labels)
+                    assertTrue("Звонки по 5G SA" in labels)
+                    assertTrue("Звонки по 4G" in labels)
+                    assertFalse(labels.any { "Сейчас неактивно" in it })
                 }
             }
             if (name == "restore") {
@@ -362,7 +374,7 @@ class CarrierScreenTest {
                 val last = checkNotNull(tag("tools")).boundsInRoot
                 assertTrue("Last row=$last, action=$before", last.height >= 48 && last.bottom <= before.top)
             }
-            if (!external && (!active || name == "edited") && name != "operators") {
+            if (!external && (!active || name == "edited") && name != "operators" && history == null) {
                 val button = checkNotNull(tag("apply")).boundsInRoot
                 assertTrue("Button bounds $button", button.top > height / 2f && button.bottom <= height && button.height >= 48)
             }
@@ -370,6 +382,14 @@ class CarrierScreenTest {
             content.draw(Canvas(frame))
             val output = ByteArrayOutputStream()
             assertTrue(frame.compress(Bitmap.CompressFormat.PNG,100,output))
+            if (history != null) {
+                val id = checkNotNull(sim.identity)
+                assertEquals(history.entries, VoiceJournal(activity, id).entries)
+                assertTrue(VoiceJournal(activity, id.copy(subId = 3)).entries.isEmpty())
+                click(checkNotNull(tag("clearHistory")))
+                assertTrue(VoiceJournal(activity, id).entries.isEmpty())
+                assertNull(tag("clearHistory"))
+            }
             if (name == "arabic") {
                 assertEquals("ar", win.tshm.signalims.appLanguage())
                 assertEquals("ملف تعريف SIM", groups.first().first)

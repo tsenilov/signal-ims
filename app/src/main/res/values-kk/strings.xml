@@ -421,4 +421,10 @@
     <string name="profile_read_only">"Тек көру"</string>
     <string name="update_storage_error">"Жаңартуды сақтау мүмкін болмады. Телефондағы бос орынды тексеріңіз."</string>
     <string name="voice_unconfirmed">"Қоңырау расталмады"</string>
+    <string name="history_title">"Ауысу тарихы"</string>
+    <string name="history_hint">"Қолданба ашық кезде желі ауысуының алғашқы белгісінен дауыстық байланыс расталғанға дейінгі уақыт."</string>
+    <string name="history_empty">"Әзірге ауысулар жоқ"</string>
+    <string name="history_duration">"%1$s с"</string>
+    <string name="history_clear">"Тарихты тазалау"</string>
+    <string name="boot_read_missing">"Қоңырау параметрлерін тексеру мүмкін болмады. SIM күйін жаңартыңыз."</string>
 </resources>

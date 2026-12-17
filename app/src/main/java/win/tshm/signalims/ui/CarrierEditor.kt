@@ -95,7 +95,7 @@ private fun ProbeButton(report: String?, enabled: Boolean, check: () -> Unit) {
 @Composable
 internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState, controller: ImsController,
                           refresh: () -> Unit, network: () -> Unit, hasSecondSim: Boolean = false,
-                          checking: Boolean = false) {
+                          checking: Boolean = false, journal: VoiceJournal? = null) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val busy = state.busy || checking
@@ -207,7 +207,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                         val pending = (draft xor mask) and option.bit != 0
                         val active = option.bit and activeVoice != 0
                         // A saved preference is independent of the current calling route.
-                        val showStatus = hasReading && (active || (on && !pending && line.registered == true))
+                        val showStatus = hasReading && active
                         val subtitle = when {
                             !showStatus && option == Option.LTE -> localized(R.string.editor_4g_calling, "Звонки по 4G")
                             !showStatus && option == Option.WIFI -> localized(R.string.editor_wi_fi_calling, "Звонки по Wi-Fi")
@@ -344,6 +344,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                 }
                 if (!line.externalProfile) TextButton(onClick = { tools = false; action = Action.RESTART },
                     enabled = canReset) { Text(localized(R.string.editor_restart_ims, "Перезапустить IMS")) }
+                journal?.let { HistorySection(it) }
                 if (state.autoCount > 0) {
                     Text(localized(R.string.disconnect_keeps_restore, "Отключение от ADB не отменяет автоприменение после перезагрузки. Его можно выключить отдельно."),
                         style = t.bodyMedium, color = c.onSurfaceVariant)
