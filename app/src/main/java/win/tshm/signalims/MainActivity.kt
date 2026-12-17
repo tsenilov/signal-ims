@@ -24,6 +24,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import win.tshm.signalims.control.ImsController
 import win.tshm.signalims.ui.SignalApp
+import win.tshm.signalims.updates.Updater
 import win.tshm.signalims.ui.developerSettings
 import win.tshm.signalims.ui.openSettings
 
@@ -46,7 +47,13 @@ class MainActivity : ComponentActivity() {
             // A process restart invalidates the previous dynamic receiver.
             getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
         }
+        Updater.init(this)
         setContent { SignalApp() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Updater.schedule(this)
     }
 
     fun preparePairingNotification() {

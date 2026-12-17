@@ -51,7 +51,7 @@ class TranslationsTest {
     @Test fun allDeclaredLanguagesHaveEveryStringAndSameArguments() {
         val config = xml.parse(File(res, "xml/locales_config.xml")).getElementsByTagName("locale")
         val english = strings("values")
-        assertTrue(english.size >= 370)
+        assertTrue(english.size >= 400)
         val placeholder = Regex("""%[0-9]+[$]s|%%""")
         fun arguments(value: String) = placeholder.findAll(value).map { it.value }.sorted().toList()
         assertEquals(13, config.length)

@@ -24,10 +24,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import win.tshm.signalims.control.ImsController
 
 @Composable
@@ -117,6 +114,7 @@ private fun HomeScreen(
     onDemo: () -> Unit,
 ) {
     val context = LocalContext.current
+    val state by controller.state.collectAsStateWithLifecycle()
     var about by rememberSaveable { mutableStateOf(false) }
     var settingsUnavailable by rememberSaveable { mutableStateOf(false) }
     Column(modifier) {
@@ -127,9 +125,7 @@ private fun HomeScreen(
             BrandMark(28.dp)
             Text("signal-ims", modifier = Modifier.weight(1f).padding(start = 10.dp).semantics { heading() },
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            IconButton(onClick = { about = true }) {
-                Icon(Icons.Rounded.Info, localized(R.string.update_about, "О приложении"))
-            }
+            UpdatePanel(state.busy || state.watching != null) { about = true }
         }
         MySims(
             controller = controller,

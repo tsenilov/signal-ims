@@ -6,7 +6,7 @@
 
 <p align="center">Check IMS registration and manage voice calling on each SIM.<br>Built for Android in Kotlin and Jetpack Compose. No root or Shizuku required.</p>
 
-<p align="center"><strong>0.10.3 alpha</strong>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
+<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.0</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
 
 <p align="center">
   <img src="docs/media/wifi-en.png" width="31%" alt="Wi-Fi calling available with the VoWiFi row highlighted">
@@ -35,7 +35,7 @@ On supported devices the open app can follow the switch to LTE when Wi-Fi drops.
 
 ## Try it on your phone
 
-**Explore first.** Tap the information icon and choose **Demo mode** to try the controls with sample SIMs. Demo mode leaves the phone’s calling settings untouched.
+**Explore first.** Open **⋮ → About → Demo mode** to try the controls with sample SIMs. Demo mode leaves the phone’s calling settings untouched.
 
 1. **Pair once.** Grant phone access, connect to trusted Wi-Fi and open **Wireless debugging** in Android’s developer options. Choose pairing by code. Keep the dialog open and enter the six digits in the signal-ims notification.
 2. **Choose a SIM.** Review VoLTE, VoWiFi and VoNR. Roaming and calls using a second SIM are separate choices. Check your plan before enabling them.
@@ -49,7 +49,13 @@ On supported devices the open app can follow the switch to LTE when Wi-Fi drops.
 
 - **Undo changes before uninstalling.** Open **Connection and diagnostics → Restore carrier settings** for each modified SIM. Check the result before clearing app data or switching signing keys.
 - **Limit access.** Wireless debugging gives the paired client elevated shell access. Use a trusted network. To revoke access, forget the pairing in Android and turn off wireless debugging. This also prevents unattended reapplication.
-- **Keep data local.** The app discovers debugging services on the local network and connects to the phone itself. It stores the pairing identity and recovery state locally. This build has no analytics, update server or background installer.
+- **Keep data local.** The app discovers debugging services on the local network and connects to the phone itself. It stores the pairing identity and recovery state locally. There is no analytics SDK. Update checks contact GitHub Releases and its download service over HTTPS. They send no SIM details or pairing credentials.
+
+## Updates
+
+Download the APK from [GitHub Releases](https://github.com/tsenilov/signal-ims/releases/latest). In **⋮ → Updates**, choose automatic downloads or tap **Check now** over Wi-Fi. Background checks are scheduled every six hours on unmetered connections and may also run on launch. **What’s new** opens the release notes.
+
+The app checks the size, SHA-256, package, version and signing certificate. Tap **Install** to start installation. Android may ask for permission or confirmation. No GitHub account is required.
 
 ## Build
 
@@ -59,7 +65,7 @@ Use JDK 17, Android SDK Platform 36 and Build Tools 36.0.0. Set the SDK location
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. This is a source preview. It does not check GitHub for updates. Keep the same signing key to install subsequent builds over your existing app.
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. A local build uses your own signing key. Keep it for future builds. Official APKs cannot update installations signed with a different key.
 
 **Contributing a test report?** Include the Android version, the steps you took and the status shown. Remove phone numbers, subscriber IDs, pairing codes and network details. Never attach a raw device dump.
 
