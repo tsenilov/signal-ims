@@ -168,6 +168,8 @@ internal fun MySims(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var visible by remember(lifecycle) { mutableStateOf(false) }
     var resumed by remember(lifecycle) { mutableStateOf(false) }
+    var foregroundSince by remember(lifecycle) { mutableStateOf(monotonicMs()) }
+    var session by remember { mutableStateOf<RouteSession?>(null) }
     var revision by remember { mutableIntStateOf(0) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         onRequestFinished()
@@ -178,8 +180,12 @@ internal fun MySims(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> visible = true
-                Lifecycle.Event.ON_STOP -> visible = false
+                Lifecycle.Event.ON_STOP -> {
+                    visible = false
+                    controller.stopObserving()
+                }
                 Lifecycle.Event.ON_RESUME -> {
+                    foregroundSince = monotonicMs()
                     resumed = true
                     val cm = context.getSystemService(ConnectivityManager::class.java)
                     if (shouldRead && cm?.getNetworkCapabilities(cm.activeNetwork)
@@ -187,7 +193,10 @@ internal fun MySims(
                     // Pause and resume may occur between two Compose frames.
                     revision++
                 }
-                Lifecycle.Event.ON_PAUSE -> resumed = false
+                Lifecycle.Event.ON_PAUSE -> {
+                    session = null
+                    resumed = false
+                }
                 else -> Unit
             }
         }
@@ -197,7 +206,6 @@ internal fun MySims(
     var wifi by remember { mutableStateOf<WifiPhase?>(null) }
     var previousWifi by remember { mutableStateOf<Network?>(null) }
     var powerOff by remember { mutableStateOf(false) }
-    var session by remember { mutableStateOf<RouteSession?>(null) }
     // A default-network callback can arrive seconds after Wi-Fi starts turning off.
     // The broadcast can only lock editing. Unlocking still requires a real network.
     DisposableEffect(context, controller, visible, requested) {
@@ -243,9 +251,11 @@ internal fun MySims(
     val observedLine by rememberUpdatedState(line)
     val journal = remember(context, identity) { identity?.let { VoiceJournal(context, it) } }
     val recording = resumed && visible && requested && control.connected
-    DisposableEffect(identity, journal, recording) {
+    // A first reading can arrive while the subscription list is still loading.
+    // Accept it only from this foreground interval, never from a previous visit.
+    DisposableEffect(identity, journal, recording, foregroundSince) {
         if (recording && identity != null && journal != null) {
-            session = RouteSession(identity, wifi, monotonicMs(), journal::append)
+            session = RouteSession(identity, wifi, foregroundSince, journal::append)
         }
         onDispose { session = null }
     }
@@ -283,9 +293,9 @@ internal fun MySims(
     var reading by remember(identity, wifi, revision, event) { mutableStateOf<OfflineReading?>(null) }
     val observed = identity?.takeIf { visible && requested }
     DisposableEffect(controller, observed) {
-        onDispose { if (observed != null) controller.stopObserving() }
+        onDispose { if (observed != null && visible) controller.stopObserving() }
     }
-    LaunchedEffect(controller, observed, control.connected, control.connectPort) {
+    LaunchedEffect(controller, observed, control.connected, control.connectPort, foregroundSince) {
         if (observed != null) controller.observe(observed)
     }
 

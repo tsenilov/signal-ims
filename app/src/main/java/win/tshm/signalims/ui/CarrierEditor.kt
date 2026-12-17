@@ -141,6 +141,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     }
     val scroll = rememberScrollState()
     var tools by remember { mutableStateOf(false) }
+    var returnOffset by remember { mutableIntStateOf(-1) }
+    fun leaveList() { returnOffset = scroll.value }
     var showingHistory by remember(journal) { mutableStateOf(false) }
     var disabling by remember { mutableStateOf(false) }
     if (showingHistory && journal != null) {
@@ -199,6 +201,16 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         }
         return
     }
+    // A detail page removes the list from composition. During the first layout
+    // ScrollState may clamp its value to an intermediate content height.
+    LaunchedEffect(scroll) {
+        val offset = returnOffset
+        if (offset >= 0) {
+            withFrameNanos { }
+            if (!scroll.isScrollInProgress) scroll.scrollTo(offset)
+            returnOffset = -1
+        }
+    }
     var submitted by remember { mutableStateOf(false) }
     LaunchedEffect(submitted, busy) {
         if (submitted && !busy) {
@@ -209,7 +221,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("options").verticalScroll(scroll).padding(horizontal = 16.dp)) {
             VoiceHeader(sim, line, busy, waiting, checking, refresh, resolving,
-                if (journal == null) null else ({ showingHistory = true }))
+                if (journal == null) null else ({ leaveList(); showingHistory = true }))
             if (!checking && (busy || waiting)) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
             if (line.externalProfile) {
                 Text(localized(R.string.editor_another_app_changed_these_settings_read, "Настройки изменены другим приложением. Доступен только просмотр."),
@@ -320,7 +332,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                 } else AutoRestore(sim, line, busy || line.blocked == NO_WIFI, controller)
                 if (line.autoRestore) sim.identity?.let { LastRestore(it) }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp).testTag("tools").clickable(enabled = !busy) { tools = true }
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp).testTag("tools").clickable(enabled = !busy) { leaveList(); tools = true }
                 .heightIn(min = 64.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Settings, null, tint = c.onSurfaceVariant)
                 Text(localized(R.string.editor_connection_and_diagnostics, "Подключение и диагностика"), Modifier.weight(1f).padding(horizontal = 12.dp), style = t.titleMedium)

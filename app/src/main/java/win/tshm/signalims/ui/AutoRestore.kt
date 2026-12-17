@@ -103,8 +103,11 @@ internal fun AutoRestore(sim: SimSummary, line: LineState, busy: Boolean, contro
 @Composable
 internal fun LastRestore(id: Identity) {
     val context = LocalContext.current
-    val stream = remember(context, id) { BootPlan(context.applicationContext).results(id) }
-    val result by stream.collectAsStateWithLifecycle(initialValue = null)
+    val plan = remember(context) { BootPlan(context.applicationContext) }
+    val stream = remember(plan, id) { plan.results(id) }
+    // Include the saved result in the very first layout after returning.
+    val initial = remember(plan, id) { plan.lastFor(id) }
+    val result by stream.collectAsStateWithLifecycle(initialValue = initial)
     val latest = result ?: return
     val date = java.util.Date(latest.at)
     val stamp = android.text.format.DateFormat.getDateFormat(context).format(date) +
