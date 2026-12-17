@@ -1,0 +1,158 @@
+package win.tshm.signalims.ui
+
+import win.tshm.signalims.R
+import win.tshm.signalims.localized
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import win.tshm.signalims.control.LineState
+import win.tshm.signalims.control.NO_WIFI
+import win.tshm.signalims.control.Snapshot
+
+internal fun Snapshot.voiceTitle() = when {
+    registered == null -> localized(R.string.voice_unknown_status, "Статус неизвестен")
+    registered == false -> localized(R.string.voice_ims_not_registered, "Нет регистрации IMS")
+    confirmedVoice == 4 -> localized(R.string.voice_nr, "Голос по 5G")
+    confirmedVoice > 4 -> technologies
+    confirmedVoice == 3 -> localized(R.string.voice_voice_over_4g_and_wi_fi, "Голос по 4G и Wi-Fi")
+    confirmedVoice == 2 -> localized(R.string.voice_voice_over_wi_fi, "Голос по Wi-Fi")
+    confirmedVoice == 1 -> localized(R.string.voice_voice_over_4g, "Голос по 4G")
+    else -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
+}
+
+// Full-bleed app marks and transparent symbols need different optical insets.
+// The adjacent heading already supplies the accessible name.
+@Composable
+internal fun OperatorMark(operator: Operator, name: String) {
+    val colors = MaterialTheme.colorScheme
+    val logo = operator.logo
+    val background = when (logo) {
+        null -> colors.secondaryContainer
+        R.drawable.carrier_mts -> Color(0xFFFF0032)
+        R.drawable.carrier_next -> Color(0xFF151443)
+        else -> Color.White
+    }
+    Surface(
+        modifier = Modifier.size(50.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = background,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (logo == R.drawable.carrier_win) {
+                // The symbol occupies the left 46 x 51 px of the official horizontal logo.
+                Image(painterResource(logo), contentDescription = null,
+                    contentScale = ContentScale.Crop, alignment = AbsoluteAlignment.CenterLeft,
+                    modifier = Modifier.size(width = 29.dp, height = 32.dp))
+            } else if (logo != null) {
+                val inset = when (logo) {
+                    R.drawable.carrier_mts, R.drawable.carrier_next -> 6.dp
+                    else -> if (operator.inset) 9.dp else 0.dp
+                }
+                Image(painterResource(logo), contentDescription = null,
+                    modifier = Modifier.fillMaxSize().padding(inset))
+            } else {
+                Text(name.take(1), style = MaterialTheme.typography.headlineSmall,
+                    color = colors.onSecondaryContainer, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+internal fun LineState.voiceSnapshot() = Snapshot(volte, vowifi, registered, lteVoice, wifiVoice, nrVoice)
+
+@Composable
+internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watching: Boolean,
+                         checking: Boolean, refresh: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val t = MaterialTheme.typography
+    val voice = line.voiceSnapshot()
+    val paused = line.blocked == NO_WIFI && !line.offlineLive
+    val time = line.checkedAt?.let {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val locale = context.resources.configuration.locales[0]
+        val skeleton = if (android.text.format.DateFormat.is24HourFormat(context)) "Hms" else "hms"
+        val format = remember(locale, skeleton) {
+            java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+        }
+        format.format(java.util.Date(it))
+    }
+    val ready = line.activeVoiceMask(checking) != 0
+    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 2.dp, top = 14.dp, bottom = 16.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        sim.operator?.let {
+            OperatorMark(it, sim.name)
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(Modifier.weight(1f).semantics { heading() }) {
+            Text(sim.name, style = if (sim.name.length <= 11) t.headlineMedium else t.headlineSmall,
+                fontWeight = FontWeight.Medium)
+            Text(sim.location, style = t.bodyMedium, color = c.onSurfaceVariant)
+        }
+        IconButton(onClick = refresh, enabled = !busy) {
+            Icon(Icons.Rounded.Refresh, localized(R.string.voice_refresh_sim_status, "Проверить состояние SIM"))
+        }
+    }
+    val color by animateColorAsState(if (ready) c.primaryContainer else c.surfaceContainerHigh)
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = color,
+        contentColor = if (ready) c.onPrimaryContainer else c.onSurface) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Surface(shape = CircleShape, color = if (ready) c.primary else c.secondaryContainer) {
+                if (checking) CircularProgressIndicator(Modifier.padding(11.dp).size(22.dp),
+                    color = c.onSecondaryContainer, strokeWidth = 2.dp)
+                else Icon(Icons.Rounded.Phone, null, Modifier.padding(11.dp).size(22.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = 2.dp)) {
+                val title = when {
+                    checking -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
+                    paused -> localized(R.string.check_paused, "Проверка приостановлена")
+                    else -> voice.voiceTitle()
+                }
+                Text(title, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = t.titleMedium)
+                val detail = when {
+                    checking -> if (time == null) localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
+                        else localized(R.string.update_last_check, "Последняя проверка ") + time
+                    paused -> localized(R.string.offline_no_ims, "Нет данных IMS. Сначала откройте приложение с Wi-Fi.")
+                    watching -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
+                    line.offlineLive && !ready -> localized(R.string.offline_read_only, "Для изменений нужен Wi-Fi")
+                    ready -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
+                    line.registered == true -> localized(R.string.voice_voice_unavailable, "Голос пока недоступен")
+                    line.externalProfile -> localized(R.string.voice_managed_outside_signal_ims, "Управление вне signal-ims")
+                    line.profileCode != 0 && !line.profileMissing -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
+                    line.editableProfile() && (line.profileMissing || !line.profileSaved) && !line.deniedProfile() ->
+                        localized(R.string.voice_select_features_below, "Выберите функции ниже")
+                    line.availableVoice == 0 && sim.profile.bothVoiceBlocked() -> localized(R.string.voice_calls_blocked_by_profile, "Звонки отключены в профиле")
+                    else -> localized(R.string.voice_check_service_availability, "Проверьте доступность услуг")
+                }
+                Text(when {
+                    checking || time == null || watching -> detail
+                    paused || line.registered == null -> detail + "\n" +
+                        localized(R.string.update_last_check, "Последняя проверка ") + time
+                    else -> "$detail · $time"
+                }, style = t.bodyMedium)
+                if (line.offlineLive && ready) Text(localized(R.string.offline_read_only, "Для изменений нужен Wi-Fi"),
+                    style = t.bodySmall)
+            }
+            HelpButton(localized(R.string.voice_ims_registration, "Регистрация IMS"), IMS_HELP)
+        }
+    }
+}

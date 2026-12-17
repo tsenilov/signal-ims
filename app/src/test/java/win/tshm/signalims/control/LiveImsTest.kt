@@ -1,0 +1,66 @@
+package win.tshm.signalims.control
+
+import android.telephony.TelephonyManager
+import org.junit.Assert.*
+import org.junit.Test
+import win.tshm.signalims.ui.*
+
+internal class LiveImsTest {
+    private val id = Identity(11, 1, 100, true)
+    private val live = LiveIms(id, true, Bearer.CELL, true, 1500L)
+
+    @Test fun cellularNetworkTypeIsNotEvidenceOfImsOrVoice() {
+        for (radio in listOf(TelephonyManager.NETWORK_TYPE_LTE, TelephonyManager.NETWORK_TYPE_NR)) {
+            assertEquals(0, live.copy(registered = false).snapshot(radio).confirmedVoice)
+            assertEquals(0, live.copy(voice = null).snapshot(radio).confirmedVoice)
+            assertEquals(0, live.copy(voice = false).snapshot(radio).confirmedVoice)
+            assertEquals(0, live.copy(bearer = Bearer.OTHER).snapshot(radio).confirmedVoice)
+        }
+        assertEquals(0, live.snapshot(TelephonyManager.NETWORK_TYPE_UNKNOWN).confirmedVoice)
+        assertEquals(1, live.snapshot(TelephonyManager.NETWORK_TYPE_LTE).confirmedVoice)
+        assertEquals(4, live.snapshot(TelephonyManager.NETWORK_TYPE_NR).confirmedVoice)
+    }
+
+    @Test fun rejectOldWifiAndAnotherSubscription() {
+        assertTrue(live.accepted(id, 1500L))
+        assertFalse(live.accepted(id, 1501L))
+        assertFalse(live.accepted(id.copy(subId = 12), 1000L))
+        assertFalse(live.accepted(id.copy(slot = 0), 1000L))
+        assertFalse(live.copy(bearer = Bearer.WIFI).accepted(id, 1000L))
+    }
+
+    @Test fun unavailableSimDuringHandoverIsNotARegistrationResult() {
+        assertFalse(id.stillActive { throw ControlError("SIM list not available") })
+        assertFalse(id.stillActive { throw SecurityException() })
+        assertFalse(id.stillActive { listOf(id.copy(carrier = 200)) })
+        assertTrue(id.stillActive { listOf(id) })
+    }
+
+    @Test fun offlineIsReadOnlyEvenWithConfirmedVoice() {
+        val line = LineState(1, true, true, true, wifiVoice = true, profileBase = "a".repeat(64))
+        assertTrue(line.editableProfile())
+        val offline = line.offline(OfflineReading(id, live.snapshot(TelephonyManager.NETWORK_TYPE_LTE), 1500))
+        assertFalse(offline.editableProfile())
+        assertFalse(offline.quickApply(quickMask))
+        assertEquals(1, offline.activeVoiceMask(false))
+        assertEquals(0, offline.activeVoiceMask(true))
+        assertEquals(0, offline.offline(null).activeVoiceMask(false))
+        assertNull(offline.offline(null).registered)
+    }
+
+    @Test fun requestIsSingleUseAndNeverEncodesASimOrAWrite() {
+        var consumed = ""
+        EventRequests.submit(id) { key ->
+            assertNull(EventRequests.take("invalid"))
+            assertEquals(id, EventRequests.take(key)?.id)
+            assertNull(EventRequests.take(key))
+            assertTrue(eventCommand(key).contains("--no-restart -e observe "))
+            assertFalse(eventCommand(key).contains("request"))
+            consumed = key
+        }
+        assertNull(EventRequests.take(consumed))
+        EventRequests.submit(null) { key -> consumed = key }
+        assertNull(EventRequests.take(consumed))
+        assertThrows(IllegalArgumentException::class.java) { eventCommand("garbage") }
+    }
+}

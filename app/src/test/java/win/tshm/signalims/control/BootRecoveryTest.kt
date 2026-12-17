@@ -1,0 +1,124 @@
+package win.tshm.signalims.control
+
+import org.junit.Assert.*
+import org.junit.Test
+
+internal class BootRecoveryTest : Radio, CarrierPort {
+    private val before = Settings(true,false)
+    private val both = Settings(true,true)
+    private val base = "3".repeat(64)
+    private val desired = Plan.session(3)
+    private var service = before
+    private var overlay: Plan? = null
+    private var external = false
+    private var afterProfile: Settings? = null
+    private val events = mutableListOf<String>()
+    private val profiles = object : ProfileStore {
+        var record: ProfileRecord? = ProfileRecord("f".repeat(32),base,desired,null,false,before)
+        override fun load() = record
+        override fun save(record: ProfileRecord?) { this.record = record }
+    }
+    private val calls = object : Store {
+        var record: Record? = Record(before,both)
+        override fun load() = record
+        override fun save(value: Record?) { record = value }
+    }
+    private val restore = BootRecovery(this,profiles,this,calls)
+    override fun read() = service
+    override fun settings() = read()
+    override fun write(expected: Settings, next: Settings) {
+        assertEquals(service,expected)
+        assertEquals(next,calls.load()?.pending)
+        events += "switch"
+        service = next
+    }
+    override fun inspect(record: ProfileRecord?): Check {
+        if (external) throw ExternalProfile()
+        return overlay?.let { Check(it) } ?: Check(null,base)
+    }
+    override fun install(record: ProfileRecord, plan: Plan) {
+        assertTrue(profiles.load()!!.pending)
+        assertNull(overlay)
+        overlay = plan
+        events += "apply"
+        afterProfile?.let { service = it }
+    }
+    override fun remove(record: ProfileRecord, plan: Plan) {
+        assertEquals(plan,overlay)
+        overlay = null
+        events += "clear"
+    }
+    @Test fun sessionRebootRechecksAfterWriteThenCanRollBackBothJournals() {
+        val outcome = restore.restore(true) { if (overlay == desired) 3 else 0 }
+        assertTrue(outcome.changed)
+        assertTrue(outcome.restart)
+        assertEquals(listOf("apply","switch"),events)
+        assertTrue(outcome.summary(Snapshot.parse("SIGNAL1 11101")).contains("Доступен VoWiFi"))
+        assertTrue(outcome.summary(Snapshot.parse("SIGNAL1 11000")).contains("Нет регистрации"))
+        assertTrue(outcome.summary(Snapshot.parse("SIGNAL1 10110")).contains("Проверьте переключатели"))
+        Transaction(this,calls).rollback(before)
+        assertTrue(ProfileTransaction(this,profiles).rollback(profiles.load()!!))
+        assertEquals(before,service)
+        assertNull(overlay)
+        assertNull(profiles.load())
+        assertNull(calls.load())
+    }
+    @Test fun restoredDefaultsAvoidSecondSetterOrRepeatedProfile() {
+        afterProfile = both
+        val first = restore.restore(true) { 3 }
+        assertTrue(first.restart)
+        val second = restore.restore(true) { 3 }
+        assertFalse(second.restart)
+        assertFalse(second.changed)
+        assertEquals(listOf("apply"),events)
+    }
+    @Test fun foreignProfileProtectsEvenASwitchOnlyBackup() {
+        external = true
+        assertThrows(ExternalProfile::class.java) { restore.restore(true) { 3 } }
+        profiles.save(null)
+        assertThrows(ExternalProfile::class.java) { restore.restore(true) { 3 } }
+        assertTrue(events.isEmpty())
+    }
+    @Test fun optedOutOrUncertainOperationNeverReplays() {
+        assertThrows(ControlError::class.java) { restore.restore(false) { 3 } }
+        profiles.save(profiles.load()!!.copy(pending = true))
+        assertThrows(ControlError::class.java) { restore.restore(true) { 3 } }
+        assertTrue(events.isEmpty())
+    }
+    @Test fun unsupportedVoiceNeverTriggersAnUnattendedSetter() {
+        profiles.save(null)
+        assertThrows(ControlError::class.java) { restore.restore(true) { 1 } }
+        assertTrue(events.isEmpty())
+    }
+    @Test fun cosmeticOnlyDoesNotRestartAndNoDataDoesNotClaimVoice() {
+        profiles.save(profiles.load()!!.copy(applied = Plan.session(Option.FOUR_G.bit)))
+        calls.save(null)
+        val result = restore.restore(true) { error("not needed") }
+        assertFalse(result.restart)
+        assertTrue(result.summary(null).contains("Нет данных"))
+        assertEquals(listOf("apply"),events)
+    }
+    @Test fun outsideSwitchChangeStopsBeforeProfileWrite() {
+        service = Settings(false,false)
+        assertThrows(ControlError::class.java) { restore.restore(true) { 3 } }
+        assertTrue(events.isEmpty())
+    }
+
+    @Test fun megafonPresetWithBothPreferencesAlreadyEnabledOnlyRestoresProfileOnce() {
+        val preset = Plan.session(win.tshm.signalims.ui.quickMask)
+        profiles.save(profiles.load()!!.copy(applied = preset, initial = both))
+        service = both
+        calls.save(null)
+        val first = restore.restore(true) { error("no preference changes") }
+        assertTrue(first.restart)
+        assertEquals(preset, overlay)
+        assertEquals(16, preset.values().size)
+        assertEquals("6", preset.values()["wfc_spn_format_idx_int"])
+        assertFalse(preset.values().keys.any { "roaming" in it || "cross_sim" in it })
+        assertNull(calls.load())
+        assertFalse(restore.restore(true) { error("no preference changes") }.changed)
+        assertEquals(listOf("apply"), events)
+        assertTrue(first.summary(Snapshot.parse("SIGNAL1 11110")).contains("Доступен VoLTE"))
+        assertTrue(first.summary(Snapshot.parse("SIGNAL1 11101")).contains("Доступен VoWiFi"))
+    }
+}

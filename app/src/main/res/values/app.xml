@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">signal-ims</string>
+    <style name="Theme.Signal" parent="android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowBackground">?android:attr/colorBackground</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

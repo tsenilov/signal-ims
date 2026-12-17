@@ -1,0 +1,336 @@
+package win.tshm.signalims.ui
+
+import win.tshm.signalims.R
+import win.tshm.signalims.localized
+import android.Manifest
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import win.tshm.signalims.control.NO_WIFI
+import win.tshm.signalims.control.Identity
+import win.tshm.signalims.control.ImsEvents
+import win.tshm.signalims.control.OfflineReading
+import win.tshm.signalims.control.LineState
+import win.tshm.signalims.control.offlineReading
+import android.content.pm.PackageManager
+import android.telephony.SubscriptionManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import win.tshm.signalims.control.ImsController
+
+internal data class SimSummary(
+    val subId: Int,
+    val slot: Int,
+    val carrier: String,
+    val embedded: Boolean,
+    val profile: Map<ProfileFlag, Policy>,
+    val options: Map<win.tshm.signalims.control.Option, String> = emptyMap(),
+    val operator: Operator? = null,
+    val identity: Identity? = null,
+) {
+    val name get() = operator?.let {
+        if (win.tshm.signalims.appLanguage() == "ru") it.russian else it.international
+    } ?: carrier.ifBlank { localized(R.string.sim_unknown_carrier, "Оператор неизвестен") }
+    val location: String get() {
+        val position = if (slot >= 0) localized(R.string.sim_slot_1, "Слот ${slot + 1}", slot + 1) else localized(R.string.sim_unknown_slot, "Слот неизвестен")
+        val kind = if (embedded) "eSIM" else localized(R.string.sim_physical_sim, "Физическая SIM")
+        return "$position · $kind"
+    }
+}
+
+private enum class WifiPhase { OFFLINE, CHECKING, ONLINE }
+
+private sealed interface Sims {
+    data object Loading : Sims
+    data object Denied : Sims
+    data object Unavailable : Sims
+    data class Active(val items: List<SimSummary>) : Sims
+}
+
+// Subscription IDs only link a displayed slot to a live reading. Never save them in a Bundle.
+private fun readActiveSims(context: Context): Sims {
+    if (context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+        return Sims.Denied
+    }
+    return try {
+        val manager = context.getSystemService(SubscriptionManager::class.java)
+        val active = manager?.activeSubscriptionInfoList ?: return Sims.Unavailable
+        Sims.Active(active.map { info ->
+            readSummary(context, info.subscriptionId, info.simSlotIndex,
+                info.carrierName?.toString()?.trim().orEmpty(), info.isEmbedded, info.mccString, info.countryIso)
+                .copy(identity = Identity(info.subscriptionId, info.simSlotIndex, info.carrierId, info.isEmbedded))
+        }.sortedBy { it.slot })
+    } catch (_: SecurityException) {
+        // Permission can be revoked between the permission check and the binder call.
+        Sims.Denied
+    } catch (_: UnsupportedOperationException) {
+        Sims.Unavailable
+    } catch (_: IllegalStateException) {
+        Sims.Unavailable
+    }
+}
+
+// Observe the foreground default network only. No SSID, address or background service.
+private fun ConnectivityManager.wifiChanges() = callbackFlow<Network?> {
+    var current: Network? = null
+    val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+            current = network
+            trySend(network.takeIf { caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) })
+        }
+        override fun onLost(network: Network) {
+            if (network == current) {
+                current = null
+                trySend(null)
+            }
+        }
+    }
+    val initial = activeNetwork
+    trySend(initial?.takeIf { getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true })
+    try {
+        registerDefaultNetworkCallback(callback)
+    } catch (_: RuntimeException) {
+        close()
+        return@callbackFlow
+    }
+    awaitClose { runCatching { unregisterNetworkCallback(callback) } }
+}.distinctUntilChanged()
+
+@Composable
+internal fun MySims(
+    controller: ImsController,
+    onRefresh: (manual: Boolean) -> Unit,
+    requested: Boolean,
+    onRequestFinished: () -> Unit,
+    onPermissionSettings: () -> Unit,
+    onNetwork: (Int?) -> Unit,
+) {
+    val context = LocalContext.current
+    val control by controller.state.collectAsStateWithLifecycle()
+    val refresh by rememberUpdatedState(onRefresh)
+    val shouldRead by rememberUpdatedState(requested)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var visible by remember(lifecycle) { mutableStateOf(false) }
+    var resumed by remember(lifecycle) { mutableStateOf(false) }
+    var revision by remember { mutableIntStateOf(0) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        onRequestFinished()
+        if (it) refresh(false)
+        revision++
+    }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> visible = true
+                Lifecycle.Event.ON_STOP -> visible = false
+                Lifecycle.Event.ON_RESUME -> {
+                    resumed = true
+                    val cm = context.getSystemService(ConnectivityManager::class.java)
+                    if (shouldRead && cm?.getNetworkCapabilities(cm.activeNetwork)
+                            ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) refresh(false)
+                    // Pause and resume may occur between two Compose frames.
+                    revision++
+                }
+                Lifecycle.Event.ON_PAUSE -> resumed = false
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    var wifi by remember { mutableStateOf<WifiPhase?>(null) }
+    var previousWifi by remember { mutableStateOf<Network?>(null) }
+    var offlineSince by remember { mutableStateOf(0L) }
+    val state by produceState<Sims>(Sims.Loading, requested, resumed, revision, control.lines.keys, control.busy) {
+        if (requested && resumed && !control.busy) {
+            value = withContext(Dispatchers.IO) { readActiveSims(context) }
+        }
+    }
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val request = { permission.launch(Manifest.permission.READ_PHONE_STATE) }
+    val items = (state as? Sims.Active)?.items.orEmpty()
+    val canConnect = requested && items.isNotEmpty()
+    var selected by remember { mutableIntStateOf(-1) }
+    val sim = items.firstOrNull { it.subId == selected } ?: items.firstOrNull()
+    val identity = sim?.identity
+    val event by ImsEvents.latest.collectAsStateWithLifecycle()
+    var reading by remember(identity, wifi, revision, event) { mutableStateOf<OfflineReading?>(null) }
+    val observed = identity?.takeIf { visible && requested }
+    DisposableEffect(controller, observed) {
+        onDispose { if (observed != null) controller.stopObserving() }
+    }
+    LaunchedEffect(controller, observed, control.connected, control.connectPort) {
+        if (observed != null) controller.observe(observed)
+    }
+
+    // Only consult the selected subscription. A change to its event invalidates a
+    // pending read. Bounded rechecks let Android settle its voice network type.
+    LaunchedEffect(resumed, identity, wifi, event, revision) {
+        if (!resumed || identity == null || wifi != WifiPhase.OFFLINE) return@LaunchedEffect
+        reading = null
+        for (pause in listOf(0L, 1300L, 2300L, 3500L, 6000L, 12000L)) {
+            delay(pause)
+            val fresh = withContext(Dispatchers.IO) {
+                try { context.offlineReading(identity, event, offlineSince) }
+                catch (_: RuntimeException) { null }
+            }
+            reading = fresh
+            if (fresh != null && fresh.snapshot.confirmedVoice != 0) break
+        }
+    }
+
+    LaunchedEffect(resumed, requested, controller, sim?.subId, sim?.slot) {
+        if (!resumed || !requested) return@LaunchedEffect
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return@LaunchedEffect
+        cm.wifiChanges().collectLatest { network ->
+            if (network == null) {
+                if (wifi != WifiPhase.OFFLINE) {
+                    // Android may report the cellular registration before the default
+                    // network changes, e.g. while Quick Settings covers the activity.
+                    offlineSince = System.currentTimeMillis() - 3000L
+                }
+                previousWifi = null
+                wifi = WifiPhase.OFFLINE
+                return@collectLatest
+            }
+            val returned = wifi == WifiPhase.OFFLINE || wifi == WifiPhase.CHECKING ||
+                (previousWifi != null && previousWifi != network)
+            previousWifi = network
+            if (returned) {
+                wifi = WifiPhase.CHECKING
+                delay(1200)
+                controller.wifiReturned()
+            }
+            wifi = WifiPhase.ONLINE
+            if (sim != null) controller.followWifi(sim.subId, returned)
+        }
+    }
+    val line = sim?.let { item -> control.lines[item.subId]?.takeIf { it.slot == item.slot } }
+    val reload = { revision++; if (wifi != WifiPhase.OFFLINE) refresh(true) }
+    val local = reading?.takeIf { it.id == identity && wifi == WifiPhase.OFFLINE }
+
+    // Give the modem a chance to register on LTE before suggesting Wi-Fi.
+    // The timer is per transition and cannot be extended by repeated callbacks.
+    var settling by remember(wifi, identity) { mutableStateOf(wifi == WifiPhase.OFFLINE && control.connected) }
+    LaunchedEffect(wifi, identity) {
+        if (settling) {
+            delay(6000)
+            settling = false
+        }
+    }
+    val checking = wifi == WifiPhase.CHECKING || (settling && local == null && control.connected)
+    if (control.connected && sim != null && line != null) {
+        Column(Modifier.fillMaxSize()) {
+            if (items.size > 1) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items.forEach { item ->
+                        FilterChip(selected = item == sim, onClick = { selected = item.subId },
+                            enabled = !control.busy, modifier = Modifier.weight(1f),
+                            label = { Text("${item.slot + 1} · ${item.name}") })
+                    }
+                }
+            }
+            key(sim.subId, sim.slot) {
+                val display = if (wifi == WifiPhase.OFFLINE) line.offline(local)
+                    else line
+                CarrierEditor(sim, display, control, controller, reload, { onNetwork(sim.subId) },
+                    hasSecondSim = items.size > 1, checking = checking)
+            }
+        }
+        return
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (wifi == WifiPhase.OFFLINE && requested && sim != null) {
+            VoiceHeader(sim, LineState(sim.slot, null, null, null).offline(local),
+                busy = false, watching = false, checking = false, refresh = reload)
+        }
+        if (canConnect || control.connected || control.searching || control.busy || control.message != null ||
+            control.autoCount > 0) {
+            WirelessAccess(control, controller, canConnect, wifi == WifiPhase.OFFLINE)
+        }
+        if (control.busy) return@Column
+        if (!requested) {
+            SignalIllustration()
+            Text(localized(R.string.sim_4g_and_wi_fi_calling, "Звонки по 4G и Wi-Fi"), style = type.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text(localized(R.string.sim_allow_phone_access_then_connect_wireless, "Сначала разрешите доступ к телефону. Затем подключите беспроводную отладку и выберите функции SIM."))
+            Button(onClick = request, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Text(localized(R.string.sim_allow_sim_access, "Разрешить доступ к SIM"))
+            }
+        } else when (state) {
+            Sims.Loading -> Text(localized(R.string.sim_loading_sims, "Получаем список SIM…"))
+            Sims.Denied -> {
+                Text(localized(R.string.sim_allow_phone_access_to_read_sims, "Разрешите доступ к телефону для чтения SIM."))
+                Button(onClick = request, modifier = Modifier.fillMaxWidth()) { Text(localized(R.string.sim_ask_again, "Запросить снова")) }
+                TextButton(onClick = onPermissionSettings) { Text(localized(R.string.sim_app_permissions, "Разрешения приложения")) }
+            }
+            Sims.Unavailable -> Text(localized(R.string.sim_android_did_not_return_a_sim, "Android не предоставил список SIM."))
+            is Sims.Active -> {
+                if (items.isEmpty()) Text(localized(R.string.sim_no_active_sims_found, "Активных SIM не найдено."))
+                if (!control.searching) for (item in items) {
+                    Text(item.name + " · " + item.location, style = type.bodyMedium, color = colors.onSurfaceVariant)
+                }
+            }
+        }
+        if (requested && !control.searching && (items.isEmpty() || control.connected)) Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = { onNetwork(sim?.subId) }) { Text(localized(R.string.sim_mobile_network, "Мобильная сеть")) }
+            TextButton(onClick = reload, enabled = !control.busy) { Text(localized(R.string.refresh, "Обновить")) }
+        }
+    }
+}
+
+// A fresh read can unlock the status display only. All mutation paths still see NO_WIFI.
+internal fun LineState.offline(reading: OfflineReading?): LineState {
+    val live = reading?.snapshot
+    return copy(blocked = NO_WIFI, registered = live?.registered,
+        wifiVoice = live?.wifiVoice, lteVoice = live?.lteVoice, nrVoice = live?.nrVoice,
+        offlineLive = live?.registered != null, checkedAt = reading?.at ?: checkedAt)
+}

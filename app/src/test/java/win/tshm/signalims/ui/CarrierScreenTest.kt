@@ -1,0 +1,368 @@
+package win.tshm.signalims.ui
+
+import win.tshm.signalims.R
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.*
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Recomposer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
+import java.util.Base64
+import java.util.concurrent.TimeUnit
+import win.tshm.signalims.control.*
+
+/** Render production Compose views on an isolated Android test runtime.
+ * Only constant fixture data is used. No network, pairing or subscriber data.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "ru-rRU-w412dp-h892dp-port-mdpi")
+// The Android app packages an Android-only Conscrypt JNI library. This
+// isolated renderer needs no TLS and uses Robolectric's JVM crypto provider.
+@ConscryptMode(ConscryptMode.Mode.OFF)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CarrierScreenTest {
+    @Test fun adaptiveIconAndThemedLayersUseTheSameSafeSilhouette() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val adaptive = app.getDrawable(win.tshm.signalims.R.mipmap.ic_launcher) as android.graphics.drawable.AdaptiveIconDrawable
+        val mono = checkNotNull(adaptive.monochrome)
+        val art = Bitmap.createBitmap(324, 324, Bitmap.Config.ARGB_8888)
+        val mask = Bitmap.createBitmap(324, 324, Bitmap.Config.ARGB_8888)
+        fun render(layer: android.graphics.drawable.Drawable, bitmap: Bitmap) {
+            layer.setBounds(0, 0, 324, 324)
+            layer.draw(Canvas(bitmap))
+        }
+        render(adaptive.foreground, art)
+        render(mono, mask)
+        var filled = 0
+        for (x in 0 until 324) for (y in 0 until 324) {
+            val alpha = art.getPixel(x,y) ushr 24
+            assertEquals(alpha, mask.getPixel(x,y) ushr 24)
+            if (alpha > 0) {
+                val dx = x - 162
+                val dy = y - 162
+                assertTrue(dx*dx + dy*dy < 99*99)
+                filled++
+            }
+        }
+        assertTrue(filled > 8000)
+        val preview = Bitmap.createBitmap(480, 160, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(preview)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        for (i in 0..2) {
+            canvas.save()
+            canvas.translate(i * 160f + 80f, 80f)
+            paint.color = intArrayOf(0xffe4efff.toInt(),0xffd0e9db.toInt(),0xff34324b.toInt())[i]
+            canvas.drawCircle(0f,0f,72f,paint)
+            val layer = if (i == 0) adaptive.foreground else mono.mutate()
+            if (i != 0) layer.setTint(if (i == 1) 0xff143d33.toInt() else 0xffddd8ff.toInt())
+            layer.setBounds(-108,-108,108,108)
+            layer.draw(canvas)
+            canvas.restore()
+        }
+        val output = ByteArrayOutputStream()
+        assertTrue(preview.compress(Bitmap.CompressFormat.PNG,100,output))
+        println("SIGNAL_ICON=" + Base64.getEncoder().encodeToString(output.toByteArray()))
+    }
+
+    @Test fun localeResourcesAndCarrierAssetsArePackaged() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        for ((language, label) in mapOf(
+            "ru" to "Применить", "en" to "Apply", "zh-Hans" to "应用",
+            "hi" to "लागू करें", "es" to "Aplicar", "ar" to "تطبيق",
+            "fr" to "Appliquer", "bn" to "প্রয়োগ করুন", "pt" to "Aplicar",
+            "id" to "Terapkan", "ur" to "لاگو کریں", "kk" to "Қолдану", "be" to "Ужыць",
+        )) {
+            val config = android.content.res.Configuration(app.resources.configuration)
+            config.setLocale(java.util.Locale.forLanguageTag(language))
+            val context = app.createConfigurationContext(config)
+            assertEquals(language, label, context.getString(R.string.editor_apply))
+            assertTrue(context.getString(R.string.sim_slot_1, 2).contains("2"))
+            assertTrue(context.getString(R.string.help_about_1, "43").contains("43"))
+            assertTrue(context.getString(R.string.voice_ims_registered).contains("IMS"))
+        }
+        val logos = operators.values.mapNotNull { it.logo }.distinct()
+        assertTrue(logos.size >= 29)
+        for (res in logos) assertNotNull(app.getDrawable(res))
+    }
+
+    @Test @Config(qualifiers = "ar-rEG-w412dp-h892dp-port-mdpi")
+    fun arabicCalls() = render("arabic", false, false, 1f)
+
+    @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-port-mdpi")
+    fun englishCalls() = render("english", false, false, 1f)
+
+    @Test fun operatorExamples() = render("operators", false, false, 1f, 600)
+
+    @Test fun presetOnCleanProfile() = render("preset", false, false, 1f)
+    @Test fun externalVoiceInDarkMode() = render("wifi", true, true, 1f)
+    @Test fun compactDeviceAndLargeText() = render("large", false, false, 1.4f, 340)
+
+    @Test fun interruptedEditPausesOnlyTheChosenSimAcrossProcessRestarts() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val first = Identity(10, 0, 100, false)
+        val second = Identity(11, 1, 200, true)
+        val plan = BootPlan(app)
+        plan.set(first, true)
+        plan.set(second, true)
+        plan.pauseEdit(first)
+        val reloaded = BootPlan(app)
+        assertFalse(reloaded.enabled(first))
+        assertTrue(reloaded.paused(first))
+        assertTrue(reloaded.enabled(second))
+        assertEquals(setOf(second.fileName), reloaded.due(reloaded.boot() + 1))
+        reloaded.set(first, true)
+        assertFalse(plan.paused(first))
+        assertFalse(plan.due(plan.boot()).contains(first.fileName))
+        assertTrue(plan.due(plan.boot() + 1).contains(first.fileName))
+        plan.disableAll()
+        assertTrue(plan.members().isEmpty())
+    }
+
+    @Test fun checkingMasksTheOldReading() = render("checking", false, false, 1f)
+    @Test fun offlineDarkSwitches() = render("offline", false, true, 1f)
+    @Test fun lteOnReturn() = render("lte", false, false, 1f)
+    @Test fun confirmedNr() = render("nr", false, false, 1f)
+    @Test fun mobileImsWhileSettingsStayReadOnly() = render("cell", false, false, 1f)
+    @Test fun registrationAloneDoesNotClaimLte() = render("registered", false, false, 1f)
+    @Test fun lastRestoreIsVisible() = render("restore", false, false, 1f)
+
+    @Test fun bootHistoryIsIsolatedAndSurvivesAChangeOfPreferences() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val first = Identity(10, 0, 100, false)
+        val second = Identity(11, 1, 200, true)
+        val plan = BootPlan(app)
+        plan.set(first, true)
+        plan.set(second, true)
+        plan.rememberResult(first.fileName, Notice(NoticeKind.CURRENT, slot = 1))
+        assertNull(plan.lastFor(second))
+        plan.set(second, false)
+        assertEquals(NoticeKind.CURRENT, BootPlan(app).lastFor(first)?.notice?.kind)
+        assertNull(plan.lastFor(first)?.notice?.slot)
+        plan.disableAll()
+        assertNull(plan.lastFor(first))
+    }
+    @Test fun wifiLossWithActiveProfile() = render("paused", false, false, 1f)
+    @Test fun wifiWithActiveProfile() = render("day", false, false, 1f)
+    @Test fun activeProfileOnlyShowsActionsAfterEditing() = render("active", false, true, 1f)
+    @Test fun actionsStayBelowScrollAndCancelRestoresSelection() = render("edited", false, false, 1f)
+
+    private fun root(view: View): RootForTest? {
+        if (view is RootForTest) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) root(view.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    private fun SemanticsNode.descendants(): List<SemanticsNode> = listOf(this) + children.flatMap { it.descendants() }
+
+    private fun render(name: String, external: Boolean, dark: Boolean, scale: Float, width: Int = 412) {
+        val owner = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        // Use the same deterministic frame source for input, recomposition and animation.
+        val clock = BroadcastFrameClock()
+        val scope = CoroutineScope(Dispatchers.Main.immediate + clock)
+        val recomposer = Recomposer(scope.coroutineContext)
+        val frames = scope.launch { recomposer.runRecomposeAndApplyChanges() }
+        try {
+            owner.windowFocusChanged(true)
+            val activity = owner.get()
+            val controller = ImsController(activity.application)
+            val sim = SimSummary(1, 1, "MegaFon VoWifi", true, profileFlags(true) { external },
+                observedOptions { if (it.endsWith("_int")) 4 else external },
+                identifyOperator("MegaFon VoWifi", "250", "ru"), Identity(1,1,100,true))
+            if (name == "restore") {
+                val plan = BootPlan(activity.application)
+                val id = checkNotNull(sim.identity)
+                plan.set(id, true)
+                plan.rememberResult(id.fileName, Notice(NoticeKind.RESTORED, live = Snapshot.parse("SIGNAL2 111010")))
+            }
+            val sample = LineState(1, true, external, external, profileBase = if (external) null else "a".repeat(64),
+                profileError = if (external) ExternalProfile().message else null, externalProfile = external,
+                lteVoice = false, wifiVoice = external, availableVoice = if (external) 3 else 1)
+            val paused = name in listOf("paused", "offline")
+            val checking = name == "checking"
+            val active = name in listOf("active", "edited", "paused", "day", "checking", "offline", "lte", "nr", "cell", "registered", "restore")
+            val initialLine = if (active) sample.copy(
+                // Keep stale positive flags on purpose. The UI must mask them while access is suspended.
+                registered = true, wifiVoice = name != "lte" && name != "nr", vowifi = true, availableVoice = 3,
+                nrVoice = name == "nr", lteVoice = name == "lte",
+                checkedAt = 1736158540000L, blocked = if (paused) NO_WIFI else null,
+                profileCode = Plan.session(quickMask).code, profileSaved = true, autoRestore = true
+            ) else if (external) sample else sample.copy(vowifi = true, availableVoice = 0,
+                profileSaved = true, profilePending = true, profileMissing = true,
+                initialCalls = Settings(true,false), nextCode = 3)
+            val line = when (name) {
+                "cell", "registered" -> initialLine.offline(OfflineReading(checkNotNull(sim.identity),
+                    Snapshot.parse(if (name == "cell") "SIGNAL2 111100" else "SIGNAL1 111??"), 1736158540000L))
+                else -> initialLine
+            }
+            if (!external && !active) assertTrue(line.quickApply(line.initialSelection()))
+            val state = ControlState(connected = true, lines = mapOf(1 to line))
+            activity.setContent(parent = recomposer) {
+                CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
+                    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+                        Surface(Modifier.fillMaxSize()) {
+                            if (name == "operators") {
+                                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
+                                    operators.values.distinct().filter { it.logo != null }.chunked(5).forEach { group ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                            group.forEach { op ->
+                                                Column(Modifier.width(112.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                                    OperatorMark(op, op.russian)
+                                                    Spacer(Modifier.height(8.dp))
+                                                    Text(op.russian, style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else CarrierEditor(sim, line, state, controller, {}, {}, checking = checking)
+                        }
+                    }
+                }
+            }
+            val content = activity.findViewById<View>(android.R.id.content)
+            val height = if (name == "operators") 648 else 840
+            var time = 0L
+            fun settle() = repeat(48) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS)
+                time += 16_000_000L
+                clock.sendFrame(time)
+                // Android's view-measure cache can reuse the previous layout after
+                // a new action has entered the composition at the same window size.
+                content.forceLayout()
+                content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                content.layout(0,0,width,height)
+                root(content)?.measureAndLayoutForTest()
+            }
+            settle()
+            fun nodes() = checkNotNull(root(content)).semanticsOwner.unmergedRootSemanticsNode.descendants()
+            fun tag(key: String) = nodes().singleOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == key }
+            fun click(node: SemanticsNode) {
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+                settle()
+            }
+            if (active || external) assertNull(tag("actions"))
+            if (active) {
+                assertNotNull(tag("networkLabel"))
+                val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+                assertTrue("Нужна вторая активная SIM" in labels)
+                val marks = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }
+                    .filter { it.startsWith("voice-") }
+                if (paused || checking) {
+                    val title = if (checking) "Проверяем регистрацию…" else "Проверка приостановлена"
+                    assertTrue(title in labels)
+                    assertTrue(labels.any { it.contains("Последняя проверка") })
+                    assertFalse(labels.any { it.contains("Доступно сейчас") || it.contains("Голос по Wi-Fi") })
+                    assertTrue(marks.isEmpty())
+                    val switches = nodes().filter { it.config.contains(SemanticsProperties.ToggleableState) }
+                    assertTrue(switches.isNotEmpty())
+                    assertTrue(switches.all { it.config.contains(SemanticsProperties.Disabled) })
+                } else if (name == "cell" || name == "registered") {
+                    assertTrue("Для изменений нужен Wi-Fi" in labels || labels.any { it.startsWith("Для изменений нужен Wi-Fi") })
+                    assertTrue(nodes().filter { it.config.contains(SemanticsProperties.ToggleableState) }
+                        .all { it.config.contains(SemanticsProperties.Disabled) })
+                    if (name == "cell") {
+                        assertEquals(listOf("voice-VoLTE"), marks)
+                        assertTrue("Голос по 4G" in labels)
+                    } else {
+                        assertTrue(marks.isEmpty())
+                        assertTrue("IMS зарегистрирован" in labels)
+                    }
+                } else if (name == "lte") {
+                    assertEquals(listOf("voice-VoLTE"), marks)
+                    assertTrue("4G · Доступно сейчас" in labels)
+                } else if (name == "nr") {
+                    assertEquals(listOf("voice-VoNR"), marks)
+                    assertTrue("5G SA · Доступно сейчас" in labels)
+                } else {
+                    assertEquals(listOf("voice-VoWiFi"), marks)
+                    assertTrue("Wi-Fi · Доступно сейчас" in labels)
+                    assertTrue("Звонки по 5G SA" in labels)
+                }
+            }
+            if (name == "restore") {
+                assertTrue(checkNotNull(tag("options")).config[SemanticsActions.ScrollBy].action!!.invoke(0f,2300f))
+                settle()
+                val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                assertTrue(labels.any { it.text.startsWith("Последнее автоприменение") })
+            }
+            if (name == "edited") {
+                val option = nodes().first { it.config.contains(SemanticsProperties.ToggleableState) }
+                assertFalse(option.config.contains(SemanticsProperties.Disabled))
+                click(option)
+                val tags = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }
+                val switches = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.ToggleableState) }
+                assertNotNull("After toggle, tags=$tags, switches=$switches, recompositions=${recomposer.changeCount} state=${recomposer.currentState.value}", tag("discard"))
+                val before = checkNotNull(tag("apply")).boundsInRoot
+                assertTrue("Action not laid out after selection: $before", before.height >= 48)
+                val list = checkNotNull(tag("options"))
+                assertTrue(list.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 2300f))
+                settle()
+                assertTrue("Scroll did not move", checkNotNull(tag("options")).config[SemanticsProperties.VerticalScrollAxisRange].value() > 0f)
+                assertEquals(before, checkNotNull(tag("apply")).boundsInRoot)
+                // Scroll semantics can report the full unbounded content. Check the actual
+                // last row and the footer in the same coordinate system instead.
+                val last = checkNotNull(tag("tools")).boundsInRoot
+                assertTrue("Last row=$last, action=$before", last.height >= 48 && last.bottom <= before.top)
+            }
+            if (!external && (!active || name == "edited") && name != "operators") {
+                val button = checkNotNull(tag("apply")).boundsInRoot
+                assertTrue("Button bounds $button", button.top > height / 2f && button.bottom <= height && button.height >= 48)
+            }
+            val frame = Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+            content.draw(Canvas(frame))
+            val output = ByteArrayOutputStream()
+            assertTrue(frame.compress(Bitmap.CompressFormat.PNG,100,output))
+            if (name == "arabic") {
+                assertEquals("ar", win.tshm.signalims.appLanguage())
+                assertEquals("ملف تعريف SIM", groups.first().first)
+                assertEquals("رمز VoWiFi", Option.WIFI_ICON.title)
+            } else if (name == "english") {
+                assertEquals("SIM profile", groups.first().first)
+            } else assertEquals("МегаФон", sim.name)
+            println((if (name in listOf("arabic", "english", "operators", "day", "paused", "checking", "offline", "lte", "nr", "cell", "registered", "restore")) "SIGNAL_INTL_" else if (active) "SIGNAL_VIEW_" else "SIGNAL_SCREEN_") + name + "=" + Base64.getEncoder().encodeToString(output.toByteArray()))
+            val samples = (0 until height step 4).flatMap { y ->
+                (0 until width step 4).map { x -> frame.getPixel(x,y) }
+            }
+            assertTrue("Empty Compose frame",samples.distinct().size > 50)
+            if (name == "edited") {
+                click(checkNotNull(tag("discard")))
+                assertNull(tag("actions"))
+                assertTrue(nodes().first { it.config.contains(SemanticsProperties.ToggleableState) }
+                    .config[SemanticsProperties.ToggleableState] == androidx.compose.ui.state.ToggleableState.On)
+            }
+            assertFalse(controller.state.value.connected)
+            assertFalse(controller.state.value.searching)
+        } finally {
+            owner.pause().stop().destroy()
+            recomposer.cancel()
+            frames.cancel()
+        }
+    }
+}

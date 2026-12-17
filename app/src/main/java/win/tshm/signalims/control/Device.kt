@@ -1,0 +1,90 @@
+package win.tshm.signalims.control
+
+import win.tshm.signalims.R
+import win.tshm.signalims.localized
+import android.content.Context
+import android.telecom.TelecomManager
+import android.telephony.CarrierConfigManager
+import android.os.Build
+import android.os.PersistableBundle
+import android.telephony.SubscriptionManager
+import com.flyfishxu.kadb.Kadb
+import kotlinx.coroutines.sync.Mutex
+
+internal val radioLock = Mutex()
+internal const val LOOPBACK = "127.0.0.1"
+
+internal fun Context.activeLines(): List<Identity> {
+    val subs = getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList
+        ?: throw ControlError(localized(R.string.device_cannot_list_sims_check_phone_permission, "Не удалось получить список SIM. Проверьте разрешение «Телефон»."))
+    return subs.filter { it.simSlotIndex >= 0 && SubscriptionManager.isValidSubscriptionId(it.subscriptionId) }
+        .map { Identity(it.subscriptionId, it.simSlotIndex, it.carrierId, it.isEmbedded) }
+}
+
+// Display, preflight and boot all use the same per-subscription API. Missing flags stay unknown.
+@Suppress("DEPRECATION")
+internal fun Context.appliedConfig(subId: Int, vararg keys: String): PersistableBundle? {
+    if (!SubscriptionManager.isValidSubscriptionId(subId)) return null
+    return try {
+        val service = getSystemService(CarrierConfigManager::class.java) ?: return null
+        val config = if (Build.VERSION.SDK_INT >= 34) service.getConfigForSubId(subId, *keys)
+            else service.getConfigForSubId(subId)
+        config?.takeIf { CarrierConfigManager.isConfigForIdentifiedCarrier(it) }
+    } catch (_: RuntimeException) { null }
+}
+
+internal fun Context.availableVoice(subId: Int): Int {
+    val lte = CarrierConfigManager.KEY_CARRIER_VOLTE_AVAILABLE_BOOL
+    val wifi = CarrierConfigManager.KEY_CARRIER_WFC_IMS_AVAILABLE_BOOL
+    val profile = appliedConfig(subId, lte, wifi) ?: return 0
+    return Settings(profile.getBoolean(lte), profile.getBoolean(wifi)).bits
+}
+
+internal fun Context.idle() = getSystemService(TelecomManager::class.java)?.isInCall == false
+
+internal class Device(private val context: Context, private val adb: Kadb, private val id: Identity) : Radio {
+    private fun command(update: String): String {
+        val apk = context.applicationInfo.sourceDir
+        require(apk.startsWith("/") && !apk.contains('\'') && !apk.contains('\n'))
+        val result = adb.shell("CLASSPATH='$apk' app_process /system/bin win.tshm.signalims.control.PhoneTool " +
+            "${id.subId} ${id.slot}$update")
+        if (result.exitCode != 0) throw ControlError(localized(R.string.device_android_could_not_query_ims_refresh, "Android не выполнил запрос IMS. Обновите состояние."))
+        return result.output
+    }
+
+    private fun query(update: String = "") = Snapshot.parse(command(update))
+
+    fun restartIms() {
+        if (id !in context.activeLines() || !context.idle())
+            throw ControlError(localized(R.string.device_ims_restart_cancelled_check_your_sim, "Перезапуск IMS отменён. Проверьте SIM и завершите звонок."))
+        val reply = command(" 1").lineSequence().map { it.trim() }.filter { it.startsWith("IMS_RESET ") }
+        if (reply.singleOrNull() != "IMS_RESET OK")
+            throw ControlError(localized(R.string.device_ims_restart_unconfirmed_check_registration_after, "Android не подтвердил перезапуск IMS. Проверьте регистрацию после перезагрузки телефона."))
+    }
+
+    fun snapshot() = query()
+
+    override fun read() = snapshot().settings ?: throw ControlError(localized(R.string.device_could_not_read_both_settings, "Не удалось прочитать обе настройки."))
+
+    override fun write(expected: Settings, next: Settings) {
+        if (id !in context.activeLines()) throw ControlError(localized(R.string.device_sim_changed_changes_cancelled, "SIM изменилась. Запись отменена."))
+        if (!context.idle()) throw ControlError(localized(R.string.device_end_the_call_first, "Сначала завершите звонок."))
+        val observed = query(" ${expected.bits} ${next.bits}").settings
+        if (observed == expected) throw SettingIgnored(if (expected.volte != next.volte) "VoLTE" else "VoWiFi")
+        if (observed != next) {
+            throw ControlError(localized(R.string.device_setting_unconfirmed_check_calling_options_in, "Android не подтвердил настройку. Проверьте доступность звонков в настройках SIM."))
+        }
+    }
+}
+
+internal fun <T> withDevice(context: Context, port: Int, body: (Kadb) -> T): T {
+    require(port in 1..65535)
+    PairingIdentity.prepare(context)
+    return Kadb.create(LOOPBACK, port, 4500, 15000).use { client ->
+        val check = client.shell("id -u")
+        if (check.exitCode != 0 || check.output.trim() != "2000") {
+            throw ControlError(localized(R.string.device_wireless_debugging_access_unconfirmed, "Беспроводная отладка не подтвердила доступ."))
+        }
+        body(client)
+    }
+}

@@ -1,0 +1,109 @@
+package win.tshm.signalims.control
+
+import android.os.IBinder
+import android.os.Process
+
+/**
+ * Runs once as Android shell via the phone's own authorized wireless debugging connection.
+ * All inputs are decimal integers. The entry point has no arbitrary command or config interface.
+ */
+object PhoneTool {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        try {
+            check(Process.myUid() == 2000)
+            require(args.size in 2..4)
+            val sub = args[0].toInt()
+            val slot = args[1].toInt()
+            require(sub in 0 until Int.MAX_VALUE && slot >= 0)
+            val phone = SystemInterface("phone", "ITelephony")
+            val subs = SystemInterface("isub", "ISub")
+            fun checkSlot() = check(subs.call("getSlotIndex", sub) == slot)
+            if (args.size == 3) {
+                require(args[2] == "1")
+                checkSlot()
+                // ITelephony.resetIms takes the zero-based slot, not the subscription ID.
+                phone.call("resetIms", slot)
+                checkSlot()
+                println("IMS_RESET OK")
+                return
+            }
+            fun setting(method: String) = try {
+                phone.call(method, sub) as? Boolean
+            } catch (_: ReflectiveOperationException) {
+                null
+            }
+            fun inspect(): Snapshot {
+                checkSlot()
+                val snapshot = Snapshot(
+                    setting("isAdvancedCallingSettingEnabled"),
+                    setting("isVoWiFiSettingEnabled"),
+                    setting("isImsRegistered"),
+                    if (args.size == 2) phone.voiceAvailable(sub, 0) else null,
+                    if (args.size == 2) phone.voiceAvailable(sub, 1) else null,
+                    // ImsRegistrationImplBase.REGISTRATION_TECH_NR (2 is cross-SIM).
+                    if (args.size == 2) phone.voiceAvailable(sub, 3) else null,
+                )
+                checkSlot()
+                return snapshot
+            }
+            val initial = inspect()
+            if (args.size == 2) {
+                println(initial.encode())
+                return
+            }
+            val before = Settings.decode(args[2].toInt())
+            val next = Settings.decode(args[3].toInt())
+            check(initial.settings == before)
+            val lte = when (before.bits xor next.bits) {
+                1 -> true
+                2 -> false
+                else -> error("Single change required")
+            }
+            checkSlot()
+            if (lte) phone.set("setAdvancedCallingSettingEnabled", sub, next.volte)
+            else phone.set("setVoWiFiSettingEnabled", sub, next.vowifi)
+            // A setter may be a no-op on a carrier-locked device. Never issue it twice.
+            for (attempt in 0..8) {
+                val current = inspect()
+                if (current.settings == next || current.settings != before || attempt == 8) {
+                    println(current.encode())
+                    return
+                }
+                Thread.sleep(250)
+            }
+        } catch (_: Exception) {
+            println("SIGNAL1 ERROR")
+        }
+    }
+
+    private class SystemInterface(service: String, name: String) {
+        private val type = Class.forName("com.android.internal.telephony." + name)
+        private val api: Any
+
+        init {
+            val binder = Class.forName("android.os.ServiceManager")
+                .getMethod("getService", String::class.java).invoke(null, service) as IBinder
+            api = checkNotNull(Class.forName(type.name + "\$Stub")
+                .getMethod("asInterface", IBinder::class.java).invoke(null, binder))
+        }
+
+        fun call(name: String, sub: Int): Any? =
+            type.getMethod(name, Integer.TYPE).invoke(api, sub)
+
+        // ITelephony.isAvailable: MMTEL voice = 1, registration tech LTE = 0, IWLAN = 1.
+        // Devices can deny this optional read. Never infer service from a preference.
+        fun voiceAvailable(sub: Int, technology: Int): Boolean? = try {
+            type.getMethod("isAvailable", Integer.TYPE, Integer.TYPE, Integer.TYPE)
+                .invoke(api, sub, 1, technology) as? Boolean
+        } catch (_: ReflectiveOperationException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+
+        fun set(name: String, sub: Int, enabled: Boolean) {
+            type.getMethod(name, Integer.TYPE, java.lang.Boolean.TYPE).invoke(api, sub, enabled)
+        }
+    }
+}
