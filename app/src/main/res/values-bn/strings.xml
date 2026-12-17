@@ -420,4 +420,5 @@
     <string name="voice_switching">"নেটওয়ার্ক বদলানো হচ্ছে…"</string>
     <string name="profile_read_only">"শুধু দেখুন"</string>
     <string name="update_storage_error">"আপডেট সংরক্ষণ করা যায়নি। ফোনে কতটা জায়গা খালি আছে তা দেখুন।"</string>
+    <string name="voice_unconfirmed">"কল নিশ্চিত হয়নি"</string>
 </resources>

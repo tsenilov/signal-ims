@@ -420,4 +420,5 @@
     <string name="voice_switching">"جارٍ تبديل الشبكة…"</string>
     <string name="profile_read_only">"للقراءة فقط"</string>
     <string name="update_storage_error">"تعذّر حفظ التحديث. تحقّق من مساحة التخزين المتاحة على هاتفك."</string>
+    <string name="voice_unconfirmed">"المكالمات غير مؤكدة"</string>
 </resources>

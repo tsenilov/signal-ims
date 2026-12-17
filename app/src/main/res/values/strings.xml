@@ -420,4 +420,5 @@
     <string name="voice_switching">"Switching networks…"</string>
     <string name="profile_read_only">"Read only"</string>
     <string name="update_storage_error">"Could not save the update. Check your phone’s available storage."</string>
+    <string name="voice_unconfirmed">"Voice unconfirmed"</string>
 </resources>

@@ -420,4 +420,5 @@
     <string name="voice_switching">"Желі ауысуда…"</string>
     <string name="profile_read_only">"Тек көру"</string>
     <string name="update_storage_error">"Жаңартуды сақтау мүмкін болмады. Телефондағы бос орынды тексеріңіз."</string>
+    <string name="voice_unconfirmed">"Қоңырау расталмады"</string>
 </resources>

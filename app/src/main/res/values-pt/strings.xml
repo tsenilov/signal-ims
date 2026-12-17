@@ -420,4 +420,5 @@
     <string name="voice_switching">"Mudando de rede…"</string>
     <string name="profile_read_only">"Somente leitura"</string>
     <string name="update_storage_error">"Não foi possível salvar a atualização. Verifique o espaço livre no telefone."</string>
+    <string name="voice_unconfirmed">"Voz não confirmada"</string>
 </resources>

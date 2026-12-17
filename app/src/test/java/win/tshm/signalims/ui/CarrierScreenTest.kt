@@ -278,6 +278,10 @@ class CarrierScreenTest {
                 settle()
                 assertNotNull(tag("readOnly"))
                 assertEquals(top, firstRow(), 0.1f)
+                shown.value = line.offline(null)
+                settle()
+                assertNotNull(tag("readOnly"))
+                assertEquals(top, firstRow(), 0.1f)
                 changing.value = true
                 shown.value = line
                 settle()
@@ -318,6 +322,7 @@ class CarrierScreenTest {
                     } else {
                         assertTrue(marks.isEmpty())
                         assertTrue("IMS зарегистрирован" in labels)
+                        assertTrue(labels.any { it.startsWith("Голос не подтверждён") })
                     }
                 } else if (name == "lte") {
                     assertEquals(listOf("voice-VoLTE"), marks)
