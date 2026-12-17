@@ -35,6 +35,12 @@ import win.tshm.signalims.MainActivity
 import win.tshm.signalims.R
 import java.util.concurrent.TimeUnit
 
+// A missing second sample says nothing about switches verified on the first pass.
+internal fun Notice?.afterRead(next: Notice): Notice =
+    if (this != null && kind != NoticeKind.READBACK_MISSING && next.kind == NoticeKind.READBACK_MISSING)
+        copy(live = live?.let { Snapshot(it.volte, it.vowifi, null) })
+    else next
+
 internal data class BootResult(val at: Long, val notice: Notice)
 
 internal class BootPlan(private val app: Context) {
@@ -246,7 +252,7 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                             when (status(id, outcome)) {
                                 ReadbackLine.CURRENT -> return false
                                 ReadbackLine.WAIT -> {
-                                    messages[id] = Notice(NoticeKind.READBACK_MISSING)
+                                    messages[id] = messages[id].afterRead(Notice(NoticeKind.READBACK_MISSING))
                                     if (pass == 0) retry[id] = outcome
                                 }
                                 ReadbackLine.CHANGED -> messages.remove(id)
@@ -261,10 +267,7 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                         } catch (_: Exception) { null }
                         if (skipUnavailable()) continue
                         val notice = outcome.notice(live)
-                        val previous = messages[id]
-                        if (previous == null || (live != null &&
-                                (notice.kind != NoticeKind.READBACK_MISSING || previous.kind == notice.kind)))
-                            messages[id] = notice
+                        messages[id] = messages[id].afterRead(notice)
                         if (pass == 0 && outcome.needsRecheck(live)) retry[id] = outcome
                     }
                 }

@@ -7,6 +7,19 @@ import java.nio.file.Files
 import javax.net.ssl.SSLException
 
 class UpdatePolicyTest {
+    @Test fun automaticChecksRespectSavedIntervalAndManualMode() {
+        val hour = 3600000L
+        for (h in listOf(6L, 12L, 24L)) {
+            assertEquals(h, intervalHours(h))
+            val state = UpdateState(hours = h, last = 100L, attempted = 400L)
+            assertFalse(state.due(399 + hour * h))
+            assertTrue(state.due(400 + hour * h))
+            assertFalse(state.copy(automatic = false).due(400 + hour * h))
+        }
+        assertEquals(6L, intervalHours(-9L))
+        assertTrue(UpdateState().due(0))
+    }
+
     private fun release(code: Int, hash: String = "a") =
         Release.parse("signal-ims-v1 $code 1.0.$code 100 " + hash.repeat(64))
 

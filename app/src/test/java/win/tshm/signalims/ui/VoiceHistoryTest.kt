@@ -6,6 +6,47 @@ import org.junit.Test
 import win.tshm.signalims.ui.WifiPhase.*
 
 internal class VoiceHistoryTest {
+    @Test fun wifiConnectionAndVoiceTimersDoNotOverlap() {
+        val id = win.tshm.signalims.control.Identity(1, 1, 100, true)
+        val log = mutableListOf<Transition>()
+        val s = RouteSession(id, OFFLINE, 0, log::add)
+        s.sample(id, 1, 10, 50, 1, false)
+        s.connecting(30)
+        s.sample(id, 2, 60, 100, 0, true)
+        s.network(CHECKING, 3030)
+        s.network(ONLINE, 4100)
+        s.sample(id, 3, 25030, 40000, 2, false)
+        val change = Transition(Route.VoLTE, Route.VoWiFi, 40000, 22000, 3000)
+        assertEquals(change, log.single())
+        assertEquals(change, Transition.decode(change.encode()))
+        assertEquals(change.copy(wifiConnectMs = null), Transition.decode("VoLTE,VoWiFi,40000,22000"))
+        assertNull(Transition.decode("VoWiFi,VoLTE,10,20,30"))
+        assertNull(Transition.decode("VoLTE,VoWiFi,10,-1,30"))
+    }
+
+    @Test fun abortedWifiStartCannotBeReused() {
+        val id = win.tshm.signalims.control.Identity(1, 1, 100, true)
+        val log = mutableListOf<Transition>()
+        val s = RouteSession(id, OFFLINE, 0, log::add)
+        s.sample(id, 1, 1, 1, 1, false)
+        s.connecting(10)
+        s.cancelConnection()
+        s.network(CHECKING, 30)
+        s.sample(id, 2, 200, 300, 2, false)
+        assertNull(log.single().wifiConnectMs)
+        assertEquals(170L, log.single().duration)
+    }
+
+    @Test fun activeVoiceIsNotAnErrorWhenOtherServiceIsDisabled() {
+        val report = win.tshm.signalims.control.Diagnosis(1, true, false,
+            win.tshm.signalims.control.Snapshot(true, false, true, lteVoice = true), false, false)
+        assertNull(report.advice())
+        assertNotNull(report.copy(voice = null).advice())
+        assertNotNull(report.copy(vowifi = null).advice())
+        assertNotNull(report.copy(paused = true).advice())
+        assertNotNull(report.copy(voice = report.voice?.copy(registered = false)).advice())
+    }
+
     @Test fun wifiPowerTransitionsLockBeforeDefaultNetworkChanges() {
         assertTrue(wifiBlocked(WifiManager.WIFI_STATE_DISABLING, false))
         assertTrue(wifiBlocked(WifiManager.WIFI_STATE_DISABLED, false))
@@ -72,6 +113,7 @@ internal class VoiceHistoryTest {
             Transition(Route.VoLTE, Route.VoWiFi, 3, null),
             Transition(Route.VoWiFi, Route.VoLTE, 4, 2100L),
             Transition(Route.VoLTE, Route.VoNR, 5, null))
+        assertEquals(entries.averages().keys.toList(), entries.reversed().averages().keys.toList())
         assertEquals(mapOf((Route.VoLTE to Route.VoWiFi) to 23000L,
             (Route.VoWiFi to Route.VoLTE) to 2100L), entries.averages())
     }

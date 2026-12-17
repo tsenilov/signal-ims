@@ -422,7 +422,7 @@
     <string name="update_storage_error">"No se pudo guardar la actualización. Comprueba el espacio libre del teléfono."</string>
     <string name="voice_unconfirmed">"Voz sin confirmar"</string>
     <string name="history_title">"Historial de cambios"</string>
-    <string name="history_hint">"Tiempo desde la primera señal de cambio de red hasta confirmar el servicio de voz con la app abierta."</string>
+    <string name="history_hint">"Las barras muestran el tiempo hasta confirmar la voz. La conexión Wi-Fi se mide aparte. Solo se mide con la aplicación abierta."</string>
     <string name="history_empty">"Aún no hay cambios"</string>
     <string name="history_duration">"%1$s s"</string>
     <string name="history_clear">"Borrar historial"</string>
@@ -433,4 +433,11 @@
     <string name="recovery_title">"Restauración"</string>
     <string name="voice_resolving">"Comprobando la red de voz…"</string>
     <string name="voice_switch_help">"Los interruptores muestran tus preferencias. La marca indica el servicio de voz confirmado."</string>
+    <string name="self_check">"Autodiagnóstico"</string>
+    <string name="diagnose_partial">"Conéctate a Wi-Fi y activa la depuración inalámbrica para una comprobación completa."</string>
+    <string name="diagnose_profile">"Elige los servicios en el perfil de la SIM y pulsa Aplicar."</string>
+    <string name="diagnose_calls">"Activa las llamadas por 4G o Wi-Fi en los ajustes de SIM de Android."</string>
+    <string name="diagnose_wait">"Vuelve a comprobarlo en un minuto. Si sigues sin voz, consulta a tu operador."</string>
+    <string name="history_undo">"Deshacer borrado"</string>
+    <string name="update_hours">"%1$s h"</string>
 </resources>

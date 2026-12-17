@@ -9,6 +9,42 @@ internal class LiveImsTest {
     private val id = Identity(11, 1, 100, true)
     private val live = LiveIms(id, true, Bearer.CELL, true, 1500L, 1L)
 
+    @Test fun retryTransientSubscriptionGapOnlyForCurrentEvent() = kotlinx.coroutines.runBlocking {
+        var attempts = 0
+        val pauses = mutableListOf<Long>()
+        val wifi = live.copy(bearer = Bearer.WIFI)
+        val reading = OfflineReading(id, wifi.snapshot(0), wifi.observedAt, wifi.order)
+        assertEquals(reading, readCurrentEvent(wifi, { wifi }, { pauses.add(it) }) {
+            if (++attempts < 3) null else reading
+        })
+        assertEquals(listOf(400L, 1400L), pauses)
+        assertEquals(2, reading.snapshot.confirmedVoice)
+    }
+
+    @Test fun skipReplacedEventAndBoundRetries() = kotlinx.coroutines.runBlocking {
+        var attempts = 0
+        assertNull(readCurrentEvent(live, { live }, {}) { attempts++; null })
+        assertEquals(3, attempts)
+        var current = live
+        assertNull(readCurrentEvent(live, { current }, { current = live.copy(order = 2L) }) {
+            attempts++
+            null
+        })
+        assertEquals(4, attempts)
+        assertNull(readCurrentEvent(live, { live }, {}) {
+            OfflineReading(id.copy(slot = 0), live.snapshot(0), 0, live.order)
+        })
+    }
+
+    @Test fun missingBootRetryKeepsSwitchProofButDropsVoice() {
+        val ok = Notice(NoticeKind.RESTORED, live = Snapshot(true, true, true, wifiVoice = true))
+        val next = ok.afterRead(Notice(NoticeKind.READBACK_MISSING))
+        assertEquals(NoticeKind.RESTORED, next.kind)
+        assertEquals(Settings(true, true), next.live?.settings)
+        assertNull(next.live?.registered)
+        assertEquals(NoticeKind.MISMATCH, next.afterRead(Notice(NoticeKind.MISMATCH)).kind)
+    }
+
     @Test fun cellularNetworkTypeIsNotEvidenceOfImsOrVoice() {
         for (radio in listOf(TelephonyManager.NETWORK_TYPE_LTE, TelephonyManager.NETWORK_TYPE_NR)) {
             assertEquals(0, live.copy(registered = false).snapshot(radio).confirmedVoice)
@@ -40,7 +76,9 @@ internal class LiveImsTest {
     @Test fun stopSamplingOnlyAfterCurrentWifiVoiceConfirmation() {
         val wifi = live.copy(bearer = Bearer.WIFI)
         val line = LineState(1, true, true, true, lteVoice = true)
-        assertTrue(line.wifiConfirmed(id, wifi))
+        assertFalse(line.wifiConfirmed(id, wifi))
+        assertTrue(line.wifiConfirmed(id, wifi, wifi.order))
+        assertFalse(line.wifiConfirmed(id, wifi, wifi.order + 1))
         assertFalse(line.wifiConfirmed(id, wifi.copy(voice = null)))
         assertFalse(line.wifiConfirmed(id, wifi.copy(registered = false)))
         assertFalse(line.wifiConfirmed(id.copy(subId = 12), wifi))

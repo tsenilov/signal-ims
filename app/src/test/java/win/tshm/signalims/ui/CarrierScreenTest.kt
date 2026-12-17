@@ -116,6 +116,7 @@ class CarrierScreenTest {
     @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-port-mdpi")
     fun englishCalls() = render("english", false, false, 1f)
 
+    @Test fun oneTapDiagnosisResults() = render("diagnosis", false, false, 1f)
     @Test fun diagnosticsGroupsAndBackNavigation() = render("tools", false, false, 1f)
     @Test fun tenSwitchesWithLargeText() = render("historyLarge", false, true, 1.4f, 340)
     @Test fun historyWithMeasuredAndUnknownTime() = render("history", false, false, 1f)
@@ -233,14 +234,22 @@ class CarrierScreenTest {
                 repeat(if (name == "historyLarge") 5 else 2) { i ->
                     append(Transition(Route.VoWiFi, Route.VoLTE, 1736158544000L + i * 240000,
                         if (i == 0) null else 2100L))
-                    append(Transition(Route.VoLTE, Route.VoWiFi, 1736158664000L + i * 240000, 22100L + i * 200))
+                    append(Transition(Route.VoLTE, Route.VoWiFi, 1736158664000L + i * 240000, 22100L + i * 200, 3100L))
                 }
             }
             activity.setContent(parent = recomposer) {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                         Surface(Modifier.fillMaxSize()) {
-                            if (name == "operators") {
+                            if (name == "diagnosis") {
+                                DetailPage("Самодиагностика", {}) {
+                                    DiagnosisResults(sim.name, win.tshm.signalims.control.Diagnosis(3, true, true,
+                                        Snapshot(true, true, true, wifiVoice = true), true, false))
+                                    androidx.compose.material3.OutlinedButton(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Обновить")
+                                    }
+                                }
+                            } else if (name == "operators") {
                                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                                     operators.values.distinct().filter { it.logo != null }.chunked(5).forEach { group ->
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -375,7 +384,7 @@ class CarrierScreenTest {
                 val last = checkNotNull(tag("tools")).boundsInRoot
                 assertTrue("Last row=$last, action=$before", last.height >= 48 && last.bottom <= before.top)
             }
-            if (!external && (!active || name == "edited") && name != "operators" && !name.startsWith("history")) {
+            if (!external && (!active || name == "edited") && name != "operators" && name != "diagnosis" && !name.startsWith("history")) {
                 val button = checkNotNull(tag("apply")).boundsInRoot
                 assertTrue("Button bounds $button", button.top > height / 2f && button.bottom <= height && button.height >= 48)
             }
@@ -396,6 +405,7 @@ class CarrierScreenTest {
                 click(checkNotNull(tag("toolsHistory")))
                 click(checkNotNull(tag("detailBack")))
                 assertNotNull(tag("toolsHistory"))
+                assertNotNull(tag("diagnose"))
                 if (name == "edited") {
                     click(checkNotNull(tag("detailBack")))
                     assertNotNull(tag("discard"))
@@ -414,10 +424,24 @@ class CarrierScreenTest {
                 val id = checkNotNull(sim.identity)
                 assertEquals(history.entries, VoiceJournal(activity, id).entries)
                 assertTrue(VoiceJournal(activity, id.copy(subId = 3)).entries.isEmpty())
+                val beforeClear = history.entries
                 click(checkNotNull(tag("clearHistory")))
                 assertTrue(VoiceJournal(activity, id).entries.isEmpty())
                 assertNull(tag("clearHistory"))
+                val arrived = Transition(Route.VoLTE, Route.VoNR, 1736160000000, 100)
+                history.append(arrived)
+                settle()
+                click(checkNotNull(tag("undoHistory")))
+                assertEquals(beforeClear.prepend(arrived), VoiceJournal(activity, id).entries)
             }
+            if (name == "tools") {
+                click(checkNotNull(tag("diagnose")))
+                assertNotNull(tag("repeatCheck"))
+                assertNull(tag("apply"))
+                click(checkNotNull(tag("detailBack")))
+                assertNotNull(tag("diagnose"))
+            }
+            if (name == "diagnosis") assertNotNull(tag("diagnosisResult"))
             if (name == "arabic") {
                 assertEquals("ar", win.tshm.signalims.appLanguage())
                 assertEquals("ملف تعريف SIM", groups.first().first)

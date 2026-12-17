@@ -221,9 +221,22 @@ internal fun LiveIms.accepted(id: Identity, last: LineState?): Boolean {
         (last.lteVoice == true || last.nrVoice == true)
 }
 
-internal fun LineState.wifiConfirmed(id: Identity, event: LiveIms?): Boolean {
+internal suspend fun readCurrentEvent(
+    event: LiveIms, current: () -> LiveIms?, wait: suspend (Long) -> Unit,
+    read: suspend () -> OfflineReading?,
+): OfflineReading? {
+    for (pause in listOf(0L, 400L, 1400L)) {
+        if (pause > 0) wait(pause)
+        if (current() != event) return null
+        val sample = read() ?: continue
+        return sample.takeIf { current() == event && it.id == event.identity && it.order == event.order }
+    }
+    return null
+}
+
+internal fun LineState.wifiConfirmed(id: Identity, event: LiveIms?, validated: Long = 0): Boolean {
     if (slot != id.slot) return false
     if (event != null && event.identity == id && event.order > voiceOrder)
-        return event.registered == true && event.bearer == Bearer.WIFI && event.voice == true
+        return event.order == validated && event.registered == true && event.bearer == Bearer.WIFI && event.voice == true
     return registered == true && wifiVoice == true
 }

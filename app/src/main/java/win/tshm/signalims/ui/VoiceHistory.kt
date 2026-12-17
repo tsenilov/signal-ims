@@ -2,6 +2,13 @@ package win.tshm.signalims.ui
 
 import win.tshm.signalims.control.*
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -30,16 +37,20 @@ internal fun singleRoute(mask: Int) = when (mask) {
     else -> null
 }
 
-internal data class Transition(val from: Route, val to: Route, val at: Long, val duration: Long?) {
-    fun encode() = listOf(from.name, to.name, at, duration ?: -1).joinToString(",")
+internal data class Transition(val from: Route, val to: Route, val at: Long, val duration: Long?,
+                               val wifiConnectMs: Long? = null) {
+    fun encode() = listOf(from.name, to.name, at, duration ?: -1).joinToString(",") +
+        (wifiConnectMs?.let { ",$it" } ?: "")
     companion object {
         fun decode(raw: String): Transition? = runCatching {
             val parts = raw.split(',')
-            require(parts.size == 4)
+            require(parts.size in 4..5)
             val (from, to, at, elapsed) = parts
             val ms = elapsed.toLong()
             require(from != to && at.toLong() > 0 && (ms == -1L || ms in 1..90000))
-            Transition(Route.valueOf(from), Route.valueOf(to), at.toLong(), ms.takeIf { it > 0 })
+            val wifi = parts.getOrNull(4)?.toLong()
+            require(wifi == null || (to == Route.VoWiFi.name && ms > 0 && wifi in 1..90000))
+            Transition(Route.valueOf(from), Route.valueOf(to), at.toLong(), ms.takeIf { it > 0 }, wifi)
         }.getOrNull()
     }
 }
@@ -65,7 +76,7 @@ internal class RouteTracker {
             (network == WifiPhase.OFFLINE || network == WifiPhase.CHECKING)) {
             val toWifi = network == WifiPhase.CHECKING
             if (toWifi != (old == Route.VoWiFi)) {
-                if (started == null || (targetWifi != null && targetWifi != toWifi)) started = now
+                if (toWifi || started == null || (targetWifi != null && targetWifi != toWifi)) started = now
                 targetWifi = toWifi
             } else {
                 started = null
@@ -99,6 +110,13 @@ internal class VoiceJournal(context: android.content.Context, id: Identity) {
         private set
     fun append(change: Transition) {
         entries = entries.prepend(change)
+        persist()
+    }
+    fun undo(previous: List<Transition>) {
+        entries = (entries + previous).take(10)
+        persist()
+    }
+    private fun persist() {
         prefs.edit().putString(key, entries.joinToString("\n") { it.encode() }).apply()
     }
     fun clear() {
@@ -115,8 +133,27 @@ internal class RouteSession(private val id: Identity, initial: WifiPhase?, priva
     private var phase = initial
     private var lastOrder = 0L
 
+    private var enabling: Long? = null
+    private var connected: Long? = null
+    private var connectionTime: Long? = null
+
+    fun connecting(now: Long) {
+        if (enabling == null && now >= since) enabling = now
+    }
+
+    fun cancelConnection() {
+        enabling = null
+        connected = null
+        connectionTime = null
+    }
+
     fun network(next: WifiPhase, now: Long) {
         if (phase == next) return
+        if (next == WifiPhase.CHECKING) {
+            connected = now
+            connectionTime = enabling?.let { now - it }?.takeIf { it in 1..90_000 }
+            enabling = null
+        } else if (next == WifiPhase.OFFLINE) cancelConnection()
         phase = next
         tracker.observe(next, 0, false, now, 0)
     }
@@ -125,7 +162,14 @@ internal class RouteSession(private val id: Identity, initial: WifiPhase?, priva
         if (identity != id || elapsed < since || order <= lastOrder) return
         if (phase == WifiPhase.OFFLINE && voice and 2 != 0) return
         lastOrder = order
-        tracker.observe(phase, voice, lost, elapsed, at)?.let(save)
+        val change = tracker.observe(phase, voice, lost, elapsed, at)
+        if (change != null) {
+            val wifiMs = connectionTime?.takeIf {
+                change.to == Route.VoWiFi && change.duration != null && connected == elapsed - change.duration
+            }
+            save(change.copy(wifiConnectMs = wifiMs))
+        }
+        if (voice == 2 || change != null) cancelConnection()
     }
 }
 
@@ -133,7 +177,7 @@ internal fun List<Transition>.averages(): Map<Pair<Route, Route>, Long> =
     groupBy { it.from to it.to }.mapNotNull { (direction, changes) ->
         val times = changes.mapNotNull { it.duration }
         if (times.isEmpty()) null else direction to (times.sum() + times.size / 2) / times.size
-    }.toMap()
+    }.toMap().toSortedMap(compareBy({ it.first.ordinal }, { it.second.ordinal }))
 
 @Composable
 internal fun DetailPage(title: String, back: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
@@ -172,7 +216,19 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
     val t = MaterialTheme.typography
     val entries = journal.entries
     val averages = remember(entries) { entries.averages() }
-    val max = entries.mapNotNull { it.duration }.maxOrNull() ?: 1L
+    val max = remember(entries) { entries.mapNotNull { it.duration }.maxOrNull() ?: 1L }
+    val counts = remember(entries) {
+        entries.filter { it.duration != null }.groupingBy { it.from to it.to }.eachCount()
+    }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(360)) }
+    var removed by remember(journal) { mutableStateOf<List<Transition>?>(null) }
+    LaunchedEffect(removed) {
+        if (removed != null) {
+            kotlinx.coroutines.delay(8000)
+            removed = null
+        }
+    }
     val locale = context.resources.configuration.locales[0]
     val skeleton = if (android.text.format.DateFormat.is24HourFormat(context)) "Hms" else "hms"
     val clock = remember(locale, skeleton) {
@@ -195,6 +251,7 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
                         Row(Modifier.fillMaxWidth().padding(top = 8.dp).semantics(mergeDescendants = true) {},
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(direction(pair.first, pair.second), Modifier.weight(1f), style = t.titleMedium)
+                            Text("×" + counts.getValue(pair), Modifier.padding(horizontal = 10.dp), style = t.labelMedium)
                             Text(duration(ms), style = t.titleLarge)
                         }
                     }
@@ -203,6 +260,14 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
         }
         Text(localized(R.string.history_hint, "Время от первого сигнала смены сети до подтверждения голоса. Только при открытом приложении."),
             style = t.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
+        if (removed != null) {
+            TextButton(onClick = {
+                removed?.let(journal::undo)
+                removed = null
+            }, modifier = Modifier.testTag("undoHistory")) {
+                Text(localized(R.string.history_undo, "Отменить очистку"))
+            }
+        }
         if (entries.isEmpty()) {
             Text(localized(R.string.history_empty, "Переходов пока нет"), style = t.bodyLarge,
                 modifier = Modifier.padding(12.dp))
@@ -211,27 +276,42 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
                 entries.forEachIndexed { index, change ->
                     if (index != 0) HorizontalDivider(color = c.outlineVariant)
                     Column(Modifier.padding(vertical = 12.dp).semantics(mergeDescendants = true) {}) {
-                        val at = Date(change.at)
+                        val stamp = remember(date, clock, change.at) {
+                            val at = Date(change.at)
+                            date.format(at) + " · " + clock.format(at)
+                        }
                         val tone = if (change.to == Route.VoWiFi) c.primary else c.tertiary
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(direction(change.from, change.to), style = t.titleSmall)
-                                Text(date.format(at) + " · " + clock.format(at), style = t.bodySmall,
+                                Text(stamp, style = t.bodySmall,
                                     color = c.onSurfaceVariant)
                             }
-                            Text(duration(change.duration), style = t.titleMedium, color = tone)
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(duration(change.duration), style = t.titleMedium, color = tone)
+                                change.wifiConnectMs?.let {
+                                    Text("Wi-Fi + " + duration(it), style = t.bodySmall, color = c.onSurfaceVariant)
+                                }
+                            }
                         }
                         change.duration?.let { ms ->
                             val shape = RoundedCornerShape(4.dp)
                             Box(Modifier.padding(top = 9.dp).fillMaxWidth().height(6.dp)
-                                .background(tone.copy(alpha = .12f), shape)) {
-                                Box(Modifier.fillMaxHeight().fillMaxWidth(ms.toFloat() / max).background(tone, shape))
-                            }
+                                .background(tone.copy(alpha = .12f), shape).drawBehind {
+                                    val width = size.width * (ms.toFloat() / max) * progress.value
+                                    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+                                    drawRoundRect(tone, Offset(left, 0f), Size(width, size.height),
+                                        CornerRadius(size.height / 2))
+                                })
+
                         }
                     }
                 }
             }
-            TextButton(onClick = journal::clear, modifier = Modifier.testTag("clearHistory")) {
+            TextButton(onClick = {
+                removed = (journal.entries + removed.orEmpty()).take(10)
+                journal.clear()
+            }, modifier = Modifier.testTag("clearHistory")) {
                 Text(localized(R.string.history_clear, "Очистить историю"))
             }
         }

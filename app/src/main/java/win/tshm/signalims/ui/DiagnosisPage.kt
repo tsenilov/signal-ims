@@ -1,0 +1,115 @@
+package win.tshm.signalims.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import win.tshm.signalims.R
+import win.tshm.signalims.control.*
+import win.tshm.signalims.localized
+
+private val title get() = localized(R.string.self_check, "Самодиагностика")
+
+@Composable
+internal fun DiagnoseButton(enabled: Boolean, run: () -> Unit) {
+    FilledTonalButton(onClick = run, enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("diagnose")) {
+        Text(title)
+    }
+}
+
+internal fun Diagnosis.advice(): String? = when {
+    paused -> localized(R.string.restore_paused, "Автоприменение приостановлено. Проверьте профиль и включите его снова в разделе «После перезагрузки».")
+    allowed == null || volte == null || vowifi == null ->
+        localized(R.string.diagnose_partial, "Для полной проверки подключите Wi-Fi и беспроводную отладку.")
+    voice != null && voice.confirmedVoice != 0 -> null
+    allowed == 0 -> localized(R.string.diagnose_profile, "Выберите нужные услуги в профиле SIM и нажмите «Применить».")
+    allowed and Settings(volte, vowifi).bits == 0 ->
+        localized(R.string.diagnose_calls, "Включите звонки по 4G или Wi-Fi в настройках SIM в Android.")
+    else -> localized(R.string.diagnose_wait, "Подождите минуту и проверьте снова. Если голоса всё ещё нет, уточните доступность услуги у оператора.")
+}
+
+@Composable
+internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController, online: Boolean,
+                          back: () -> Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    val owner = LocalLifecycleOwner.current
+    var loading by remember(id, online, attempt) { mutableStateOf(true) }
+    var result by remember(id, online, attempt) { mutableStateOf<Diagnosis?>(null) }
+    LaunchedEffect(owner, id, online, attempt) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            loading = true
+            result = controller.diagnose(id, online)
+            loading = false
+        }
+    }
+    DetailPage(title, back) {
+        if (loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(localized(R.string.voice_checking_registration, "Проверяем регистрацию…"))
+        } else {
+            val report = result
+            if (report != null) DiagnosisResults(name, report)
+            else Text(localized(R.string.device_android_could_not_query_ims_refresh, "Android не выполнил запрос IMS. Обновите состояние."))
+            OutlinedButton(onClick = { attempt++ }, modifier = Modifier.fillMaxWidth().testTag("repeatCheck")) {
+                Text(localized(R.string.refresh, "Обновить"))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DiagnosisResults(name: String, report: Diagnosis) {
+    val c = MaterialTheme.colorScheme
+    val t = MaterialTheme.typography
+    val unknown = localized(R.string.editor_unknown, "Нет данных")
+    val active = report.voice?.technologies.orEmpty()
+    val advice = report.advice()
+    Surface(Modifier.fillMaxWidth().testTag("diagnosisResult"), shape = RoundedCornerShape(24.dp),
+        color = if (active.isEmpty()) c.surfaceContainerHigh else c.primaryContainer) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(name, style = t.labelLarge)
+            Text(active.ifEmpty { localized(R.string.voice_unconfirmed, "Голос не подтверждён") }, style = t.headlineSmall)
+            if (advice != null) Text(advice, style = t.bodyMedium)
+        }
+    }
+    fun flag(value: Boolean?) = when (value) {
+        true -> localized(R.string.policy_on, "Вкл.")
+        false -> localized(R.string.policy_off, "Выкл.")
+        null -> unknown
+    }
+    @Composable fun item(label: String, value: String) {
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = t.bodyLarge)
+            Text(value, Modifier.weight(1f, fill = false), style = t.titleSmall, color = c.primary)
+        }
+    }
+    SettingsGroup(localized(R.string.profile_sim, "Профиль SIM")) {
+        item("VoLTE", flag(report.allowed?.let { it and 1 != 0 }))
+        HorizontalDivider(color = c.outlineVariant)
+        item("VoWiFi", flag(report.allowed?.let { it and 2 != 0 }))
+    }
+    SettingsGroup(localized(R.string.editor_android_sim_settings, "Настройки SIM в Android")) {
+        item("VoLTE", flag(report.volte))
+        HorizontalDivider(color = c.outlineVariant)
+        item("VoWiFi", flag(report.vowifi))
+    }
+    SettingsGroup(localized(R.string.diagnostics_title, "Диагностика")) {
+        item("IMS", when (report.voice?.registered) {
+            true -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
+            false -> localized(R.string.voice_ims_not_registered, "Нет регистрации IMS")
+            null -> unknown
+        })
+        HorizontalDivider(color = c.outlineVariant)
+        item(localized(R.string.boot_after_restart, "После перезагрузки"), flag(report.restore))
+    }
+}

@@ -31,11 +31,17 @@ private const val CHANNEL = "app_updates"
 private const val WORK = "home-check"
 private const val START = "home-on-open"
 private const val BACKGROUND = "home-after-close"
-private const val SIX_HOURS = 6L
+internal val checkHours = listOf(6L, 12L, 24L)
+internal fun intervalHours(stored: Long) = stored.takeIf { it in checkHours } ?: 6L
+internal fun UpdateState.due(now: Long): Boolean {
+    val latest = maxOf(last, attempted)
+    return automatic && (latest <= 0L || now < latest || now - latest >= TimeUnit.HOURS.toMillis(hours))
+}
 private fun Context.options() = getSharedPreferences("updates-v1", Context.MODE_PRIVATE)
 
 internal data class UpdateState(
     val automatic: Boolean = true,
+    val hours: Long = 6L,
     val session: Int? = null,
     val confirmation: Intent? = null,
     val ready: Release? = null,
@@ -68,6 +74,7 @@ internal object Updater {
         val failure = CheckResult.entries.firstOrNull { it.name == prefs.getString("failure", null) }
         data.value = UpdateState(attempted = prefs.getLong("attempted", 0), failure = failure,
             message = failure?.let { explanation(it) }, automatic = prefs.getBoolean("auto",true),
+            hours = intervalHours(prefs.getLong("hours", 6L)),
             ready = release, last = prefs.getLong("githubLast",0))
         initialized = true
     }
@@ -78,7 +85,8 @@ internal object Updater {
         val wm = WorkManager.getInstance(app)
         // Old releases used a background installation worker. Downloads alone may run unattended.
         wm.cancelUniqueWork(BACKGROUND)
-        if (!data.value.automatic) {
+        val settings = data.value
+        if (!settings.automatic) {
             wm.cancelUniqueWork(WORK)
             wm.cancelUniqueWork(START)
             return
@@ -86,17 +94,18 @@ internal object Updater {
         val limits = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
             .setRequiresStorageNotLow(true).build()
         wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE,
-            PeriodicWorkRequestBuilder<HomeCheck>(SIX_HOURS, TimeUnit.HOURS)
-                .setConstraints(limits).setInitialDelay(SIX_HOURS, TimeUnit.HOURS).build())
-        if (System.currentTimeMillis() - maxOf(data.value.last, data.value.attempted) !in 0L..900_000L) {
+            PeriodicWorkRequestBuilder<HomeCheck>(settings.hours, TimeUnit.HOURS)
+                .setConstraints(limits).setInitialDelay(settings.hours, TimeUnit.HOURS).build())
+        if (settings.due(System.currentTimeMillis())) {
             wm.enqueueUniqueWork(START, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<HomeCheck>()
                 .setConstraints(limits).build())
         }
     }
 
-    fun preferences(context: Context, auto: Boolean) {
-        context.options().edit().putBoolean("auto",auto).remove("install").apply()
-        data.update { it.copy(automatic = auto) }
+    fun preferences(context: Context, auto: Boolean, hours: Long = data.value.hours) {
+        val interval = intervalHours(hours)
+        context.options().edit().putBoolean("auto", auto).putLong("hours", interval).remove("install").apply()
+        data.update { it.copy(automatic = auto, hours = interval) }
         schedule(context)
     }
 
@@ -142,12 +151,14 @@ internal object Updater {
         return outcome
     }
 
-    suspend fun check(context: Context, manual: Boolean): CheckResult = withContext(Dispatchers.IO) {
+    suspend fun check(context: Context, manual: Boolean, retry: Boolean = false): CheckResult = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         init(app)
         if (!lock.tryLock()) return@withContext CheckResult.BUSY
         try {
-            if (!manual && !data.value.automatic) return@withContext CheckResult.OK
+            val settings = data.value
+            if (!manual && !(settings.due(System.currentTimeMillis()) ||
+                    (retry && settings.automatic && settings.failure != null))) return@withContext CheckResult.OK
             if (data.value.session != null) return@withContext CheckResult.BUSY
             data.update { it.copy(busy = true, message = null) }
             val feed = GitHubFeed(app)
@@ -334,7 +345,7 @@ internal object Updater {
 
 class HomeCheck(context: Context, params: WorkerParameters) : CoroutineWorker(context,params) {
     override suspend fun doWork(): Result {
-        val result = Updater.check(applicationContext, false)
+        val result = Updater.check(applicationContext, false, retry = runAttemptCount > 0)
         return when {
             result == CheckResult.OK -> Result.success()
             result.retry(runAttemptCount) -> Result.retry()

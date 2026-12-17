@@ -33,10 +33,16 @@ internal fun Context.appliedConfig(subId: Int, vararg keys: String): Persistable
     } catch (_: RuntimeException) { null }
 }
 
-internal fun Context.availableVoice(subId: Int): Int {
+internal data class Diagnosis(val allowed: Int?, val volte: Boolean?, val vowifi: Boolean?,
+                              val voice: Snapshot?, val restore: Boolean, val paused: Boolean)
+
+internal fun Context.availableVoice(subId: Int) = voicePolicy(subId, requireBoth = false) ?: 0
+
+internal fun Context.voicePolicy(subId: Int, requireBoth: Boolean = true): Int? {
     val lte = CarrierConfigManager.KEY_CARRIER_VOLTE_AVAILABLE_BOOL
     val wifi = CarrierConfigManager.KEY_CARRIER_WFC_IMS_AVAILABLE_BOOL
-    val profile = appliedConfig(subId, lte, wifi) ?: return 0
+    val profile = appliedConfig(subId, lte, wifi) ?: return null
+    if (requireBoth && (!profile.containsKey(lte) || !profile.containsKey(wifi))) return null
     return Settings(profile.getBoolean(lte), profile.getBoolean(wifi)).bits
 }
 

@@ -88,7 +88,7 @@ private fun Section(name: String, help: String, body: @Composable ColumnScope.()
 @Composable
 private fun ProbeButton(report: String?, enabled: Boolean, check: () -> Unit) {
     if (android.os.Build.VERSION.SDK_INT < 34) return
-    FilledTonalButton(onClick = check, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+    TextButton(onClick = check, enabled = enabled) {
         Text(localized(R.string.editor_check_access, "Проверить доступ"))
     }
     if (report != null) Text(report, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
@@ -97,10 +97,11 @@ private fun ProbeButton(report: String?, enabled: Boolean, check: () -> Unit) {
 @Composable
 internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState, controller: ImsController,
                           refresh: () -> Unit, network: () -> Unit, hasSecondSim: Boolean = false,
-                          checking: Boolean = false, journal: VoiceJournal? = null, resolving: Boolean = false) {
+                          checking: Boolean = false, journal: VoiceJournal? = null, resolving: Boolean = false,
+                          reconnecting: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
-    val busy = state.busy || checking
+    val busy = state.busy || checking || reconnecting
     val hasReading = !checking && (line.blocked != NO_WIFI || line.offlineLive)
     val activeVoice = line.activeVoiceMask(checking)
     val waiting = state.watching == sim.subId
@@ -142,6 +143,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         else -> null
     }
     val scroll = rememberScrollState()
+    var diagnose by remember(sim.identity) { mutableStateOf(false) }
     var tools by remember { mutableStateOf(false) }
     var showingHistory by remember(journal) { mutableStateOf(false) }
     var disabling by remember { mutableStateOf(false) }
@@ -165,18 +167,20 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         return
     }
     if (disabling) DisableRestoreDialog(controller) { disabling = false }
+    if (diagnose && sim.identity != null) {
+        DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !checking) { diagnose = false }
+        return
+    }
     if (tools) {
         DetailPage(localized(R.string.editor_connection_and_diagnostics, "Подключение и диагностика"), { tools = false }) {
             SettingsGroup(localized(R.string.diagnostics_title, "Диагностика")) {
+                if (sim.identity != null) DiagnoseButton(!busy && !waiting) { diagnose = true }
                 if (journal != null) {
                     Row(Modifier.fillMaxWidth().testTag("toolsHistory").clickable { showingHistory = true }
                         .heightIn(min = 52.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(localized(R.string.history_title, "История переключений"), Modifier.weight(1f), style = t.titleMedium)
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.onSurfaceVariant)
                     }
-                }
-                ProbeButton(state.diagnostics[sim.subId], canReset) {
-                    controller.checkSupport(sim.subId, sim.slot)
                 }
                 if (!line.externalProfile) TextButton(onClick = { tools = false; action = Action.RESTART },
                     enabled = canReset) { Text(localized(R.string.editor_restart_ims, "Перезапустить IMS")) }
@@ -188,6 +192,9 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                         Text(if (line.blocked == NO_WIFI) localized(R.string.editor_no_wi_fi_connection, "Нет подключения по Wi-Fi") else localized(R.string.editor_wireless_debugging_connected, "Беспроводная отладка подключена"), style = t.bodyMedium)
                     }
                     HelpButton(localized(R.string.editor_phone_access, "Доступ к телефону"), ACCESS_HELP)
+                }
+                ProbeButton(state.diagnostics[sim.subId], canReset) {
+                    controller.checkSupport(sim.subId, sim.slot)
                 }
                 TextButton(onClick = { tools = false; network() }, enabled = !busy) {
                     Text(localized(R.string.editor_android_sim_settings, "Настройки SIM в Android"))
@@ -259,7 +266,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
             if (hasReading && line.blocked != NO_WIFI && state.message != null) {
                 Text(state.message, Modifier.padding(start = 4.dp, top = 8.dp), style = t.bodyMedium, color = c.onSurfaceVariant)
             }
-            for ((title, options) in groups) {
+            val language = win.tshm.signalims.appLanguage()
+            for ((title, options) in remember(language) { groups }) {
                 val readOnly = line.blocked == NO_WIFI && Option.LTE in options
                 GroupHeading(title) {
                     if (readOnly) {
@@ -303,7 +311,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                         }
                         val top = if (i == 0) 24.dp else 6.dp
                         val bottom = if (i == rows.lastIndex) 24.dp else 6.dp
-                        val tone = if (active) c.primary.copy(alpha = 0.11f).compositeOver(c.surfaceContainer)
+                        val tone = if (active) c.primary.copy(alpha = 0.17f).compositeOver(c.surfaceContainer)
                             else c.surfaceContainer
                         val background = if (option.bit and 7 != 0 && hasReading)
                             animateColorAsState(tone, tween(240), label = "voice background").value else tone

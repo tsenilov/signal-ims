@@ -136,10 +136,10 @@ internal fun LiveIms?.hasVoiceFor(id: Identity, line: LineState) =
             (line.registered == true && (line.lteVoice == true || line.nrVoice == true)))
 
 internal fun shouldReadVoice(current: LineState, requested: LineState, id: Identity,
-                             latest: LiveIms?, trigger: LiveIms?, offline: Boolean): Boolean {
+                             latest: LiveIms?, trigger: LiveIms?, offline: Boolean, validated: Long = 0): Boolean {
     if (offline || current.slot != id.slot || current.voiceOrder != requested.voiceOrder) return false
     return if (trigger != null) trigger == latest && trigger.identity == id && trigger.order > current.voiceOrder
-    else !current.wifiConfirmed(id, latest)
+    else !current.wifiConfirmed(id, latest, validated)
 }
 
 // Measure start-to-start. The shell read and radio lock can themselves cost seconds.
@@ -167,7 +167,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     val state = data.asStateFlow()
     private var search: Job? = null
     private var poll: Job? = null
-    private var identities = emptyMap<Int, Identity>()
+    @Volatile private var identities = emptyMap<Int, Identity>()
 
     init {
         // Only resume a previously successful local pairing. Never request pairing or write on launch.
@@ -304,6 +304,41 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
 
     fun refresh() = execute(null)
 
+    // One foreground request on the selected line. Never initiate pairing,
+    // modify the profile or replace editor state with a diagnostic result.
+    internal suspend fun diagnose(id: Identity, online: Boolean): Diagnosis? = withContext(Dispatchers.IO) {
+        try {
+            radioLock.withLock {
+                if (!id.stillActive { app.activeLines() }) return@withLock null
+                val state = data.value
+                val port = state.connectPort?.takeIf { online && !wifiPowerOff && state.connected &&
+                    !state.busy && state.watching == null && identities[id.subId] == id }
+                val start = VoiceStamp()
+                val live = try {
+                    port?.let { withDevice(app, it) { adb -> Device(app, adb, id).snapshot() } }
+                } catch (e: CancellationException) { throw e }
+                  catch (_: Exception) { null }
+                val event = ImsEvents.latest.value?.takeIf { it.identity == id && ImsEvents.attached(id) }
+                val fallback = when {
+                    !online || wifiPowerOff -> app.offlineReading(id, event, state.lines[id.subId])
+                    event != null && (live == null || event.order > start.order) -> app.voiceReading(id, event)
+                    else -> null
+                }
+                val allowed = app.voicePolicy(id.subId)
+                if (!id.stillActive { app.activeLines() }) return@withLock null
+                val newest = ImsEvents.latest.value?.takeIf { it.identity == id }
+                val voice = when {
+                    newest != event && newest != null && newest.order > start.order -> null
+                    fallback != null -> fallback.snapshot
+                    !online || wifiPowerOff -> null
+                    else -> live
+                }
+                Diagnosis(allowed, live?.volte, live?.vowifi, voice, boot.enabled(id), boot.paused(id))
+            }
+        } catch (e: CancellationException) { throw e }
+          catch (_: Exception) { null }
+    }
+
     private suspend fun awaitIdle() = withTimeoutOrNull(35_000) {
         state.first { !it.busy && !it.searching && it.watching == null }
     }
@@ -361,6 +396,14 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     }
 
     // Owned by the foreground collector. No service, scheduled work or write retries.
+    @Volatile private var validatedOrder = 0L
+    internal fun acceptReading(sample: OfflineReading) {
+        val latest = ImsEvents.latest.value ?: return
+        if (latest.identity == sample.id && latest.order == sample.order &&
+            sample.snapshot.confirmedVoice == 2 && ImsEvents.attached(sample.id))
+            validatedOrder = sample.order
+    }
+
     internal suspend fun followWifi(subId: Int, returned: Boolean) {
         val start = awaitIdle() ?: return
         val id = identities[subId] ?: return
@@ -369,7 +412,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
             val line = state.lines[subId] ?: return false
             return state.connected && state.connectPort == port && id == identities[subId] &&
                 !wifiPowerOff && line.slot == id.slot && line.vowifi != false &&
-                !line.wifiConfirmed(id, ImsEvents.latest.value)
+                !line.wifiConfirmed(id, ImsEvents.latest.value, validatedOrder)
         }
         if (!needsSample(start)) return
         var missed = false
@@ -425,7 +468,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
             val line = state.lines[id.subId] ?: return@withLock
             if (!state.connected || state.connectPort != port || state.busy || state.searching ||
                 state.watching != null || identities[id.subId] != id ||
-                !shouldReadVoice(line, requested, id, ImsEvents.latest.value, trigger, wifiPowerOff)) return@withLock
+                !shouldReadVoice(line, requested, id, ImsEvents.latest.value, trigger, wifiPowerOff, validatedOrder)) return@withLock
             val fresh = readLine(id, port, line)
             if (!wifiPowerOff && identities[id.subId] == id)
                 data.compareAndSet(state, state.copy(lines = state.lines + (id.subId to fresh)))

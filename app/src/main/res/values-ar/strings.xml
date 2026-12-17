@@ -422,7 +422,7 @@
     <string name="update_storage_error">"تعذّر حفظ التحديث. تحقّق من مساحة التخزين المتاحة على هاتفك."</string>
     <string name="voice_unconfirmed">"المكالمات غير مؤكدة"</string>
     <string name="history_title">"سجل التبديل"</string>
-    <string name="history_hint">"الوقت من أول إشارة لتغيّر الشبكة حتى تأكيد خدمة المكالمات أثناء فتح التطبيق."</string>
+    <string name="history_hint">"تعرض الأشرطة الوقت حتى تأكيد المكالمات. يظهر وقت الاتصال بشبكة Wi-Fi بشكل منفصل. يتم القياس أثناء فتح التطبيق فقط."</string>
     <string name="history_empty">"لا توجد عمليات تبديل بعد"</string>
     <string name="history_duration">"%1$s ث"</string>
     <string name="history_clear">"مسح السجل"</string>
@@ -433,4 +433,11 @@
     <string name="recovery_title">"الاستعادة"</string>
     <string name="voice_resolving">"جارٍ التحقق من شبكة المكالمات…"</string>
     <string name="voice_switch_help">"تُظهر المفاتيح الخدمات المختارة، وتشير علامة الصح إلى خدمة المكالمات المؤكدة."</string>
+    <string name="self_check">"التشخيص الذاتي"</string>
+    <string name="diagnose_partial">"اتصل بشبكة Wi-Fi وفعّل تصحيح الأخطاء اللاسلكي لإجراء فحص كامل."</string>
+    <string name="diagnose_profile">"اختر الخدمات في ملف SIM واضغط على تطبيق."</string>
+    <string name="diagnose_calls">"فعّل المكالمات عبر 4G أو Wi-Fi في إعدادات SIM في Android."</string>
+    <string name="diagnose_wait">"أعد الفحص بعد دقيقة. إذا استمر غياب الصوت، فتحقق من توفر الخدمة لدى المشغل."</string>
+    <string name="history_undo">"التراجع عن المسح"</string>
+    <string name="update_hours">"%1$s س"</string>
 </resources>
