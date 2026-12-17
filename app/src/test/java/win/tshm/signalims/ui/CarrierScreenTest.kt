@@ -382,8 +382,7 @@ class CarrierScreenTest {
             if (name.startsWith("history")) {
                 click(checkNotNull(tag("openHistory")))
                 assertNotNull(tag("detailBack"))
-                val hiddenAction = tag("apply")
-                assertTrue(hiddenAction == null || hiddenAction.boundsInRoot.isEmpty)
+                assertNull(tag("apply"))
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
                 assertTrue(labels.any { it.text == "Среднее время" })
                 assertTrue(labels.any { it.text.contains(Regex("[0-9]{1,2}:[0-9]{2}:[0-9]{2}")) })
