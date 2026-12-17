@@ -63,6 +63,15 @@ internal class RouteTracker {
     private var started: Long? = null
     private var targetWifi: Boolean? = null
 
+    // After losing both the debug connection and the listener, keep only the
+    // last known direction. Never attribute the blind interval to the modem.
+    private var interrupted = false
+    fun gap() {
+        interrupted = route != null
+        started = null
+        targetWifi = null
+    }
+
     fun observe(network: WifiPhase?, voice: Int, registering: Boolean, now: Long, at: Long): Transition? {
         if (started?.let { now - it > 90_000L } == true) {
             started = null
@@ -87,6 +96,12 @@ internal class RouteTracker {
         if (current == null) return null
         route = current
         if (old == null) return null
+        if (interrupted) {
+            interrupted = false
+            started = null
+            targetWifi = null
+            return if (old == current) null else Transition(old, current, at, null)
+        }
         if (old == current) {
             if (targetWifi == null) started = null
             return null
@@ -137,6 +152,11 @@ internal class RouteSession(private val id: Identity, initial: WifiPhase?, priva
     private var connected: Long? = null
     private var connectionTime: Long? = null
 
+    fun gap() {
+        cancelConnection()
+        tracker.gap()
+    }
+
     fun connecting(now: Long) {
         if (enabling == null && now >= since) enabling = now
     }
@@ -173,11 +193,15 @@ internal class RouteSession(private val id: Identity, initial: WifiPhase?, priva
     }
 }
 
-internal fun List<Transition>.averages(): Map<Pair<Route, Route>, Long> =
-    groupBy { it.from to it.to }.mapNotNull { (direction, changes) ->
-        val times = changes.mapNotNull { it.duration }
-        if (times.isEmpty()) null else direction to (times.sum() + times.size / 2) / times.size
-    }.toMap().toSortedMap(compareBy({ it.first.ordinal }, { it.second.ordinal }))
+// Only compare observed IMS times. Older entries lack a Wi-Fi start time.
+internal val Transition.totalMs: Long? get() = duration?.plus(wifiConnectMs ?: 0L)
+internal data class RouteStats(val count: Int, val min: Long, val mean: Long, val max: Long)
+
+internal fun List<Transition>.statistics(): Map<Pair<Route, Route>, RouteStats> =
+    filter { it.duration != null }.groupBy { it.from to it.to }.mapValues { (_, rows) ->
+        val times = rows.map { requireNotNull(it.duration) }
+        RouteStats(times.size, times.min(), (times.sum() + times.size / 2) / times.size, times.max())
+    }.toSortedMap(compareBy({ it.first.ordinal }, { it.second.ordinal }))
 
 @Composable
 internal fun DetailPage(title: String, back: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
@@ -215,11 +239,8 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val entries = journal.entries
-    val averages = remember(entries) { entries.averages() }
-    val max = remember(entries) { entries.mapNotNull { it.duration }.maxOrNull() ?: 1L }
-    val counts = remember(entries) {
-        entries.filter { it.duration != null }.groupingBy { it.from to it.to }.eachCount()
-    }
+    val summaries = remember(entries) { entries.statistics() }
+    val max = remember(entries) { entries.maxOfOrNull { it.totalMs ?: 0L }?.coerceAtLeast(1L) ?: 1L }
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) { progress.animateTo(1f, tween(360)) }
     var removed by remember(journal) { mutableStateOf<List<Transition>?>(null) }
@@ -242,23 +263,27 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
     }
     DetailPage(localized(R.string.history_title, "История переключений"), back) {
         Text(sim, style = t.titleMedium, modifier = Modifier.padding(start = 12.dp), color = c.onSurfaceVariant)
-        if (averages.isNotEmpty()) {
+        if (summaries.isNotEmpty()) {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
                 color = c.primaryContainer, contentColor = c.onPrimaryContainer) {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                     Text(localized(R.string.history_average, "Среднее время"), style = t.labelLarge)
-                    averages.forEach { (pair, ms) ->
+                    summaries.forEach { (pair, stats) ->
                         Row(Modifier.fillMaxWidth().padding(top = 8.dp).semantics(mergeDescendants = true) {},
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(direction(pair.first, pair.second), Modifier.weight(1f), style = t.titleMedium)
-                            Text("×" + counts.getValue(pair), Modifier.padding(horizontal = 10.dp), style = t.labelMedium)
-                            Text(duration(ms), style = t.titleLarge)
+                            Text("×" + stats.count, Modifier.padding(horizontal = 10.dp), style = t.labelMedium)
+                            Text(duration(stats.mean), style = t.titleLarge)
+                        }
+                        if (stats.count > 1) {
+                            Text(localized(R.string.history_range, "Мин. ${duration(stats.min)} · Макс. ${duration(stats.max)}",
+                                duration(stats.min), duration(stats.max)), style = t.bodySmall)
                         }
                     }
                 }
             }
         }
-        Text(localized(R.string.history_hint, "Время от первого сигнала смены сети до подтверждения голоса. Только при открытом приложении."),
+        Text(localized(R.string.history_hint, "Среднее по IMS. Полосы включают время подключения Wi-Fi, если оно известно."),
             style = t.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
         if (removed != null) {
             TextButton(onClick = {
@@ -287,21 +312,33 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
                                 Text(stamp, style = t.bodySmall,
                                     color = c.onSurfaceVariant)
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(duration(change.duration), style = t.titleMedium, color = tone)
-                                change.wifiConnectMs?.let {
-                                    Text("Wi-Fi + " + duration(it), style = t.bodySmall, color = c.onSurfaceVariant)
-                                }
+                            val total = duration(change.totalMs)
+                            Text(if (change.wifiConnectMs != null) localized(R.string.history_total, "Всего $total", total)
+                                else total, style = t.titleMedium, color = tone)
+                        }
+                        val wifiMs = change.wifiConnectMs ?: 0L
+                        val wifiTone = c.tertiary
+                        if (wifiMs > 0) {
+                            Row(Modifier.fillMaxWidth().padding(top = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text("Wi-Fi " + duration(wifiMs), style = t.labelMedium, color = wifiTone)
+                                Text("IMS " + duration(change.duration), style = t.labelMedium, color = tone)
                             }
                         }
-                        change.duration?.let { ms ->
+                        change.totalMs?.let { ms ->
                             val shape = RoundedCornerShape(4.dp)
                             Box(Modifier.padding(top = 9.dp).fillMaxWidth().height(6.dp)
                                 .background(tone.copy(alpha = .12f), shape).drawBehind {
                                     val width = size.width * (ms.toFloat() / max) * progress.value
-                                    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
-                                    drawRoundRect(tone, Offset(left, 0f), Size(width, size.height),
-                                        CornerRadius(size.height / 2))
+                                    val rtl = layoutDirection == LayoutDirection.Rtl
+                                    val split = width * wifiMs / ms
+                                    val gap = minOf(2.dp.toPx(), split / 3, (width - split) / 3)
+                                    val radius = CornerRadius(size.height / 2)
+                                    if (split > 0f) drawRoundRect(wifiTone,
+                                        Offset(if (rtl) size.width - split + gap else 0f, 0f),
+                                        Size(split - gap, size.height), radius)
+                                    drawRoundRect(tone, Offset(if (rtl) size.width - width else split, 0f),
+                                        Size(width - split, size.height), radius)
                                 })
                         }
                     }

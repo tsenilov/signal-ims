@@ -422,7 +422,9 @@
     <string name="update_storage_error">"Жаңартуды сақтау мүмкін болмады. Телефондағы бос орынды тексеріңіз."</string>
     <string name="voice_unconfirmed">"Қоңырау расталмады"</string>
     <string name="history_title">"Ауысу тарихы"</string>
-    <string name="history_hint">"Жолақтар дауыстық байланыс расталғанға дейінгі уақытты көрсетеді. Wi-Fi қосылу уақыты бөлек. Қолданба ашық кезде ғана өлшенеді."</string>
+    <string name="history_hint">"IMS растауының орташа уақыты. Белгілі болса, жолақтар Wi-Fi қосылу уақытын да қамтиды."</string>
+    <string name="history_range">"Мин. %1$s · Макс. %2$s"</string>
+    <string name="history_total">"Барлығы %1$s"</string>
     <string name="history_empty">"Әзірге ауысулар жоқ"</string>
     <string name="history_duration">"%1$s с"</string>
     <string name="history_clear">"Тарихты тазалау"</string>

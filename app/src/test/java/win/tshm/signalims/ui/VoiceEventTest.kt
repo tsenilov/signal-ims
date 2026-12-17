@@ -10,6 +10,26 @@ class VoiceEventTest {
     private val event = LiveIms(id, true, Bearer.WIFI, true, 46000L, 2L)
     private val wifi = OfflineReading(id, event.snapshot(0), event.observedAt, event.order)
 
+    @Test fun diagnosisFollowsNewVoiceButNeverReadsDraftSwitches() {
+        val report = Diagnosis(3, false, true, line.voiceSnapshot(), true, false, order = 1L)
+        val changed = report.withVoice(id, line.withEvent(id, event, wifi))
+        assertEquals(2, changed.voice?.confirmedVoice)
+        assertEquals(46000L, changed.at)
+        assertEquals(false, changed.volte)
+        assertTrue(changed.restore)
+        assertSame(changed, changed.withVoice(id, line))
+        assertSame(report, report.withVoice(id.copy(slot = 0), line.withEvent(id, event, wifi)))
+        val lost = changed.withVoice(id, line.copy(voiceOrder = 3, registered = false))
+        assertEquals(0, lost.voice?.confirmedVoice)
+    }
+
+    @Test fun diagnosisReturnsDifferentHintsForPartialReads() {
+        val report = Diagnosis(null, null, null, null, false, false)
+        val hints = DiagnosticIssue.entries.map { report.copy(issue = it).advice() }
+        assertFalse(hints.any { it.isNullOrBlank() })
+        assertEquals(DiagnosticIssue.entries.size, hints.distinct().size)
+    }
+
     @Test fun lateWifiUpdatesVoiceWithoutChangingSettings() {
         val result = line.withEvent(id, event, wifi)
         assertEquals(2, result.activeVoiceMask(false))

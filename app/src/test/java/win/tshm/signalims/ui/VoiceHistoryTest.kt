@@ -6,6 +6,35 @@ import org.junit.Test
 import win.tshm.signalims.ui.WifiPhase.*
 
 internal class VoiceHistoryTest {
+    @Test fun stageTimeIsPartOfTotalButNotVoiceStatistics() {
+        val a = Transition(Route.VoLTE, Route.VoWiFi, 1, 6600, 3100)
+        val old = a.copy(at = 2, duration = 20200, wifiConnectMs = null)
+        val gap = old.copy(at = 3, duration = null)
+        assertEquals(9700L, a.totalMs)
+        assertEquals(20200L, old.totalMs)
+        assertNull(gap.totalMs)
+        assertEquals(RouteStats(2, 6600, 13400, 20200), listOf(a, old, gap).statistics().values.single())
+        assertTrue(listOf(gap).statistics().isEmpty())
+    }
+
+    @Test fun interruptedObserverKeepsDirectionWithoutInventingTime() {
+        val id = win.tshm.signalims.control.Identity(1, 1, 100, true)
+        val log = mutableListOf<Transition>()
+        val s = RouteSession(id, OFFLINE, 0, log::add)
+        s.sample(id, 1, 10, 10, 1, false)
+        s.connecting(30)
+        s.network(CHECKING, 40)
+        s.gap()
+        s.network(ONLINE, 55)
+        s.sample(id, 2, 60, 60, 0, true)
+        s.sample(id, 3, 70, 70, 2, false)
+        s.sample(id, 4, 75, 75, 2, false)
+        assertEquals(Transition(Route.VoLTE, Route.VoWiFi, 70, null), log.single())
+        s.network(OFFLINE, 100)
+        s.sample(id, 5, 120, 120, 1, false)
+        assertEquals(20L, log.last().duration)
+    }
+
     @Test fun wifiConnectionAndVoiceTimersDoNotOverlap() {
         val id = win.tshm.signalims.control.Identity(1, 1, 100, true)
         val log = mutableListOf<Transition>()
@@ -113,9 +142,9 @@ internal class VoiceHistoryTest {
             Transition(Route.VoLTE, Route.VoWiFi, 3, null),
             Transition(Route.VoWiFi, Route.VoLTE, 4, 2100L),
             Transition(Route.VoLTE, Route.VoNR, 5, null))
-        assertEquals(entries.averages().keys.toList(), entries.reversed().averages().keys.toList())
+        assertEquals(entries.statistics().keys.toList(), entries.reversed().statistics().keys.toList())
         assertEquals(mapOf((Route.VoLTE to Route.VoWiFi) to 23000L,
-            (Route.VoWiFi to Route.VoLTE) to 2100L), entries.averages())
+            (Route.VoWiFi to Route.VoLTE) to 2100L), entries.statistics().mapValues { it.value.mean })
     }
 
     @Test fun sourceTimesAreIndependentOfRenderAndWallClock() {

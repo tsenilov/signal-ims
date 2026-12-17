@@ -422,7 +422,9 @@
     <string name="update_storage_error">"اپ ڈیٹ محفوظ نہیں ہو سکی۔ فون پر خالی جگہ چیک کریں۔"</string>
     <string name="voice_unconfirmed">"کال کی تصدیق نہیں ہوئی"</string>
     <string name="history_title">"نیٹ ورک کی تبدیلیوں کی تاریخ"</string>
-    <string name="history_hint">"بارز آواز کی تصدیق تک کا وقت دکھاتے ہیں۔ Wi-Fi کنکشن کا وقت الگ ہے۔ پیمائش صرف ایپ کھلی ہونے پر ہوتی ہے۔"</string>
+    <string name="history_hint">"اوسط IMS کی تصدیق کا وقت ہے۔ اگر معلوم ہو تو بارز میں Wi-Fi کنکشن کا وقت بھی شامل ہے۔"</string>
+    <string name="history_range">"کم از کم %1$s · زیادہ سے زیادہ %2$s"</string>
+    <string name="history_total">"کل %1$s"</string>
     <string name="history_empty">"ابھی کوئی تبدیلی نہیں ہوئی"</string>
     <string name="history_duration">"%1$s سیکنڈ"</string>
     <string name="history_clear">"تاریخ صاف کریں"</string>

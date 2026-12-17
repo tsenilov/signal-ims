@@ -7,6 +7,26 @@ import java.nio.file.Files
 import javax.net.ssl.SSLException
 
 class UpdatePolicyTest {
+    @Test fun manualReadDefersOnlyTheRemainingTime() {
+        val hour = 3600000L
+        val initial = UpdateState(last = hour, hours = 6)
+        assertEquals(7 * hour, initial.nextCheck(2 * hour))
+        val checked = initial.copy(last = 2 * hour, attempted = 2 * hour)
+        assertEquals(8 * hour, checked.nextCheck(7 * hour))
+        assertEquals(8 * hour, checked.nextCheck(8 * hour))
+        assertTrue(checked.due(8 * hour))
+        assertNull(checked.copy(automatic = false).nextCheck(8 * hour))
+    }
+
+    @Test fun clockRollbackAndIntervalChangesCannotStarveChecks() {
+        val hour = 3600000L
+        val settings = UpdateState(last = 30 * hour, attempted = 31 * hour, hours = 12)
+        assertEquals(43 * hour, settings.nextCheck(32 * hour))
+        assertEquals(32 * hour, settings.copy(last = 90 * hour).nextCheck(32 * hour))
+        assertEquals(37 * hour, settings.copy(hours = 6).nextCheck(32 * hour))
+        assertEquals(55 * hour, settings.copy(hours = 24).nextCheck(32 * hour))
+    }
+
     @Test fun automaticChecksRespectSavedIntervalAndManualMode() {
         val hour = 3600000L
         for (h in listOf(6L, 12L, 24L)) {

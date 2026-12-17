@@ -422,7 +422,9 @@
     <string name="update_storage_error">"无法保存更新。请检查手机的可用存储空间。"</string>
     <string name="voice_unconfirmed">"语音通话未确认"</string>
     <string name="history_title">"切换记录"</string>
-    <string name="history_hint">"条形图显示确认语音服务所需的时间。Wi-Fi 连接时间单独显示。仅在应用打开时测量。"</string>
+    <string name="history_hint">"平均值仅计算 IMS 确认时间。若有 Wi-Fi 连接耗时，条形图也会将其计入。"</string>
+    <string name="history_range">"最短 %1$s · 最长 %2$s"</string>
+    <string name="history_total">"共 %1$s"</string>
     <string name="history_empty">"暂无切换记录"</string>
     <string name="history_duration">"%1$s 秒"</string>
     <string name="history_clear">"清空记录"</string>

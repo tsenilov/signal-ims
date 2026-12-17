@@ -422,7 +422,9 @@
     <string name="update_storage_error">"تعذّر حفظ التحديث. تحقّق من مساحة التخزين المتاحة على هاتفك."</string>
     <string name="voice_unconfirmed">"المكالمات غير مؤكدة"</string>
     <string name="history_title">"سجل التبديل"</string>
-    <string name="history_hint">"تعرض الأشرطة الوقت حتى تأكيد المكالمات. يظهر وقت الاتصال بشبكة Wi-Fi بشكل منفصل. يتم القياس أثناء فتح التطبيق فقط."</string>
+    <string name="history_hint">"المتوسط لتأكيد IMS. تشمل الأشرطة وقت الاتصال بشبكة Wi-Fi عند توفره."</string>
+    <string name="history_range">"الأدنى %1$s · الأعلى %2$s"</string>
+    <string name="history_total">"الإجمالي %1$s"</string>
     <string name="history_empty">"لا توجد عمليات تبديل بعد"</string>
     <string name="history_duration">"%1$s ث"</string>
     <string name="history_clear">"مسح السجل"</string>

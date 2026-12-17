@@ -302,6 +302,8 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    internal fun matches(id: Identity) = identities[id.subId] == id
+
     fun refresh() = execute(null)
 
     // One foreground request on the selected line. Never initiate pairing,
@@ -335,7 +337,16 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     !online || wifiPowerOff -> null
                     else -> live
                 }
-                Diagnosis(allowed, live?.volte, live?.vowifi, voice, boot.enabled(id), boot.paused(id))
+                val issue = when {
+                    !online || wifiPowerOff -> DiagnosticIssue.OFFLINE
+                    state.busy || state.watching != null -> DiagnosticIssue.BUSY
+                    live == null -> DiagnosticIssue.ACCESS
+                    allowed == null -> DiagnosticIssue.PROFILE
+                    live.settings == null -> DiagnosticIssue.SWITCHES
+                    else -> null
+                }
+                Diagnosis(allowed, live?.volte, live?.vowifi, voice, boot.enabled(id), boot.paused(id),
+                    order = maxOf(start.order, fallback?.order ?: 0L), issue = issue)
             }
         } catch (e: CancellationException) { throw e }
           catch (_: Exception) { null }

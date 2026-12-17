@@ -33,10 +33,17 @@ private const val START = "home-on-open"
 private const val BACKGROUND = "home-after-close"
 internal val checkHours = listOf(6L, 12L, 24L)
 internal fun intervalHours(stored: Long) = stored.takeIf { it in checkHours } ?: 6L
-internal fun UpdateState.due(now: Long): Boolean {
+// Both manual and automatic reads move the deadline. Opening the app must
+// never push that deadline out by another complete interval.
+internal fun UpdateState.nextCheck(now: Long): Long? {
+    if (!automatic) return null
     val latest = maxOf(last, attempted)
-    return automatic && (latest <= 0L || now < latest || now - latest >= TimeUnit.HOURS.toMillis(hours))
+    if (latest <= 0L || now < latest) return now
+    val remaining = TimeUnit.HOURS.toMillis(intervalHours(hours)) - (now - latest)
+    return now + remaining.coerceAtLeast(0L)
 }
+
+internal fun UpdateState.due(now: Long) = nextCheck(now) == now
 private fun Context.options() = getSharedPreferences("updates-v1", Context.MODE_PRIVATE)
 
 internal data class UpdateState(
@@ -79,27 +86,34 @@ internal object Updater {
         initialized = true
     }
 
-    fun schedule(context: Context) {
+    // Migrate old jobs once per process. Avoid rewriting WorkManager state on
+    // every return from Android settings or every display rotation.
+    private var scheduled: Triple<Boolean, Long, Long>? = null
+    @Synchronized fun schedule(context: Context, force: Boolean = false) {
         val app = context.applicationContext
         init(app)
         val wm = WorkManager.getInstance(app)
         // Old releases used a background installation worker. Downloads alone may run unattended.
-        wm.cancelUniqueWork(BACKGROUND)
         val settings = data.value
-        if (!settings.automatic) {
-            wm.cancelUniqueWork(WORK)
+        val key = Triple(settings.automatic, settings.hours, maxOf(settings.last, settings.attempted))
+        if (!force && scheduled == key) return
+        if (scheduled == null) {
+            wm.cancelUniqueWork(BACKGROUND)
             wm.cancelUniqueWork(START)
+        }
+        scheduled = key
+        val deadline = settings.nextCheck(System.currentTimeMillis())
+        if (deadline == null) {
+            wm.cancelUniqueWork(WORK)
             return
         }
         val limits = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
             .setRequiresStorageNotLow(true).build()
         wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<HomeCheck>(settings.hours, TimeUnit.HOURS)
-                .setConstraints(limits).setInitialDelay(settings.hours, TimeUnit.HOURS).build())
-        if (settings.due(System.currentTimeMillis())) {
-            wm.enqueueUniqueWork(START, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<HomeCheck>()
-                .setConstraints(limits).build())
-        }
+                .setConstraints(limits)
+                .setNextScheduleTimeOverride(deadline)
+                .build())
     }
 
     fun preferences(context: Context, auto: Boolean, hours: Long = data.value.hours) {
@@ -157,8 +171,13 @@ internal object Updater {
         if (!lock.tryLock()) return@withContext CheckResult.BUSY
         try {
             val settings = data.value
-            if (!manual && !(settings.due(System.currentTimeMillis()) ||
-                    (retry && settings.automatic && settings.failure != null))) return@withContext CheckResult.OK
+            if (!manual && !settings.due(System.currentTimeMillis()) &&
+                !(retry && settings.automatic && settings.failure?.retry(0) == true)) {
+                // A manual read may have finished while this worker was queued.
+                // Keep one periodic job and move only its next invocation.
+                if (settings.automatic) schedule(app, force = true)
+                return@withContext CheckResult.OK
+            }
             if (data.value.session != null) return@withContext CheckResult.BUSY
             data.update { it.copy(busy = true, message = null) }
             val feed = GitHubFeed(app)
@@ -196,6 +215,7 @@ internal object Updater {
         } finally {
             data.update { it.copy(busy = false, progress = null) }
             lock.unlock()
+            if (manual && data.value.automatic) schedule(app)
         }
     }
 

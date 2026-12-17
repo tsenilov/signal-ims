@@ -422,7 +422,9 @@
     <string name="update_storage_error">"Impossible d’enregistrer la mise à jour. Vérifiez l’espace disponible sur le téléphone."</string>
     <string name="voice_unconfirmed">"Voix non confirmée"</string>
     <string name="history_title">"Historique des changements"</string>
-    <string name="history_hint">"Les barres indiquent le délai de confirmation de la voix. La connexion Wi-Fi est mesurée séparément. Mesures uniquement lorsque l’application est ouverte."</string>
+    <string name="history_hint">"La moyenne porte sur la confirmation IMS. Les barres incluent le temps de connexion Wi-Fi si disponible."</string>
+    <string name="history_range">"Min. %1$s · Max. %2$s"</string>
+    <string name="history_total">"Total %1$s"</string>
     <string name="history_empty">"Aucun changement pour le moment"</string>
     <string name="history_duration">"%1$s s"</string>
     <string name="history_clear">"Effacer l’historique"</string>

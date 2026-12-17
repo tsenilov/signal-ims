@@ -33,9 +33,12 @@ internal fun Context.appliedConfig(subId: Int, vararg keys: String): Persistable
     } catch (_: RuntimeException) { null }
 }
 
+internal enum class DiagnosticIssue { OFFLINE, BUSY, ACCESS, SWITCHES, PROFILE }
+
 internal data class Diagnosis(val allowed: Int?, val volte: Boolean?, val vowifi: Boolean?,
                               val voice: Snapshot?, val restore: Boolean, val paused: Boolean,
-                              val at: Long = System.currentTimeMillis())
+                              val at: Long = System.currentTimeMillis(), val order: Long = 0L,
+                              val issue: DiagnosticIssue? = null)
 
 internal fun Context.availableVoice(subId: Int) = voicePolicy(subId, requireBoth = false) ?: 0
 

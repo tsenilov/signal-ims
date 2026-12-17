@@ -39,11 +39,14 @@ internal val AUTO_HELP get() = localized(R.string.help_if_android_kept_the_profi
 internal val ACCESS_HELP get() = localized(R.string.help_a_code_is_needed_only_for, "Код нужен при первом сопряжении и после удаления пары. При повторном подключении Android узнаёт сохранённый ключ. Сопряжение не гарантирует право изменить профиль SIM. Используйте доверенную сеть Wi-Fi. Чтобы отозвать доступ, откройте «Для разработчиков» → «Беспроводная отладка» и удалите пару signal-ims.")
 
 @Composable
-internal fun GroupHeading(title: String, help: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp),
+internal fun GroupHeading(title: String?, leading: @Composable () -> Unit = {}, help: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 6.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f).semantics { heading() }, color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Box(Modifier.weight(1f)) {
+            leading()
+            if (title != null) Text(title, Modifier.semantics { heading() }, color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        }
         help()
     }
 }
@@ -78,10 +81,15 @@ private fun Explanation(title: String, content: @Composable ColumnScope.() -> Un
         Icon(Icons.Outlined.Info, localized(R.string.help_about_1, "Пояснение · $title", title), Modifier.size(20.dp),
             tint = LocalContentColor.current.copy(alpha = 0.72f))
     }
-    if (show) AlertDialog(
-        onDismissRequest = { show = false },
+    if (show) HelpDialog(title, { show = false }, content)
+}
+
+@Composable
+internal fun HelpDialog(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
         title = { Text(title) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), content = content) },
-        confirmButton = { TextButton(onClick = { show = false }) { Text(localized(R.string.help_got_it, "Понятно")) } },
+        confirmButton = { TextButton(onClick = dismiss) { Text(localized(R.string.help_got_it, "Понятно")) } },
     )
 }

@@ -422,7 +422,9 @@
     <string name="update_storage_error">"अपडेट सेव नहीं हुआ। फ़ोन में खाली जगह की जाँच करें।"</string>
     <string name="voice_unconfirmed">"कॉल की पुष्टि नहीं हुई"</string>
     <string name="history_title">"नेटवर्क बदलने का इतिहास"</string>
-    <string name="history_hint">"बार आवाज़ की पुष्टि का समय दिखाते हैं। Wi-Fi कनेक्शन का समय अलग है। माप सिर्फ़ ऐप खुले रहने पर होता है।"</string>
+    <string name="history_hint">"औसत IMS की पुष्टि का है। जानकारी उपलब्ध होने पर बार में Wi-Fi से जुड़ने का समय भी शामिल है।"</string>
+    <string name="history_range">"न्यूनतम %1$s · अधिकतम %2$s"</string>
+    <string name="history_total">"कुल %1$s"</string>
     <string name="history_empty">"अभी तक कोई बदलाव नहीं"</string>
     <string name="history_duration">"%1$s से॰"</string>
     <string name="history_clear">"इतिहास मिटाएँ"</string>

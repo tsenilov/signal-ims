@@ -422,7 +422,9 @@
     <string name="update_storage_error">"Could not save the update. Check your phone’s available storage."</string>
     <string name="voice_unconfirmed">"Voice unconfirmed"</string>
     <string name="history_title">"Switching history"</string>
-    <string name="history_hint">"Bars show time to voice confirmation. Wi-Fi connection time is separate. Only measured while the app is open."</string>
+    <string name="history_hint">"Averages cover IMS confirmation. Bars include Wi-Fi connection time when known."</string>
+    <string name="history_range">"Min %1$s · Max %2$s"</string>
+    <string name="history_total">"Total %1$s"</string>
     <string name="history_empty">"No switches yet"</string>
     <string name="history_duration">"%1$s s"</string>
     <string name="history_clear">"Clear history"</string>

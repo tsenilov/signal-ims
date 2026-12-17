@@ -6,7 +6,7 @@
 
 <p align="center">Check IMS registration and manage voice calling on each SIM.<br>Built for Android in Kotlin and Jetpack Compose. No root or Shizuku required.</p>
 
-<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.5</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
+<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.6</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
 
 <p align="center">
   <img src="docs/media/wifi-en.png" width="31%" alt="Wi-Fi calling available with the VoWiFi row highlighted">
@@ -33,9 +33,9 @@ A switch shows what you selected for the SIM. A check mark shows which voice ser
 
 On supported devices the open app can follow the switch to LTE when Wi-Fi drops. If you start the app offline, Android may withhold IMS events. Editing requires a connection.
 
-**Connection and diagnostics → Run diagnostics** checks SIM policy, Android calling switches, IMS registration, voice service and automatic restore without changing settings. Some results may be unavailable without wireless debugging.
+Tap **Run diagnostics** below the IMS card to check SIM policy, Android calling switches, IMS registration and automatic restore without changing settings. The voice route updates as Android reports new data. Tap a service name for help and use its switch to change the selection.
 
-Tap the **IMS card** to see the last ten switches for this SIM, even offline. Measurements run while the app is open. Bars show time to voice confirmation. When both stages were observed, Wi-Fi connection time appears separately. Each mean includes a sample count and excludes unknown durations (—). You can undo a clear for eight seconds.
+Tap the **IMS card** to see the last ten switches for this SIM, even offline. While the app is open, it can record confirmed switches without debugging if Android continues to deliver IMS events. Bars show measured time, split into Wi-Fi connection and voice confirmation when both are known. The mean, minimum and maximum for each direction cover only voice confirmation and exclude unknown times (—). You can undo a clear for eight seconds.
 
 In **Updates**, choose 6, 12 or 24 hours between automatic Wi-Fi checks. Disable automatic downloads for manual checks only.
 

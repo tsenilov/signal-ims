@@ -422,7 +422,9 @@
     <string name="update_storage_error">"Pembaruan tidak dapat disimpan. Periksa ruang kosong di ponsel."</string>
     <string name="voice_unconfirmed">"Panggilan belum pasti"</string>
     <string name="history_title">"Riwayat peralihan"</string>
-    <string name="history_hint">"Batang menunjukkan waktu hingga konfirmasi suara. Waktu koneksi Wi-Fi terpisah. Pengukuran hanya saat aplikasi terbuka."</string>
+    <string name="history_hint">"Rata-rata waktu konfirmasi IMS. Batang mencakup waktu koneksi Wi-Fi jika diketahui."</string>
+    <string name="history_range">"Min. %1$s · Maks. %2$s"</string>
+    <string name="history_total">"Total %1$s"</string>
     <string name="history_empty">"Belum ada peralihan"</string>
     <string name="history_duration">"%1$s dtk"</string>
     <string name="history_clear">"Hapus riwayat"</string>

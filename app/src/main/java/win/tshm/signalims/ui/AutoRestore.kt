@@ -53,6 +53,7 @@ internal fun AutoRestore(sim: SimSummary, line: LineState, busy: Boolean, contro
         },
         checked = line.autoRestore,
         enabled = canChange,
+        help = { AUTO_HELP },
         onToggle = { confirming = true },
     )
     if (!confirming || !canChange) return

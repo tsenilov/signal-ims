@@ -28,7 +28,11 @@ internal fun DiagnoseButton(enabled: Boolean, run: () -> Unit) {
 
 internal fun Diagnosis.advice(): String? = when {
     paused -> localized(R.string.restore_paused, "Автоприменение приостановлено. Проверьте профиль и включите его снова в разделе «После перезагрузки».")
-    allowed == null || volte == null || vowifi == null ->
+    issue == DiagnosticIssue.BUSY -> localized(R.string.update_wait_for_the_sim_operation_to, "Дождитесь завершения операции с SIM.")
+    issue == DiagnosticIssue.ACCESS -> localized(R.string.device_wireless_debugging_access_unconfirmed, "Беспроводная отладка не подтвердила доступ.")
+    issue == DiagnosticIssue.PROFILE -> localized(R.string.probe_sim_profile_still_loading_try_again, "Профиль SIM ещё не загружен. Проверьте позже.")
+    issue == DiagnosticIssue.SWITCHES -> localized(R.string.device_could_not_read_both_settings, "Не удалось прочитать обе настройки.")
+    issue == DiagnosticIssue.OFFLINE || allowed == null || volte == null || vowifi == null ->
         localized(R.string.diagnose_partial, "Для полной проверки подключите Wi-Fi и беспроводную отладку.")
     voice != null && voice.confirmedVoice != 0 -> null
     allowed == 0 -> localized(R.string.diagnose_profile, "Выберите нужные услуги в профиле SIM и нажмите «Применить».")
@@ -37,9 +41,16 @@ internal fun Diagnosis.advice(): String? = when {
     else -> localized(R.string.diagnose_wait, "Подождите минуту и проверьте снова. Если голоса всё ещё нет, уточните доступность услуги у оператора.")
 }
 
+// Reuse the validated foreground sample. Do not copy draft settings, infer
+// voice from Wi-Fi or launch a full diagnostic read on each IMS callback.
+internal fun Diagnosis.withVoice(id: Identity, line: LineState?): Diagnosis {
+    if (line == null || line.slot != id.slot || line.voiceOrder <= order) return this
+    return copy(voice = line.voiceSnapshot(), at = line.checkedAt ?: at, order = line.voiceOrder)
+}
+
 @Composable
 internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController, online: Boolean,
-                          back: () -> Unit) {
+                          line: LineState?, back: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
     val owner = LocalLifecycleOwner.current
     var loading by remember(id, online, attempt) { mutableStateOf(true) }
@@ -51,7 +62,7 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
             loading = false
         }
     }
-    DiagnosisScreen(name, loading, result, back) { attempt++ }
+    DiagnosisScreen(name, loading, result?.withVoice(id, line), back) { attempt++ }
 }
 
 @Composable

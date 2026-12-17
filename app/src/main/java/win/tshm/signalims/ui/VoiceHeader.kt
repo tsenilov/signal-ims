@@ -101,13 +101,13 @@ internal fun sampleTime(at: Long): String {
 @Composable
 internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watching: Boolean,
                          checking: Boolean, refresh: () -> Unit, resolving: Boolean = false,
-                         openHistory: (() -> Unit)? = null) {
+                         openHistory: (() -> Unit)? = null, refreshing: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val voice = line.voiceSnapshot()
     val paused = line.blocked == NO_WIFI && !line.offlineLive
     val time = line.checkedAt?.let { sampleTime(it) }
-    val ready = line.activeVoiceMask(checking) != 0
+    val ready = !checking && !paused && voice.confirmedVoice != 0
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 2.dp, top = 14.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically) {
         sim.operator?.let {
@@ -120,7 +120,8 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
             Text(sim.location, style = t.bodyMedium, color = c.onSurfaceVariant)
         }
         IconButton(onClick = refresh, enabled = !busy) {
-            Icon(Icons.Rounded.Refresh, localized(R.string.voice_refresh_sim_status, "Проверить состояние SIM"))
+            if (refreshing) CircularProgressIndicator(Modifier.size(22.dp).testTag("refreshing"), strokeWidth = 2.dp)
+            else Icon(Icons.Rounded.Refresh, localized(R.string.voice_refresh_sim_status, "Проверить состояние SIM"))
         }
     }
     val color by animateColorAsState(if (ready) c.primaryContainer else c.surfaceContainerHigh)

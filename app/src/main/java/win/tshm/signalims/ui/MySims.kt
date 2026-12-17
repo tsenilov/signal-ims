@@ -251,10 +251,12 @@ internal fun MySims(
     var selected by remember { mutableIntStateOf(-1) }
     val sim = items.firstOrNull { it.subId == selected } ?: items.firstOrNull()
     val identity = sim?.identity
-    val line = sim?.let { item -> control.lines[item.subId]?.takeIf { it.slot == item.slot } }
+    val line = sim?.let { item -> control.lines[item.subId]?.takeIf {
+        it.slot == item.slot && item.identity?.let(controller::matches) == true
+    } }
     val observedLine by rememberUpdatedState(line)
     val journal = remember(context, identity) { identity?.let { VoiceJournal(context, it) } }
-    val recording = resumed && visible && requested && control.connected
+    val recording = resumed && visible && requested
     // A first reading can arrive while the subscription list is still loading.
     // Accept it only from this foreground interval, never from a previous visit.
     DisposableEffect(identity, journal, recording, foregroundSince) {
@@ -267,9 +269,12 @@ internal fun MySims(
         val active = session ?: return@LaunchedEffect
         val id = identity ?: return@LaunchedEffect
         controller.state.collect { state ->
+            if (session !== active) return@collect
+            if (!state.connected && !ImsEvents.attached(id)) active.gap()
+            if (!controller.matches(id)) return@collect
             val update = state.lines[id.subId] ?: return@collect
             val latestEvent = ImsEvents.latest.value
-            if (session !== active || !state.connected || update.slot != id.slot ||
+            if (!state.connected || update.slot != id.slot ||
                 (latestEvent?.identity == id && latestEvent.order > update.voiceOrder)) return@collect
             active.sample(id, update.voiceOrder, update.voiceElapsed, update.checkedAt ?: return@collect,
                 update.voiceSnapshot().confirmedVoice, update.registered == false)
@@ -278,6 +283,7 @@ internal fun MySims(
     LaunchedEffect(session, identity) {
         val active = session ?: return@LaunchedEffect
         ImsEvents.latest.collect { signal ->
+            if (session === active && signal == null && !controller.state.value.connected) active.gap()
             if (session === active && signal != null && signal.identity == identity && signal.registered != true)
                 active.sample(signal.identity, signal.order, signal.elapsed, signal.observedAt, 0, true)
         }
@@ -307,23 +313,24 @@ internal fun MySims(
     // Transport changes can arrive well after Wi-Fi is back, or without
     // a default network change at all. Cancel on pause or on a newer event.
     LaunchedEffect(resumed, identity, wifi, event, revision, control.connected) {
-        if (!resumed || !control.connected || event == null || identity == null ||
+        if (!resumed || event == null || identity == null ||
             (wifi != WifiPhase.ONLINE && wifi != WifiPhase.CHECKING)) return@LaunchedEffect
         if (wifi == WifiPhase.CHECKING && !event.accepted(identity, observedLine)) return@LaunchedEffect
+        if (wifi == WifiPhase.ONLINE && event.order <= (observedLine?.voiceOrder ?: 0L)) return@LaunchedEffect
         val fresh = readCurrentEvent(event, { ImsEvents.latest.value }, { delay(it) }) {
             withContext(Dispatchers.IO) {
                 try { context.voiceReading(identity, event) } catch (_: RuntimeException) { null }
             }
         }
         if (fresh == null) {
-            if (wifi == WifiPhase.ONLINE && event.registered == true) controller.confirmEvent(event)
+            if (control.connected && wifi == WifiPhase.ONLINE && event.registered == true) controller.confirmEvent(event)
             return@LaunchedEffect
         }
         if (!ImsEvents.attached(identity)) return@LaunchedEffect
         reading = fresh
-        if (wifi != WifiPhase.ONLINE) return@LaunchedEffect
-        controller.acceptReading(fresh)
         recordSignal(event, fresh)
+        if (!control.connected || wifi != WifiPhase.ONLINE) return@LaunchedEffect
+        controller.acceptReading(fresh)
         if (event.registered == true && (event.voice == null ||
                 (event.voice && fresh.snapshot.confirmedVoice == 0))) {
             resolving = true
@@ -420,7 +427,10 @@ internal fun MySims(
             return
         }
         if (diagnose) {
-            DiagnosisPage(sim.name, identity, controller, wifi == WifiPhase.ONLINE) { diagnose = false }
+            val status = LineState(sim.slot, null, null, null)
+            val live = if (wifi == WifiPhase.ONLINE) status.withEvent(identity, event, reading)
+                else status.offline(local ?: cell)
+            DiagnosisPage(sim.name, identity, controller, wifi == WifiPhase.ONLINE, live) { diagnose = false }
             return
         }
     }
@@ -507,6 +517,7 @@ internal fun LineState.offline(reading: OfflineReading?): LineState {
     return copy(blocked = NO_WIFI, registered = live?.registered,
         wifiVoice = live?.wifiVoice, lteVoice = live?.lteVoice, nrVoice = live?.nrVoice,
         offlineLive = live?.registered != null,
+        voiceOrder = reading?.order ?: 0L,
         checkedAt = if (live?.registered != null) reading.at else checkedAt)
 }
 

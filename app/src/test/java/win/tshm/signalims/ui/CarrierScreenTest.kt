@@ -229,6 +229,7 @@ class CarrierScreenTest {
             if (!external && !active) assertTrue(line.quickApply(line.initialSelection()))
             val shown = androidx.compose.runtime.mutableStateOf(line)
             val changing = androidx.compose.runtime.mutableStateOf(checking)
+            val reconnecting = androidx.compose.runtime.mutableStateOf(false)
             val state = ControlState(connected = true, autoCount = 1, lines = mapOf(1 to line))
             val history = VoiceJournal(activity, checkNotNull(sim.identity)).apply {
                 clear()
@@ -261,7 +262,7 @@ class CarrierScreenTest {
                                         }
                                     }
                                 }
-                            } else CarrierEditor(sim, shown.value, state, controller, {}, {}, checking = changing.value, journal = history)
+                            } else CarrierEditor(sim, shown.value, state, controller, {}, {}, checking = changing.value, journal = history, reconnecting = reconnecting.value)
                         }
                     }
                 }
@@ -297,6 +298,11 @@ class CarrierScreenTest {
                 settle()
                 assertNotNull(tag("readOnly"))
                 assertEquals(top, firstRow(), 0.1f)
+                reconnecting.value = true
+                settle()
+                assertNotNull(tag("refreshing"))
+                assertEquals(top, firstRow(), 0.1f)
+                reconnecting.value = false
                 shown.value = line.offline(null)
                 settle()
                 assertNotNull(tag("readOnly"))
@@ -392,6 +398,10 @@ class CarrierScreenTest {
                 assertNull(tag("apply"))
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
                 assertTrue(labels.any { it.text == "Среднее время" })
+                assertTrue(labels.any { it.text.startsWith("Мин.") && it.text.contains("Макс.") })
+                assertTrue(labels.any { it.text.startsWith("Всего ") })
+                assertTrue(labels.any { it.text.startsWith("Wi-Fi ") })
+                assertTrue(labels.any { it.text.startsWith("IMS ") })
                 assertTrue(labels.any { it.text.contains(Regex("[0-9]{1,2}:[0-9]{2}:[0-9]{2}")) })
             }
             if (name == "tools" || name == "edited") {
@@ -431,6 +441,16 @@ class CarrierScreenTest {
                 settle()
                 click(checkNotNull(tag("undoHistory")))
                 assertEquals(beforeClear.prepend(arrived), VoiceJournal(activity, id).entries)
+            }
+            if (name == "day" || name == "cell") {
+                val quick = checkNotNull(tag("quickDiagnosis"))
+                assertTrue(quick.boundsInRoot.bottom in 1f..450f)
+                click(quick)
+                assertNotNull(tag("repeatCheck"))
+                assertNull(tag("apply"))
+                click(checkNotNull(tag("detailBack")))
+                assertNotNull(tag("help-VoLTE"))
+                assertNull(tag("discard"))
             }
             if (name == "tools") {
                 click(checkNotNull(tag("diagnose")))

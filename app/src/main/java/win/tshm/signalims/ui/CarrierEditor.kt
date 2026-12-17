@@ -15,6 +15,8 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.rememberScrollState
@@ -78,8 +80,8 @@ internal val groups get() = listOf(
 )
 
 @Composable
-private fun Section(name: String, help: String, body: @Composable ColumnScope.() -> Unit) {
-    GroupHeading(name) { HelpButton(name, help) }
+private fun Section(name: String, body: @Composable ColumnScope.() -> Unit) {
+    GroupHeading(name) {}
     Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth(), content = body)
     }
@@ -115,7 +117,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     }
     val defaultKeep = if (line.autoPaused || current != null || line.restore != null) line.autoRestore else true
     var keep by remember(proposed, line.profileMissing, defaultKeep) { mutableStateOf(defaultKeep) }
-    var action by remember(line.editBasis(), busy) { mutableStateOf<Action?>(null) }
+    val basis = remember(line) { line.editBasis() }
+    var action by remember(basis, busy) { mutableStateOf<Action?>(null) }
     val ready = !busy && line.blocked == null && line.profileError == null && line.profileBase != null &&
         line.volte != null && line.vowifi != null && !line.conflict
     val edit = !busy && line.editableProfile()
@@ -148,7 +151,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     var showingHistory by remember(journal) { mutableStateOf(false) }
     var disabling by remember { mutableStateOf(false) }
     var returnOffset by remember { mutableIntStateOf(-1) }
-    val detail = (showingHistory && journal != null) || tools
+    val detail = (showingHistory && journal != null) || tools || diagnose
     LaunchedEffect(detail) {
         if (detail) return@LaunchedEffect
         val target = returnOffset
@@ -168,7 +171,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     }
     if (disabling) DisableRestoreDialog(controller) { disabling = false }
     if (diagnose && sim.identity != null) {
-        DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !checking) { diagnose = false }
+        DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !reconnecting, line) { diagnose = false }
         return
     }
     if (tools) {
@@ -233,8 +236,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("options").verticalScroll(scroll).padding(horizontal = 16.dp)) {
             VoiceHeader(sim, line, busy, waiting, checking, refresh, resolving,
-                if (journal == null) null else ({ returnOffset = scroll.value; showingHistory = true }))
-            if (!checking && (busy || waiting)) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                if (journal == null) null else ({ returnOffset = scroll.value; showingHistory = true }),
+                refreshing = !checking && (busy || waiting))
             if (line.externalProfile) {
                 Text(localized(R.string.editor_another_app_changed_these_settings_read, "Настройки изменены другим приложением. Доступен только просмотр."),
                     Modifier.padding(12.dp), style = t.bodyMedium, color = c.onSurfaceVariant)
@@ -269,7 +272,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
             val language = win.tshm.signalims.appLanguage()
             for ((title, options) in remember(language) { groups }) {
                 val readOnly = line.blocked == NO_WIFI && Option.LTE in options
-                GroupHeading(title) {
+                GroupHeading(if (readOnly) null else title, leading = {
                     if (readOnly) {
                         Surface(shape = RoundedCornerShape(50), color = c.secondaryContainer,
                             contentColor = c.onSecondaryContainer, modifier = Modifier.widthIn(max = 160.dp).testTag("readOnly")) {
@@ -282,10 +285,19 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                             }
                         }
                     }
-                    GroupHelp(title, options, readOnly)
+                }) {
+                    if (Option.LTE in options && sim.identity != null) {
+                        TextButton(onClick = { returnOffset = scroll.value; diagnose = true },
+                            modifier = Modifier.testTag("quickDiagnosis").widthIn(max = 174.dp),
+                            enabled = !busy && !waiting) {
+                            Text(localized(R.string.self_check, "Самодиагностика"), style = t.labelLarge)
+                        }
+                    } else if (line.externalProfile) GroupHelp(title, options, readOnly)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    val rows = if (line.externalProfile) options else options.filterNot { it == Option.FOUR_LTE }
+                    val rows = remember(options, line.externalProfile) {
+                        if (line.externalProfile) options else options.filterNot { it == Option.FOUR_LTE }
+                    }
                     for ((i, option) in rows.withIndex()) {
                         val on = draft and option.bit != 0
                         val pending = (draft xor mask) and option.bit != 0
@@ -313,11 +325,12 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                         val bottom = if (i == rows.lastIndex) 24.dp else 6.dp
                         val tone = if (active) c.primary.copy(alpha = 0.17f).compositeOver(c.surfaceContainer)
                             else c.surfaceContainer
+                        // Read the animation in the draw phase. Only the changing rows repaint.
                         val background = if (option.bit and 7 != 0 && hasReading)
-                            animateColorAsState(tone, tween(240), label = "voice background").value else tone
+                            animateColorAsState(tone, tween(200), label = "voice background") else null
                         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(top, top, bottom, bottom),
-                            color = background) {
-                            Box {
+                            color = if (background == null) tone else Color.Transparent) {
+                            Box(if (background == null) Modifier else Modifier.drawBehind { drawRect(background.value) }) {
                                 if (line.externalProfile) {
                                     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(option.title, Modifier.weight(1f), style = t.titleMedium)
@@ -327,7 +340,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                                     NetworkLabel(draft, initial, edit) { draft = it }
                                 } else SettingRow(option.title, subtitle, on,
                                     edit && (option != Option.CROSS || hasSecondSim || on),
-                                    changed = (draft xor initial) and option.bit != 0, active = active) {
+                                    changed = (draft xor initial) and option.bit != 0, active = active,
+                                    help = { option.explanation }) {
                                     draft = option.toggle(draft, it)
                                 }
                             }
@@ -335,13 +349,13 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                     }
                 }
             }
-            if (!line.externalProfile || line.autoRestore) Section(localized(R.string.boot_after_restart, "После перезагрузки"), if (current == null) PERSIST_HELP else AUTO_HELP) {
+            if (!line.externalProfile || line.autoRestore) Section(localized(R.string.boot_after_restart, "После перезагрузки")) {
                 if (!line.externalProfile && current == null && ((target != null && !nativeAlreadyOn) || line.restore == null)) {
                     SettingRow(localized(R.string.restore_apply_automatically, "Применять автоматически"), when {
                         settingsOnly -> localized(R.string.editor_available_after_applying_settings, "Доступно после успешного применения")
                         keep -> localized(R.string.restore_via_wi_fi_and_wireless_debugging, "Через Wi-Fi и беспроводную отладку")
                         else -> localized(R.string.editor_do_not_reapply, "Не применять повторно")
-                    }, keep && !settingsOnly, edit && !settingsOnly) { keep = it }
+                    }, keep && !settingsOnly, edit && !settingsOnly, help = { PERSIST_HELP }) { keep = it }
                 } else AutoRestore(sim, line, busy || line.blocked == NO_WIFI, controller)
                 if (line.autoRestore) sim.identity?.let { LastRestore(it) }
             }
@@ -386,7 +400,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                             Text(if (draft == 0) localized(R.string.editor_select_at_least_one_feature, "Выберите хотя бы одну функцию") else if (nativeAlreadyOn) localized(R.string.editor_already_enabled_in_android, "Уже включено в Android") else localized(R.string.editor_cannot_change_this_setting, "Изменение недоступно"), Modifier.weight(1f), style = t.bodyMedium)
                         } else Button(onClick = {
                             val live = controller.state.value
-                            if (live.busy || !live.connected || live.lines[sim.subId]?.editBasis() != line.editBasis()) return@Button
+                            if (live.busy || !live.connected || live.lines[sim.subId]?.editBasis() != basis) return@Button
                             if (narrow) {
                                 submitted = true
                                 controller.unlock(sim.subId, line, Plan.session(available), keep, true)
@@ -445,7 +459,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         confirmButton = {
             TextButton(onClick = {
                 val live = controller.state.value
-                if (live.connected && !live.busy && live.lines[sim.subId]?.editBasis() == line.editBasis()) {
+                if (live.connected && !live.busy && live.lines[sim.subId]?.editBasis() == basis) {
                     submitted = true
                     when (decision) {
                         Action.ROLLBACK -> if (ready) {
@@ -498,6 +512,7 @@ private fun NetworkLabel(draft: Int, initial: Int, enabled: Boolean, change: (In
         title = { Text(title) },
         text = {
             Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
+                Text(Option.FOUR_G.explanation, style = t.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
                 for ((value, label) in choices) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
                         .selectable(selected == value, role = Role.RadioButton, onClick = {
