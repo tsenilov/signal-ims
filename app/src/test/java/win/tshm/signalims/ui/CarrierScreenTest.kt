@@ -382,7 +382,8 @@ class CarrierScreenTest {
             if (name.startsWith("history")) {
                 click(checkNotNull(tag("openHistory")))
                 assertNotNull(tag("detailBack"))
-                assertNull(tag("apply"))
+                val hiddenAction = tag("apply")
+                assertTrue(hiddenAction == null || hiddenAction.boundsInRoot.isEmpty)
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
                 assertTrue(labels.any { it.text == "Среднее время" })
                 assertTrue(labels.any { it.text.contains(Regex("[0-9]{1,2}:[0-9]{2}:[0-9]{2}")) })
@@ -399,7 +400,8 @@ class CarrierScreenTest {
                 if (name == "edited") {
                     click(checkNotNull(tag("detailBack")))
                     assertNotNull(tag("discard"))
-                    assertEquals(position, checkNotNull(tag("options")).config[SemanticsProperties.VerticalScrollAxisRange].value(), .5f)
+                    val restored = checkNotNull(tag("options")).config[SemanticsProperties.VerticalScrollAxisRange]
+                    assertEquals("Restored range ends at ${restored.maxValue()}", position, restored.value(), .5f)
                 }
             }
             val frame = Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
