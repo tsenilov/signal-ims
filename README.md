@@ -1,0 +1,68 @@
+<p align="center"><a href="README.ru.md">Русский</a>　·　<strong>English</strong></p>
+
+![signal-ims · VoLTE, VoWiFi, VoNR](docs/media/signal.svg)
+
+<h3 align="center">Which network can carry your next call?</h3>
+
+<p align="center">Check IMS registration and manage voice calling on each SIM.<br>Built for Android in Kotlin and Jetpack Compose. No root or Shizuku required.</p>
+
+<p align="center"><strong>0.10.3 alpha</strong>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
+
+<p align="center">
+  <img src="docs/media/wifi-en.png" width="31%" alt="Wi-Fi calling available with the VoWiFi row highlighted">
+  &nbsp;
+  <img src="docs/media/lte-en.png" width="31%" alt="Wi-Fi off. Android confirms voice over LTE and editing is locked">
+  &nbsp;
+  <img src="docs/media/tour-en.gif" width="31%" alt="Animated walkthrough of handover, changing a setting and discarding the edit">
+</p>
+
+<p align="center"><a href="docs/media/tour-en.mp4">Watch the 13-second screencast · MP4</a>　·　<a href="docs/media/wifi-en.png">Wi-Fi</a>　·　<a href="docs/media/lte-en.png">LTE</a></p>
+
+*Recorded from the app’s Compose interface using a simulated SIM and network events. The last panel shows an edit being discarded.*
+
+## Read the status at a glance
+
+A switch shows what you selected for the SIM. A check mark shows which voice service Android currently reports as available. Both switches can be on while only one row has a check mark.
+
+| What you see | What it means |
+| --- | --- |
+| **Voice over Wi-Fi** | Android reports IMS voice over Wi-Fi. |
+| **Voice over 4G** | Android reports IMS voice over LTE. |
+| **IMS registered** | The SIM is registered. There is no confirmation of a specific voice service yet. |
+| **Checks paused** | A fresh reading is unavailable. Reopen on Wi-Fi with wireless debugging enabled. |
+
+On supported devices the open app can follow the switch to LTE when Wi-Fi drops. If you start the app offline, Android may withhold IMS events. Editing requires a connection.
+
+## Try it on your phone
+
+**Explore first.** Tap the information icon and choose **Demo mode** to try the controls with sample SIMs. Demo mode leaves the phone’s calling settings untouched.
+
+1. **Pair once.** Grant phone access, connect to trusted Wi-Fi and open **Wireless debugging** in Android’s developer options. Choose pairing by code. Keep the dialog open and enter the six digits in the signal-ims notification.
+2. **Choose a SIM.** Review VoLTE, VoWiFi and VoNR. Roaming and calls using a second SIM are separate choices. Check your plan before enabling them.
+3. **Tap Apply.** Review the changes, confirm and wait for the registration card to refresh. Service may pause briefly. Avoid changing the profile during a call.
+4. **Choose what happens after restart.** With **Apply automatically** enabled, Android schedules a bounded restore task after the first unlock. Reapplying a profile requires Wi-Fi and paired wireless debugging. Check the last result under **After restart**.
+
+> [!IMPORTANT]
+> Carrier support and provisioning still matter. The app can change Android’s local carrier configuration on compatible builds. It cannot activate a service on your account. Android 12 is the installation minimum. The instrumentation path requires Android 14 or later and may be restricted by your firmware. VoNR also needs a compatible 5G standalone network.
+
+## Keep control of your settings
+
+- **Undo changes before uninstalling.** Open **Connection and diagnostics → Restore carrier settings** for each modified SIM. Check the result before clearing app data or switching signing keys.
+- **Limit access.** Wireless debugging gives the paired client elevated shell access. Use a trusted network. To revoke access, forget the pairing in Android and turn off wireless debugging. This also prevents unattended reapplication.
+- **Keep data local.** The app discovers debugging services on the local network and connects to the phone itself. It stores the pairing identity and recovery state locally. This build has no analytics, update server or background installer.
+
+## Build
+
+Use JDK 17, Android SDK Platform 36 and Build Tools 36.0.0. Set the SDK location in Android Studio or through `ANDROID_HOME`. On macOS or Linux, run this command from the repository root.
+
+```sh
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. This is a source preview. It does not check GitHub for updates. Keep the same signing key to install subsequent builds over your existing app.
+
+**Contributing a test report?** Include the Android version, the steps you took and the status shown. Remove phone numbers, subscriber IDs, pairing codes and network details. Never attach a raw device dump.
+
+[How IMS is observed](app/src/main/java/win/tshm/signalims/control/LiveIms.kt) · [Boot restore](app/src/main/java/win/tshm/signalims/control/BootRestore.kt) · [Carrier artwork sources](CARRIERS.md)
+
+Inspired by [Pixel IMS](https://github.com/TakaiSaisei/pixel_ims). Independent project. Carrier marks belong to their respective owners.
