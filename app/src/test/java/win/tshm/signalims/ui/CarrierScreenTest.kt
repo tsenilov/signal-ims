@@ -513,6 +513,10 @@ class CarrierScreenTest {
                 assertNotNull(tag("diagnosisResult"))
                 assertNotNull(tag("repeatCheck"))
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                val heading = nodes().first { node ->
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Самодиагностика" }
+                }
+                assertTrue("Header must fit one line", heading.boundsInRoot.height <= 44f)
                 assertTrue(labels.any { it.text == "Проверить заново" })
                 assertTrue(labels.any { it.text == "5G NSA + SA" })
                 assertTrue(labels.any { "только что" in it.text })

@@ -126,8 +126,15 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
     // Keep both the title and action readable at large font sizes and in
     // languages where these labels cannot share one line.
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val width = maxWidth.value / androidx.compose.ui.platform.LocalDensity.current.fontScale
-        val inline = width >= 400 && title.length <= 16 && again.length <= 17
+        val measure = androidx.compose.ui.text.rememberTextMeasurer()
+        val type = MaterialTheme.typography
+        val inline = with(androidx.compose.ui.platform.LocalDensity.current) {
+            val heading = if (fontScale > 1.15f) type.titleMedium else type.titleLarge
+            val labels = measure.measure(title, heading, softWrap = false).size.width +
+                measure.measure(again, type.labelLarge, softWrap = false).size.width
+            // Page padding, back button, gap, action padding, icon and spacer.
+            labels + (16 + 48 + 12 + 32 + 20 + 6).dp.roundToPx() <= constraints.maxWidth
+        }
         DetailPage(title, back, action = { if (inline) check() }) {
             if (!inline) Box(Modifier.align(Alignment.End)) { check() }
             if (loading && result == null) Text(checking, Modifier.semantics {
