@@ -315,7 +315,8 @@
     <string name="update_downloaded_1">"डाउनलोड %1$s%%"</string>
     <string name="update_allow_installs_from_signal_ims_in">"Android सेटिंग में signal-ims से इंस्टॉल करने की अनुमति दें।"</string>
     <string name="update_open_permission_settings">"अनुमति सेटिंग्स खोलें"</string>
-    <string name="update_install_1">"%1$s स्थापित करें"</string>
+    <string name="update_install_1">"%1$s पर अपडेट करें"</string>
+    <string name="update_sim_busy_retry">"सिम अभी व्यस्त है। थोड़ी देर बाद फिर से इंस्टॉल करें।"</string>
     <string name="update_wait_for_the_sim_operation_to">"सिम ऑपरेशन खत्म होने के लिए प्रतीक्षा करें।"</string>
     <string name="update_download_over_wi_fi">"Wi-Fi से अपने आप डाउनलोड करें"</string>
     <string name="update_github_source">"पुष्टि के बाद इंस्टॉल करें"</string>

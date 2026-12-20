@@ -1,0 +1,7 @@
+<resources>
+    <string name="diagnosis_last_lte">上次检查 VoLTE</string>
+    <string name="diagnosis_lte_past">当时的网络不支持 VoLTE。</string>
+    <string name="diagnosis_last_wifi">上次 VoWiFi 连接被拒绝</string>
+    <string name="diagnosis_show_codes">显示网络代码</string>
+    <string name="diagnosis_hide_codes">隐藏网络代码</string>
+</resources>

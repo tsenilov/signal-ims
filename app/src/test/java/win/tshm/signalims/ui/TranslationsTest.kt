@@ -12,11 +12,13 @@ class TranslationsTest {
     private val xml = DocumentBuilderFactory.newInstance().newDocumentBuilder()
 
     private fun strings(dir: String): Map<String, String> {
-        val nodes = xml.parse(File(res, "$dir/strings.xml")).getElementsByTagName("string")
-        return (0 until nodes.length).associate { i ->
-            val item = nodes.item(i) as Element
-            item.getAttribute("name") to item.textContent.trim('"')
-        }
+        return listOf("strings.xml", "diagnostics119.xml").flatMap { file ->
+            val nodes = xml.parse(File(res, "$dir/$file")).getElementsByTagName("string")
+            (0 until nodes.length).map { i ->
+                val item = nodes.item(i) as Element
+                item.getAttribute("name") to item.textContent.trim('"')
+            }
+        }.toMap()
     }
 
     @Test fun decimalKeyboardsRetainLeadingZerosAndRejectNonDigits() {

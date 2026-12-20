@@ -1,0 +1,7 @@
+<resources>
+    <string name="diagnosis_last_lte">Pemeriksaan VoLTE terakhir</string>
+    <string name="diagnosis_lte_past">Jaringan tidak mendukung VoLTE saat itu.</string>
+    <string name="diagnosis_last_wifi">Penolakan VoWiFi terakhir</string>
+    <string name="diagnosis_show_codes">Tampilkan kode jaringan</string>
+    <string name="diagnosis_hide_codes">Sembunyikan kode jaringan</string>
+</resources>

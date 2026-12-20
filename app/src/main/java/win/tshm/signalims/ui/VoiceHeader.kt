@@ -168,7 +168,8 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     resolving -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
                     ready -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
                     watching && !expired -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
-                    line.registered == false && findings.any -> findings.reasons()
+                    line.registered == false && findings.any -> findings.summary(
+                        staleFinding(findings.lteAt), staleFinding(findings.wifiAt))
                     line.registered == true && (line.lteVoice == null || line.wifiVoice == null) ->
                         localized(R.string.voice_unconfirmed, "Голос не подтверждён")
                     line.registered == true -> localized(R.string.voice_voice_unavailable, "Голос пока недоступен")
@@ -195,14 +196,6 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     if (time != null && caption.endsWith(time))
                         addStyle(timeStyle, caption.length - time.length, caption.length)
                 }, style = t.bodyMedium)
-                if (findings.any && line.registered == false && !checking && !resolving) {
-                    val lte = findingLabel(findings.lteAt)
-                    val wifi = findingLabel(findings.wifiAt)
-                    val stamps = listOfNotNull(lte.takeIf { it.isNotEmpty() }?.let { "VoLTE · $it" },
-                        wifi.takeIf { it.isNotEmpty() }?.let { "VoWiFi · $it" })
-                    if (stamps.isNotEmpty()) Text(stamps.joinToString("\n"), style = t.bodySmall,
-                        color = c.onSurfaceVariant)
-                }
             }
             val help = if (paused) localized(R.string.offline_no_ims,
                 "Нет данных IMS. Сначала откройте приложение с Wi-Fi.") + "\n\n" + IMS_HELP else IMS_HELP

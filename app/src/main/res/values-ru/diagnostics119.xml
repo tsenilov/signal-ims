@@ -1,0 +1,7 @@
+<resources>
+    <string name="diagnosis_last_lte">Последняя проверка VoLTE</string>
+    <string name="diagnosis_lte_past">Сеть не поддерживала VoLTE.</string>
+    <string name="diagnosis_last_wifi">Последний отказ VoWiFi</string>
+    <string name="diagnosis_show_codes">Показать коды сети</string>
+    <string name="diagnosis_hide_codes">Скрыть коды сети</string>
+</resources>

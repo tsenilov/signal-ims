@@ -1,0 +1,7 @@
+<resources>
+    <string name="diagnosis_last_lte">Última comprobación de VoLTE</string>
+    <string name="diagnosis_lte_past">La red no admitía VoLTE.</string>
+    <string name="diagnosis_last_wifi">Último rechazo de VoWiFi</string>
+    <string name="diagnosis_show_codes">Mostrar códigos de red</string>
+    <string name="diagnosis_hide_codes">Ocultar códigos de red</string>
+</resources>

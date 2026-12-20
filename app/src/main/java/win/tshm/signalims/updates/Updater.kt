@@ -50,7 +50,6 @@ internal data class UpdateState(
     val automatic: Boolean = true,
     val hours: Long = 6L,
     val session: Int? = null,
-    val confirmation: Intent? = null,
     val ready: Release? = null,
     val busy: Boolean = false,
     val progress: Int? = null,
@@ -65,6 +64,22 @@ internal object Updater {
     private val data = MutableStateFlow(UpdateState())
     val state = data.asStateFlow()
     private var initialized = false
+
+    // Registered only while the host is resumed. Installer results are
+    // delivered on the main thread. A background worker only checks presence.
+    @Volatile private var confirmationHost: ((Intent) -> Boolean)? = null
+
+    private var deferredConfirmation: Intent? = null
+
+    fun attach(host: (Intent) -> Boolean): () -> Unit {
+        confirmationHost = host
+        deferredConfirmation?.let { action ->
+            deferredConfirmation = null
+            if (!host(action)) report(localized(R.string.installer_cannot_start_installation_check_permissions_and,
+                "Не удалось начать установку. Проверьте разрешение и свободное место."))
+        }
+        return { if (confirmationHost === host) confirmationHost = null }
+    }
 
     @Synchronized fun init(context: Context) {
         if (initialized) return
@@ -165,12 +180,13 @@ internal object Updater {
         return outcome
     }
 
-    suspend fun check(context: Context, manual: Boolean, retry: Boolean = false): CheckResult = withContext(Dispatchers.IO) {
+    suspend fun check(context: Context, manual: Boolean, retry: Boolean = false, onOpen: Boolean = false): CheckResult = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         init(app)
         if (!lock.tryLock()) return@withContext CheckResult.BUSY
         try {
             val settings = data.value
+            if (onOpen && !settings.checkOnOpen(System.currentTimeMillis())) return@withContext CheckResult.OK
             if (!manual && !settings.due(System.currentTimeMillis()) &&
                 !(retry && settings.automatic && settings.failure?.retry(0) == true)) {
                 // A manual read may have finished while this worker was queued.
@@ -179,8 +195,9 @@ internal object Updater {
                 return@withContext CheckResult.OK
             }
             if (data.value.session != null) return@withContext CheckResult.BUSY
+            val feed = GitHubFeed(app, unmeteredOnly = onOpen || !manual)
+            if (onOpen && !feed.canAutoDownload()) return@withContext CheckResult.NO_WIFI
             data.update { it.copy(busy = true, message = null) }
-            val feed = GitHubFeed(app)
             val release = feed.latest()
             val old = data.value.ready
             release.validateListing(BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME, old, installing = false)
@@ -199,13 +216,13 @@ internal object Updater {
                     val job = currentCoroutineContext()
                     feed.download(release) { progress ->
                         job.ensureActive()
-                        if (!manual && !data.value.automatic) throw CancellationException()
+                        if ((!manual || onOpen) && !data.value.automatic) throw CancellationException()
                         data.update { it.copy(progress = progress) }
                     }
                     app.options().edit().putString("ready",release.line).apply()
                 }
                 data.update { it.copy(ready = release, message = localized(R.string.installer_file_and_signature_verified, "Файл и подпись проверены"), progress = null) }
-                if (!cached) notifyReady(app)
+                if (!cached && confirmationHost == null) notifyReady(app)
             }
             record(app, CheckResult.OK)
         } catch (e: CancellationException) {
@@ -228,7 +245,7 @@ internal object Updater {
 
     // Android may still be confirming an update after our process has been recreated.
     // Never start a second installation from the same button while that session exists.
-    private fun pendingInstall(app: Context): Boolean {
+    internal fun pendingInstall(app: Context): Boolean {
         val id = app.options().getInt("session", -1)
         if (id < 0) return false
         val session = app.packageManager.packageInstaller.getSessionInfo(id) ?: return false
@@ -238,10 +255,17 @@ internal object Updater {
 
     // Only UI button handlers call this. A worker cannot install a downloaded release.
     suspend fun install(context: Context, selected: Release) {
-        if (!lock.tryLock()) return
+        // A scheduled check may have won the race with a visible button.
+        // Wait for it and revalidate the exact release the user tapped.
+        lock.lock()
         val app = context.applicationContext
         try {
-            if (!mayInstall(selected, data.value.ready, data.value.session, data.value.busy)) return
+            val current = data.value
+            if (current.session != null) return
+            if (!mayInstall(selected, current.ready, current.session, current.busy)) {
+                report(checkNotNull(explanation(CheckResult.WITHDRAWN)))
+                return
+            }
             if (withContext(Dispatchers.IO) { pendingInstall(app) }) {
                 report(localized(R.string.installer_android_is_already_installing_an_update, "Android уже устанавливает обновление. Проверьте уведомления."))
                 return
@@ -253,7 +277,9 @@ internal object Updater {
             data.update { it.copy(busy = true, message = localized(R.string.installer_preparing_update, "Подготовка обновления…")) }
             withContext(Dispatchers.IO) {
                 try {
+                    ensureActive()
                     selected.verify(app)
+                    ensureActive()
                 } catch (e: java.io.IOException) {
                     throw IllegalArgumentException(e)
                 }
@@ -268,18 +294,23 @@ internal object Updater {
                     failed(app, e)
                     return@withContext
                 }
-                if (!radioLock.tryLock()) {
-                    report(localized(R.string.update_wait_for_the_sim_operation_to, "Дождитесь завершения операции с SIM."))
-                    return@withContext
+                val waiting = localized(R.string.update_wait_for_the_sim_operation_to, "Дождитесь завершения операции с SIM.")
+                val acquired = awaitRadio(radioLock, onWaiting = { report(waiting) }) {
+                    if (pendingInstall(app) || data.value.session != null) {
+                        report(localized(R.string.installer_android_is_already_installing_an_update, "Android уже устанавливает обновление. Проверьте уведомления."))
+                    } else if (data.value.ready != selected) {
+                        report(checkNotNull(explanation(CheckResult.WITHDRAWN)))
+                    } else {
+                        check(app.packageManager.canRequestPackageInstalls())
+                        report(localized(R.string.installer_preparing_update, "Подготовка обновления…"))
+                        commit(app, selected)
+                    }
                 }
-                try {
-                    ensureActive()
-                    commit(app, selected)
-                } finally {
-                    radioLock.unlock()
-                }
+                if (!acquired) report(localized(R.string.update_sim_busy_retry, "SIM всё ещё занята. Повторите установку позже."))
             }
         } catch (e: CancellationException) {
+            if (data.value.session == null)
+                report(localized(R.string.installer_installation_cancelled, "Установка отменена."))
             throw e
         } catch (_: IllegalArgumentException) {
             discard(app)
@@ -292,20 +323,20 @@ internal object Updater {
         }
     }
 
-    fun takeConfirmation(expected: Intent): Boolean {
-        val current = data.value
-        return current.confirmation === expected &&
-            data.compareAndSet(current, current.copy(confirmation = null))
-    }
-
     fun result(app: Context, id: Int, status: Int, action: Intent?) {
         init(app)
         if (id < 0 || app.options().getInt("session", -1) != id) return
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION && action != null) {
-            data.update { it.copy(session = id, confirmation = action, message = localized(R.string.installer_android_needs_your_confirmation, "Android запрашивает подтверждение.")) }
-            notifyReady(app, action)
+            data.update { it.copy(session = id, message = localized(R.string.installer_android_needs_your_confirmation, "Android запрашивает подтверждение.")) }
+            // Exactly one route. Never launch an Activity and also post a
+            // second copy of the same confirmation in the notification shade.
+            if (confirmationHost?.invoke(action) != true && !notifyReady(app, action)) {
+                // Notifications may be disabled. Consume this once on resume.
+                deferredConfirmation = action
+            }
             return
         }
+        deferredConfirmation = null
         app.options().edit().remove("session").apply()
         app.getSystemService(NotificationManager::class.java)?.cancel(NOTICE)
         val message = when (status) {
@@ -315,10 +346,12 @@ internal object Updater {
             PackageInstaller.STATUS_FAILURE_STORAGE -> localized(R.string.installer_not_enough_space_to_update, "Для обновления не хватает места.")
             else -> localized(R.string.installer_android_did_not_finish_installing_check, "Android не завершил установку. Проверьте обновления.")
         }
-        data.update { it.copy(session = null, confirmation = null, message = message) }
+        data.update { it.copy(session = null, message = message) }
     }
 
-    private fun commit(app: Context, release: Release) {
+    private suspend fun commit(app: Context, release: Release) {
+        val job = currentCoroutineContext()
+        job.ensureActive()
         val installer = app.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(PACKAGE)
@@ -329,37 +362,44 @@ internal object Updater {
         try {
             installer.openSession(id).use { session ->
                 session.openWrite("base.apk",0,release.size).use { output ->
-                    release.file(app).inputStream().use { release.stream(it,output) }
+                    release.file(app).inputStream().use { release.stream(it,output) { job.ensureActive() } }
                     session.fsync(output)
                 }
                 val result = PendingIntent.getBroadcast(app,id,Intent(app, InstallResult::class.java).putExtra(SESSION_KEY, id),
                     PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 check(app.options().edit().putInt("session", id).commit())
+                app.getSystemService(NotificationManager::class.java)?.cancel(NOTICE)
+                job.ensureActive()
                 data.update { it.copy(session = id, message = localized(R.string.installer_installing_1, "Установка ${release.version}…", release.version)) }
+                job.ensureActive()
                 session.commit(result.intentSender)
             }
         } catch (e: Exception) {
-            data.update { it.copy(session = null, confirmation = null) }
+            data.update { it.copy(session = null) }
             app.options().edit().remove("session").apply()
             runCatching { installer.abandonSession(id) }
             throw e
         }
     }
 
-    fun notifyReady(app: Context, action: Intent? = null) {
-        val nm = app.getSystemService(NotificationManager::class.java) ?: return
-        if (!nm.areNotificationsEnabled()) return
+    private fun notifyReady(app: Context, action: Intent? = null): Boolean {
+        val nm = app.getSystemService(NotificationManager::class.java) ?: return false
+        if (!nm.areNotificationsEnabled()) return false
         val destination = action ?: Intent(app, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val open = PendingIntent.getActivity(app,NOTICE,destination,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val flags = if (action == null) PendingIntent.FLAG_UPDATE_CURRENT else
+            PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_CANCEL_CURRENT
+        val open = PendingIntent.getActivity(app, NOTICE, destination, PendingIntent.FLAG_IMMUTABLE or flags)
         nm.createNotificationChannel(NotificationChannel(CHANNEL,localized(R.string.update_updates, "Обновления"),NotificationManager.IMPORTANCE_DEFAULT))
-        try {
+        if (nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
+        return try {
             nm.notify(NOTICE, Notification.Builder(app,CHANNEL).setSmallIcon(R.drawable.ic_signal_monochrome)
                 .setOnlyAlertOnce(true)
                 .setContentTitle(localized(R.string.installer_signal_ims_update_available, "Доступно обновление signal-ims"))
                 .setContentText(if (action == null) localized(R.string.installer_open_the_app_to_install, "Откройте приложение для установки") else localized(R.string.installer_confirm_installation_in_android, "Подтвердите установку в Android"))
                 .setContentIntent(open).setAutoCancel(true).setLocalOnly(true).build())
-        } catch (_: SecurityException) { }
+            true
+        } catch (_: SecurityException) { false }
     }
 }
 

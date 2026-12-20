@@ -6,11 +6,14 @@ import win.tshm.signalims.R
 import win.tshm.signalims.control.*
 import win.tshm.signalims.localized
 
-internal fun NetworkFindings.reasons(codes: Boolean = false): String = buildList {
-    if (noLteVoice) add(localized(R.string.no_voice_lte, "VoLTE недоступен в текущей сети.") +
-        if (codes) " (VOPS_NOT_SUPPORTED)" else "")
-    if (wifiUnknown) add(localized(R.string.no_voice_wifi, "При подключении VoWiFi сеть не распознала абонента.") +
-        if (codes) " (IWLAN_USER_UNKNOWN)" else "")
+// The compact card describes the present network only. Historical rejections
+// and their timestamps remain available under Diagnosis.
+internal fun NetworkFindings.summary(oldLte: Boolean, oldWifi: Boolean): String = buildList {
+    val stale = localized(R.string.no_fresh_result, "Нет свежих данных")
+    if (noLteVoice) add(if (oldLte) "VoLTE · $stale"
+        else localized(R.string.no_voice_lte, "VoLTE недоступен в текущей сети."))
+    if (wifiUnknown) add(if (oldWifi) "VoWiFi · $stale"
+        else localized(R.string.no_voice_wifi, "При подключении VoWiFi сеть не распознала абонента."))
 }.joinToString("\n")
 
 internal fun LineState.enabledCalls(): Int =
@@ -19,8 +22,8 @@ internal fun LineState.enabledCalls(): Int =
 
 // Only update a stale label at the age boundary. This timer does not touch the radio.
 @Composable
-internal fun findingLabel(at: Long?): String {
-    if (at == null) return ""
+internal fun staleFinding(at: Long?): Boolean {
+    if (at == null) return true
     var old by remember(at) { mutableStateOf(isOldFinding(at, System.currentTimeMillis())) }
     LaunchedEffect(at) {
         if (!old) {
@@ -28,11 +31,18 @@ internal fun findingLabel(at: Long?): String {
             old = true
         }
     }
+    return old
+}
+
+@Composable
+internal fun findingLabel(at: Long?, old: Boolean): String {
+    val stale = localized(R.string.no_fresh_result, "Нет свежих данных")
+    if (at == null) return stale
     val time = sampleTime(at)
     if (!old) return time
     val date = android.text.format.DateFormat.getDateFormat(androidx.compose.ui.platform.LocalContext.current)
-    return date.format(java.util.Date(at)) + " " + time + " · " +
-        localized(R.string.no_fresh_result, "Нет свежих данных")
+    val day = if (android.text.format.DateUtils.isToday(at)) "" else date.format(java.util.Date(at)) + " "
+    return "$day$time · $stale"
 }
 
 internal fun Diagnosis.canContactCarrier() = issue == null && !paused && voice?.registered == false &&

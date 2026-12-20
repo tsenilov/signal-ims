@@ -51,13 +51,31 @@ class NetworkFindingsTest {
         assertEquals(NetworkFindings(true, lteAt = failed.network.lteAt), failed.network.forCalls(1))
         assertEquals(NetworkFindings(false, true, wifiAt = failed.network.wifiAt), failed.network.forCalls(2))
         assertFalse(failed.network.forCalls(0).any)
-        assertTrue(failed.advice()!!.contains("VOPS_NOT_SUPPORTED"))
-        assertTrue(failed.advice()!!.contains("IWLAN_USER_UNKNOWN"))
-        val unspecified = failed.copy(network = NetworkFindings()).advice()!!
-        assertFalse(unspecified.contains("IWLAN"))
-        assertTrue(unspecified.contains("Android"))
+        assertFalse(failed.advice()!!.contains("VOPS_NOT_SUPPORTED"))
+        assertFalse(failed.advice()!!.contains("IWLAN_USER_UNKNOWN"))
+        assertFalse(failed.copy(network = NetworkFindings()).supportText().contains("IWLAN"))
         assertFalse(failed.copy(allowed = 0).advice()!!.contains("IWLAN"))
         assertFalse(failed.copy(issue = DiagnosticIssue.OFFLINE).advice()!!.contains("IWLAN"))
+    }
+
+    @Test fun compactCardDoesNotPresentHistoricRejectionsAsCurrent() {
+        val mixed = failed.network.summary(oldLte = false, oldWifi = true)
+        assertTrue("VoLTE недоступен" in mixed)
+        assertTrue("VoWiFi · Нет свежих данных" in mixed)
+        assertFalse("не распознала" in mixed)
+        val old = failed.network.summary(oldLte = true, oldWifi = true)
+        assertFalse("недоступен" in old)
+        assertFalse("не распознала" in old)
+        assertTrue("не распознала" in failed.network.summary(oldLte = false, oldWifi = false))
+    }
+
+    @Test fun newerReadingReplacesFailureEvidenceAndRespectsEnabledCalls() {
+        val line = LineState(0, true, true, false, voiceOrder = 20)
+        assertFalse(failed.withVoice(first, line).network.any)
+        val lteOnly = failed.copy(vowifi = false).withVoice(first, line.copy(findings = failed.network))
+        assertTrue(lteOnly.network.noLteVoice)
+        assertFalse(lteOnly.network.wifiUnknown)
+        assertFalse(lteOnly.supportText().contains("IWLAN"))
     }
 
     @Test fun successSupersedesBothReasons() {
@@ -98,7 +116,9 @@ class NetworkFindingsTest {
         assertEquals(failed.network, fresh.network)
         assertEquals(2000L, fresh.at)
         assertNull(row.recentDiagnosis(second, null, 200, 3))
-        assertNull(row.recentDiagnosis(first, null, 15_101L, 3))
+        assertEquals(fresh, row.recentDiagnosis(first, null, 600_099L, 3))
+        assertNull(row.recentDiagnosis(first, null, 600_100L, 3))
+        assertNull(row.recentDiagnosis(first, null, 99L, 3))
         assertNull(row.recentDiagnosis(first, LiveIms(first, true, Bearer.WIFI, true, 2500L, 9), 120, 3))
         assertNull(row.copy(blocked = NO_WIFI).recentDiagnosis(first, null, 130, 3))
     }

@@ -15,7 +15,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.Job
+import win.tshm.signalims.updates.UpdateState
+import win.tshm.signalims.updates.checkOnOpen
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -27,7 +36,7 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun UpdatePanel(radioBusy: Boolean, about: () -> Unit) {
+internal fun UpdatePanel(about: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by Updater.state.collectAsStateWithLifecycle()
@@ -36,52 +45,50 @@ internal fun UpdatePanel(radioBusy: Boolean, about: () -> Unit) {
     fun notificationsEnabled() = context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
     var notices by remember { mutableStateOf(notificationsEnabled()) }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notices = it }
-    val confirmation = state.confirmation
-    LifecycleResumeEffect(confirmation) {
+    var task by remember { mutableStateOf<Job?>(null) }
+    LifecycleResumeEffect(context) {
         notices = notificationsEnabled()
         permitted = context.packageManager.canRequestPackageInstalls()
-        if (confirmation != null && Updater.takeConfirmation(confirmation)) {
-            if (!context.openSettings(confirmation)) {
-                Updater.report(localized(R.string.update_open_the_android_notification_to_finish, "Откройте уведомление Android для завершения установки."))
-            }
+        val detach = Updater.attach { context.openSettings(it) }
+        onPauseOrDispose {
+            detach()
+            // Never queue an installation for a later visit to the app.
+            task?.cancel()
         }
-        onPauseOrDispose { }
     }
     val ready = state.ready
     val installing = state.session != null
-    val idle = !installing && !state.busy
-    val canInstall = idle && permitted && !radioBusy
+    val preparing = task != null && !installing
+    val idle = !installing && !state.busy && !preparing
     fun install() {
-        if (ready != null && canInstall) scope.launch { Updater.install(context, ready) }
+        if (ready == null || !idle || !permitted || task != null) return
+        expanded = true
+        val requestJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            Updater.install(context, ready)
+        }
+        task = requestJob
+        requestJob.invokeOnCompletion { if (task === requestJob) task = null }
+        requestJob.start()
     }
-    if (ready != null && canInstall) {
-        FilledTonalButton(onClick = { expanded = true },
-            contentPadding = PaddingValues(horizontal = 14.dp)) { Text(localized(R.string.update_update, "Обновление")) }
-    } else if (ready != null || installing || state.progress != null) {
-        TextButton(onClick = { expanded = true }) {
-            Text(when {
-                installing -> localized(R.string.update_installing, "Установка…")
-                state.progress != null -> "${state.progress}%"
-                else -> localized(R.string.update_update, "Обновление")
-            })
+    fun details() {
+        expanded = true
+        if (state.checkOnOpen(System.currentTimeMillis())) {
+            scope.launch { Updater.check(context, manual = true, onOpen = true) }
         }
     }
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, localized(R.string.update_app_menu, "Меню приложения")) }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text(localized(R.string.update_updates, "Обновления")) }, onClick = { menu = false; expanded = true })
-            DropdownMenuItem(text = { Text(localized(R.string.update_about, "О приложении")) }, onClick = { menu = false; about() })
-        }
+    fun close() {
+        task?.cancel()
+        expanded = false
     }
+    UpdateHeader(state, permitted, ::install, ::details, about)
     if (!expanded) return
     AlertDialog(
-        onDismissRequest = { expanded = false },
+        onDismissRequest = ::close,
         title = { Text(localized(R.string.update_updates, "Обновления")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("signal-ims · ${BuildConfig.VERSION_NAME} · GitHub Releases", style = MaterialTheme.typography.titleMedium)
-                if (ready != null && !installing) {
+                if (ready != null && (!permitted || preparing) && !installing) {
                     Text(localized(R.string.update_new_version_1, "Новая версия · ${ready.version}", ready.version), color = MaterialTheme.colorScheme.primary)
                 }
                 if (!idle) {
@@ -91,18 +98,25 @@ internal fun UpdatePanel(radioBusy: Boolean, about: () -> Unit) {
                         Text(localized(R.string.update_downloaded_1, "Загружено $progress%", progress))
                     } else LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
-                state.message?.let { Text(it,style = MaterialTheme.typography.bodyMedium) }
+                state.message?.takeUnless { ready != null && idle &&
+                    it == localized(R.string.installer_file_and_signature_verified, "Файл и подпись проверены") }?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium)
+                }
                 if (ready != null && idle && !permitted) {
                     Text(localized(R.string.update_allow_installs_from_signal_ims_in, "Разрешите установку из signal-ims в настройках Android."))
                     Button(onClick = { Updater.permission(context) },modifier = Modifier.fillMaxWidth()) {
                         Text(localized(R.string.update_open_permission_settings, "Открыть разрешение"))
                     }
                 } else if (ready != null && idle) {
-                    Button(onClick = { install() }, enabled = canInstall, modifier = Modifier.fillMaxWidth()) {
-                        Text(localized(R.string.update_install_1, "Установить ${ready.version}", ready.version))
+                    Button(onClick = ::install, modifier = Modifier.fillMaxWidth()) {
+                        Text(localized(R.string.update_install_1, "Обновить до ${ready.version}", ready.version))
                     }
                 }
-                if (radioBusy && ready != null) Text(localized(R.string.update_wait_for_the_sim_operation_to, "Дождитесь завершения операции с SIM."))
+                if (preparing || installing) return@Column
+                if (ready == null && idle) {
+                    OutlinedButton(onClick = { scope.launch { Updater.check(context, true) } },
+                        modifier = Modifier.fillMaxWidth()) { Text(localized(R.string.update_check_now, "Проверить сейчас")) }
+                }
                 TextButton(onClick = {
                     val tag = ready?.version ?: BuildConfig.VERSION_NAME
                     val page = win.tshm.signalims.updates.releasePage(tag)
@@ -126,8 +140,6 @@ internal fun UpdatePanel(radioBusy: Boolean, about: () -> Unit) {
                         Text(localized(R.string.update_enable_notifications, "Включить уведомления"))
                     }
                 }
-                OutlinedButton(onClick = { scope.launch { Updater.check(context, true) } },
-                    enabled = idle, modifier = Modifier.fillMaxWidth()) { Text(localized(R.string.update_check_now, "Проверить сейчас")) }
                 val format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM)
                 if (state.failure != null && state.attempted > 0) {
                     Text(localized(R.string.update_attempt, "Последняя попытка") + " · " +
@@ -138,6 +150,60 @@ internal fun UpdatePanel(radioBusy: Boolean, about: () -> Unit) {
                     format.format(Date(state.last)), style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = { expanded = false }) { Text(localized(R.string.editor_close, "Закрыть")) } },
+        confirmButton = {
+            TextButton(onClick = ::close) {
+                Text(if (preparing) localized(R.string.pair_cancel, "Отменить") else localized(R.string.editor_close, "Закрыть"))
+            }
+        },
     )
+}
+
+@Composable
+internal fun UpdateHeader(
+    state: UpdateState,
+    permitted: Boolean,
+    install: () -> Unit,
+    details: () -> Unit,
+    about: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val ready = state.ready
+    val available = ready != null && state.session == null && !state.busy
+    val label = when {
+        state.session != null -> localized(R.string.update_installing, "Установка…")
+        state.progress != null -> "${state.progress}%"
+        available && permitted && ready != null -> localized(R.string.update_install_1, "Обновить до ${ready.version}", ready.version)
+        ready != null -> localized(R.string.update_update, "Обновление")
+        else -> null
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val below = label != null && (maxWidth.value / LocalDensity.current.fontScale < 375f || label.length > 21)
+        @Composable fun action(modifier: Modifier) {
+            if (label == null) return
+            if (available) {
+                FilledTonalButton(onClick = if (permitted) install else details,
+                    modifier = modifier.testTag("updateReady"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text(label) }
+            } else {
+                TextButton(onClick = details, modifier = modifier) { Text(label) }
+            }
+        }
+        Column {
+            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                BrandMark(28.dp)
+                Text("signal-ims", modifier = Modifier.weight(1f).padding(start = 10.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                if (!below) action(Modifier)
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, localized(R.string.update_app_menu, "Меню приложения")) }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text(localized(R.string.update_updates, "Обновления")) }, onClick = { menu = false; details() })
+                        DropdownMenuItem(text = { Text(localized(R.string.update_about, "О приложении")) }, onClick = { menu = false; about() })
+                    }
+                }
+            }
+            if (below) action(Modifier.fillMaxWidth().padding(horizontal = 18.dp))
+        }
+    }
 }

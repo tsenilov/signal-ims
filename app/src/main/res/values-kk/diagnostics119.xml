@@ -1,0 +1,7 @@
+<resources>
+    <string name="diagnosis_last_lte">VoLTE соңғы рет тексерілді</string>
+    <string name="diagnosis_lte_past">Желі VoLTE қызметін қолдамады.</string>
+    <string name="diagnosis_last_wifi">VoWiFi қосылымының соңғы қабылданбауы</string>
+    <string name="diagnosis_show_codes">Желі кодтарын көрсету</string>
+    <string name="diagnosis_hide_codes">Желі кодтарын жасыру</string>
+</resources>

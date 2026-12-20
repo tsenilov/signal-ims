@@ -1,6 +1,8 @@
 package win.tshm.signalims.updates
 
 import org.junit.Assert.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
 import org.junit.Test
 import java.io.IOException
 import java.nio.file.Files
@@ -42,6 +44,57 @@ class UpdatePolicyTest {
 
     private fun release(code: Int, hash: String = "a") =
         Release.parse("signal-ims-v1 $code 1.0.$code 100 " + hash.repeat(64))
+
+    @Test fun checkOnOpeningRespectsManualModeCooldownAndReadyFile() {
+        val state = UpdateState(attempted = 10L)
+        assertTrue(state.checkOnOpen(60_010))
+        assertTrue(state.checkOnOpen(9))
+        assertFalse(state.checkOnOpen(60_009))
+        assertFalse(state.copy(automatic = false).checkOnOpen(99_000))
+        assertFalse(state.copy(session = 42).checkOnOpen(99_000))
+        assertFalse(state.copy(ready = release(5)).checkOnOpen(99_000))
+        assertFalse(state.copy(busy = true).checkOnOpen(99_000))
+    }
+
+    @Test fun waitsForRadioAndCommitsOnlyOnce() = runBlocking {
+        val lock = Mutex(locked = true)
+        val steps = mutableListOf<String>()
+        val task = async(start = CoroutineStart.UNDISPATCHED) {
+            awaitRadio(lock, onWaiting = { steps.add("wait") }) {
+                assertTrue(lock.isLocked)
+                steps.add("commit")
+            }
+        }
+        assertEquals(listOf("wait"), steps)
+        lock.unlock()
+        assertTrue(task.await())
+        assertEquals(listOf("wait", "commit"), steps)
+        assertFalse(lock.isLocked)
+    }
+
+    @Test fun leavingWhileRadioBusyNeverInstallsOnResume() = runBlocking {
+        val lock = Mutex(locked = true)
+        val task = launch(start = CoroutineStart.UNDISPATCHED) {
+            awaitRadio(lock, onWaiting = {}) { fail("unexpected commit") }
+        }
+        task.cancelAndJoin()
+        assertTrue(lock.isLocked)
+        lock.unlock()
+        assertTrue(awaitRadio(lock, onWaiting = { fail("unexpected wait") }) {})
+        assertFalse(lock.isLocked)
+    }
+
+    @Test fun timedOutOrFailedCommitDoesNotOwnRadio() = runBlocking {
+        val lock = Mutex(locked = true)
+        assertFalse(awaitRadio(lock, timeoutMillis = 5, onWaiting = {}) { fail("unexpected commit") })
+        assertTrue(lock.isLocked)
+        lock.unlock()
+        try {
+            awaitRadio(lock, onWaiting = {}) { throw IOException() }
+            fail("expected failed commit")
+        } catch (_: IOException) { }
+        assertFalse(lock.isLocked)
+    }
 
     @Test fun withdrawalAndSameCodeReplacementInvalidateReady() {
         for (next in listOf(release(1), release(2), release(3, "b"))) {

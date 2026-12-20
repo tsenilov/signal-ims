@@ -315,7 +315,8 @@
     <string name="update_downloaded_1">"Жіберілген %1$s%%"</string>
     <string name="update_allow_installs_from_signal_ims_in">"Android параметрлерінде signal-ims арқылы орнатуға рұқсат беріңіз."</string>
     <string name="update_open_permission_settings">"Ашық рұқсаттар параметрлері"</string>
-    <string name="update_install_1">"%1$s орнату"</string>
+    <string name="update_install_1">"%1$s нұсқасына жаңарту"</string>
+    <string name="update_sim_busy_retry">"SIM әлі бос емес. Кейінірек қайта орнатып көріңіз."</string>
     <string name="update_wait_for_the_sim_operation_to">"SIM операциясы аяқталғанша күтіңіз."</string>
     <string name="update_download_over_wi_fi">"Wi-Fi арқылы автоматты жүктеу"</string>
     <string name="update_github_source">"Растағаннан кейін орнату"</string>

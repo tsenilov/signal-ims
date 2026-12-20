@@ -315,7 +315,8 @@
     <string name="update_downloaded_1">"Diunduh %1$s%%"</string>
     <string name="update_allow_installs_from_signal_ims_in">"Izinkan penginstalan dari signal-ims di Android."</string>
     <string name="update_open_permission_settings">"Setelan izin terbuka"</string>
-    <string name="update_install_1">"Instal %1$s"</string>
+    <string name="update_install_1">"Perbarui ke %1$s"</string>
+    <string name="update_sim_busy_retry">"SIM masih sibuk. Coba instal lagi nanti."</string>
     <string name="update_wait_for_the_sim_operation_to">"Tunggu operasi SIM selesai."</string>
     <string name="update_download_over_wi_fi">"Unduh otomatis lewat Wi-Fi"</string>
     <string name="update_github_source">"Pasang setelah dikonfirmasi"</string>

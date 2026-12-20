@@ -116,6 +116,10 @@ class CarrierScreenTest {
     @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-port-mdpi")
     fun englishCalls() = render("english", false, false, 1f)
 
+    @Test fun readyUpdateNeedsOnlyOnePress() = render("update", false, false, 1f)
+    @Test fun readyUpdateAtLargeText() = render("updateLarge", false, true, 1.4f, 340)
+    @Test fun permissionRequiredDoesNotInstall() = render("updatePermission", false, false, 1f)
+
     @Test fun partialDiagnosisLargeText() = render("diagnosisLarge", false, true, 1.4f, 340)
     @Test fun rejectedProfileOffersDetailsWithoutRestart() = render("rejected", false, false, 1f)
     @Test fun dualFailureAtLargeText() = render("diagnosisFailure", false, false, 1.25f, 360)
@@ -213,7 +217,7 @@ class CarrierScreenTest {
                 lteVoice = false, wifiVoice = external, availableVoice = if (external) 3 else 1)
             val paused = name in listOf("paused", "offline")
             val checking = name == "checking"
-            val active = name == "handover" || name == "tools" || name in listOf("active", "edited", "paused", "day", "checking", "offline", "lte", "nr", "cell", "registered", "restore")
+            val active = name.startsWith("update") || name == "handover" || name == "tools" || name in listOf("active", "edited", "paused", "day", "checking", "offline", "lte", "nr", "cell", "registered", "restore")
             val initialLine = if (active) sample.copy(
                 // Keep stale positive flags on purpose. The UI must mask them while access is suspended.
                 registered = true, wifiVoice = name != "lte" && name != "nr", vowifi = true, availableVoice = 3,
@@ -244,6 +248,8 @@ class CarrierScreenTest {
                     append(Transition(Route.VoLTE, Route.VoWiFi, 1736158664000L + i * 240000, 22100L + i * 200, 3100L))
                 }
             }
+            var installs = 0
+            var details = 0
             activity.setContent(parent = recomposer) {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
@@ -273,6 +279,13 @@ class CarrierScreenTest {
                                         }
                                     }
                                 }
+                            } else if (name.startsWith("update")) {
+                                val release = win.tshm.signalims.updates.Release.parse("signal-ims-v1 33 0.11.10 500 " + "a".repeat(64))
+                                Column {
+                                    UpdateHeader(win.tshm.signalims.updates.UpdateState(ready = release),
+                                        name != "updatePermission", { installs++ }, { details++ }, {})
+                                    CarrierEditor(sim, shown.value, state, controller, {}, {}, checking = false, journal = history, reconnecting = false)
+                                }
                             } else CarrierEditor(sim, shown.value, state, controller, {}, {}, checking = changing.value, journal = history, reconnecting = reconnecting.value)
                         }
                     }
@@ -300,6 +313,18 @@ class CarrierScreenTest {
             fun click(node: SemanticsNode) {
                 assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
                 settle()
+            }
+            if (name.startsWith("update")) {
+                val button = checkNotNull(tag("updateReady"))
+                assertTrue(button.boundsInRoot.right <= width && button.boundsInRoot.left >= 0)
+                val permitted = name != "updatePermission"
+                val words = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+                assertEquals(permitted, "Обновить до 0.11.10" in words)
+                assertFalse("Проверить сейчас" in words)
+                assertEquals(0, installs)
+                click(button)
+                assertEquals(if (permitted) 1 else 0, installs)
+                assertEquals(if (permitted) 0 else 1, details)
             }
             if (name == "handover") {
                 fun firstRow() = nodes().first { it.config.contains(SemanticsProperties.ToggleableState) }.boundsInRoot.top
@@ -484,9 +509,18 @@ class CarrierScreenTest {
                 assertEquals(name == "diagnosisLarge", labels.any { it.text == "Нет данных" })
                 assertEquals(name == "diagnosisFailure", tag("copySupport") != null)
                 if (name == "diagnosisFailure") {
-                    assertTrue(labels.any { it.text.contains("IWLAN_USER_UNKNOWN") })
-                    assertTrue(labels.any { it.text.contains("VOPS_NOT_SUPPORTED") })
-                }
+                    assertTrue(labels.any { it.text == "Нет регистрации IMS" })
+                    assertFalse(labels.any { it.text == "Голос не подтверждён" })
+                    assertTrue(labels.any { "Последний отказ VoWiFi" in it.text && "Нет свежих данных" in it.text })
+                    fun visibleCodes() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                        .map { it.text }.filter { "IWLAN_USER_UNKNOWN" in it || "VOPS_NOT_SUPPORTED" in it }
+                    assertTrue(visibleCodes().isEmpty())
+                    click(checkNotNull(tag("networkCodes")))
+                    assertTrue(visibleCodes().any { "IWLAN_USER_UNKNOWN" in it })
+                    assertTrue(visibleCodes().any { "VOPS_NOT_SUPPORTED" in it })
+                    click(checkNotNull(tag("networkCodes")))
+                    assertTrue(visibleCodes().isEmpty())
+                } else assertNull(tag("networkCodes"))
                 assertNull(tag("apply"))
             }
             if (name == "arabic") {

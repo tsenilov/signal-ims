@@ -191,6 +191,10 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                 LocalDiscovery(app).observe().first { it.connect != null }.connect
             } ?: return@withContext waitOrReport(Notice(NoticeKind.NEED_DEBUG))
             val early = radioLock.withLock {
+                // An in-flight package replacement can terminate this process.
+                // Retry before marking or writing any SIM.
+                if (win.tshm.signalims.updates.Updater.pendingInstall(app))
+                    return@withLock waitOrReport(Notice(NoticeKind.LOADING))
                 val due = plan.due(generation)
                 if (due.isEmpty()) return@withLock Result.success()
                 if (!app.idle()) return@withLock waitOrReport(Notice(NoticeKind.IN_CALL))

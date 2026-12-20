@@ -315,7 +315,8 @@
     <string name="update_downloaded_1">"Загружаны %1$s%%"</string>
     <string name="update_allow_installs_from_signal_ims_in">"Дазвольце ўсталяванне з signal-ims у Android."</string>
     <string name="update_open_permission_settings">"Налады адкрытых дазволаў"</string>
-    <string name="update_install_1">"Устаноўка %1$s"</string>
+    <string name="update_install_1">"Абнавіць да %1$s"</string>
+    <string name="update_sim_busy_retry">"SIM яшчэ занятая. Паспрабуйце ўсталяваць пазней."</string>
     <string name="update_wait_for_the_sim_operation_to">"Пачакайце, пакуль SIM-аперацыя скончыцца."</string>
     <string name="update_download_over_wi_fi">"Аўтазагрузка праз Wi-Fi"</string>
     <string name="update_github_source">"Усталяванне пасля пацвярджэння"</string>

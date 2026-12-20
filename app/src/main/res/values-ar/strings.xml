@@ -315,7 +315,8 @@
     <string name="update_downloaded_1">"تم تنزيل %1$s%%"</string>
     <string name="update_allow_installs_from_signal_ims_in">"اسمح بالتثبيت من signal-ims في إعدادات Android."</string>
     <string name="update_open_permission_settings">"إعدادات الإذن المفتوحة"</string>
-    <string name="update_install_1">"إثباط %1$s"</string>
+    <string name="update_install_1">"التحديث إلى ‎%1$s‎"</string>
+    <string name="update_sim_busy_retry">"لا تزال شريحة SIM مشغولة. حاول التثبيت لاحقًا."</string>
     <string name="update_wait_for_the_sim_operation_to">"انتظر حتى تنتهي عملية السيم"</string>
     <string name="update_download_over_wi_fi">"تنزيل تلقائي عبر Wi-Fi"</string>
     <string name="update_github_source">"التثبيت بعد التأكيد"</string>

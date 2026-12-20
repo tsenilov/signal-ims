@@ -13,8 +13,13 @@ import android.telephony.ims.feature.MmTelFeature
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 // No phone number, IMS URI or disconnect reason is retained. A radio type alone
 // never establishes IMS registration or a voice capability.
@@ -81,18 +86,33 @@ internal object ImsEvents {
     @Volatile private var selected: Identity? = null
     @Volatile var visible = false
         private set
+    @Volatile var stoppedAt = 0L
+        private set
+    private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun start() { visible = true }
     fun stop() {
         visible = false
+        stoppedAt = VoiceStamp().order
         selected = null
         data.value = null
+    }
+
+    // The Activity's ViewModel can already be cleared when Compose disposes
+    // the screen. Only this one-shot unregister belongs to the registry.
+    // It opens no connection and does not retain the Activity or controller.
+    fun releaseListeners() {
+        cleanup.launch {
+            radioLock.withLock {
+                if (!visible) prune(emptySet())
+            }
+        }
     }
 
     @Synchronized fun select(id: Identity?) {
         if (!visible) return
         selected = id
-        data.value = id?.let { listeners[it]?.last }
+        data.value = id?.let { listeners[it]?.last }?.takeIf { it.order > stoppedAt }
     }
 
     @Synchronized fun attached(id: Identity?): Boolean =
@@ -152,7 +172,18 @@ internal object ImsEvents {
         var bearer: Bearer? = null
         var voice: Boolean? = null
 
+        // A fast stop/start can reuse a listener before deferred cleanup.
+        // Never pair a new capability with the previous session's bearer.
+        private fun clearPreviousSession() {
+            if ((last?.order ?: 0L) > stoppedAt) return
+            registered = null
+            bearer = null
+            voice = null
+        }
+
         private fun record(active: Boolean?, network: Bearer? = null) {
+            if (!visible) return
+            clearPreviousSession()
             // The capability may arrive before the first registration, but a
             // confirmed capability on a previous transport cannot be reused.
             if (active != true || (bearer != null && network != bearer)) voice = null
@@ -175,6 +206,8 @@ internal object ImsEvents {
         }
         val capability = object : ImsMmTelManager.CapabilityCallback() {
             override fun onCapabilitiesStatusChanged(capabilities: MmTelFeature.MmTelCapabilities) {
+                if (!visible) return
+                clearPreviousSession()
                 voice = capabilities.isCapable(MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_VOICE)
                 publish(this@Listener)
             }

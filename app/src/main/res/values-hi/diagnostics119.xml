@@ -1,0 +1,7 @@
+<resources>
+    <string name="diagnosis_last_lte">VoLTE की पिछली जाँच</string>
+    <string name="diagnosis_lte_past">उस समय नेटवर्क पर VoLTE उपलब्ध नहीं था।</string>
+    <string name="diagnosis_last_wifi">VoWiFi कनेक्शन पिछली बार अस्वीकार हुआ</string>
+    <string name="diagnosis_show_codes">नेटवर्क कोड दिखाएँ</string>
+    <string name="diagnosis_hide_codes">नेटवर्क कोड छिपाएँ</string>
+</resources>

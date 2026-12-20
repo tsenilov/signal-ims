@@ -315,7 +315,8 @@
     <string name="update_downloaded_1">"下载 %1$s%%"</string>
     <string name="update_allow_installs_from_signal_ims_in">"请在 Android 设置中允许 signal-ims 安装应用。"</string>
     <string name="update_open_permission_settings">"开放权限设置"</string>
-    <string name="update_install_1">"安装 %1$s"</string>
+    <string name="update_install_1">"更新至 %1$s"</string>
+    <string name="update_sim_busy_retry">"SIM 卡仍在使用中。请稍后重试安装。"</string>
     <string name="update_wait_for_the_sim_operation_to">"等待SIM操作完成."</string>
     <string name="update_download_over_wi_fi">"通过 Wi-Fi 自动下载"</string>
     <string name="update_github_source">"确认后安装"</string>

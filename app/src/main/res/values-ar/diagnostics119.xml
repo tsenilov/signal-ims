@@ -1,0 +1,7 @@
+<resources>
+    <string name="diagnosis_last_lte">آخر فحص لخدمة VoLTE</string>
+    <string name="diagnosis_lte_past">لم تكن الشبكة تدعم VoLTE.</string>
+    <string name="diagnosis_last_wifi">آخر رفض لاتصال VoWiFi</string>
+    <string name="diagnosis_show_codes">عرض رموز الشبكة</string>
+    <string name="diagnosis_hide_codes">إخفاء رموز الشبكة</string>
+</resources>

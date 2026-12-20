@@ -5,6 +5,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import android.content.ClipData
@@ -13,6 +15,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -43,11 +48,7 @@ internal fun Diagnosis.advice(): String? = when {
     allowed == 0 -> localized(R.string.diagnose_profile, "Выберите нужные услуги в профиле SIM и нажмите «Применить».")
     allowed and Settings(volte, vowifi).bits == 0 ->
         localized(R.string.diagnose_calls, "Включите звонки по 4G или Wi-Fi в настройках SIM в Android.")
-    voice?.registered == false -> listOf(
-        if (network.any) network.reasons(codes = true)
-        else localized(R.string.no_voice_reason, "Android не сообщил причину."),
-        localized(R.string.no_voice_contact, "Уточните у оператора, подключены ли VoLTE и VoWiFi для этого номера и SIM.")
-    ).joinToString("\n")
+    voice?.registered == false -> localized(R.string.no_voice_contact, "Уточните у оператора, подключены ли VoLTE и VoWiFi для этого номера и SIM.")
     else -> localized(R.string.diagnose_wait, "Подождите минуту и проверьте снова. Если голоса всё ещё нет, уточните доступность услуги у оператора.")
 }
 
@@ -56,22 +57,35 @@ internal fun Diagnosis.advice(): String? = when {
 internal fun Diagnosis.withVoice(id: Identity, line: LineState?): Diagnosis {
     if (line == null || line.slot != id.slot || line.voiceOrder <= order) return this
     return copy(voice = line.voiceSnapshot(), at = line.checkedAt ?: at, order = line.voiceOrder,
-        network = if (line.registered == false && voice?.registered == false) network else NetworkFindings())
+        network = if (line.registered == false && issue == null)
+            line.findings.forCalls((allowed ?: 0) and Settings(volte == true, vowifi == true).bits)
+            else NetworkFindings())
 }
 
 @Composable
 internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController, online: Boolean,
                           line: LineState?, back: () -> Unit) {
-    var attempt by remember { mutableIntStateOf(0) }
     val owner = LocalLifecycleOwner.current
-    var loading by remember(id, online, attempt) { mutableStateOf(true) }
-    var result by remember(id, online, attempt) { mutableStateOf<Diagnosis?>(null) }
+    var attempt by remember(id, online, owner) { mutableIntStateOf(0) }
+    var result by remember(id, online, owner, attempt) {
+        mutableStateOf(if (online && attempt == 0) controller.cachedDiagnosis(id) else null)
+    }
+    var loading by remember(id, online, owner, attempt) { mutableStateOf(result == null) }
     LaunchedEffect(owner, id, online, attempt) {
+        // Refresh is an explicit one-shot request. Resuming the screen later
+        // must never replay it or show readings for a previously selected SIM.
+        var force = attempt > 0
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            loading = true
-            result = null
-            result = kotlinx.coroutines.withTimeoutOrNull(12_000) { controller.diagnose(id, online, allowRecent = attempt == 0) }
-            loading = false
+            val allowRecent = !force
+            force = false
+            result = if (online && allowRecent) controller.cachedDiagnosis(id) else null
+            loading = result == null
+            if (loading) {
+                result = kotlinx.coroutines.withTimeoutOrNull(12_000) {
+                    controller.diagnose(id, online, allowRecent = allowRecent)
+                }
+                loading = false
+            }
         }
     }
     // A vendor shell may be blocked in socket I/O beyond the coroutine deadline.
@@ -112,31 +126,26 @@ private fun DiagnosisResults(name: String, report: Diagnosis) {
     val t = MaterialTheme.typography
     val unknown = localized(R.string.editor_unknown, "Нет данных")
     val active = report.voice?.technologies.orEmpty()
-    val advice = report.advice()
+    val registered = report.voice?.registered
+    val status = when (registered) {
+        true -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
+        false -> localized(R.string.voice_ims_not_registered, "Нет регистрации IMS")
+        null -> localized(R.string.boot_ims_unknown, "IMS · Нет данных")
+    }
     Surface(Modifier.fillMaxWidth().testTag("diagnosisResult"), shape = RoundedCornerShape(24.dp),
-        color = if (active.isEmpty()) c.surfaceContainerHigh else c.primaryContainer) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        color = if (active.isEmpty()) c.surfaceContainerHigh else c.primaryContainer,
+        contentColor = if (active.isEmpty()) c.onSurface else c.onPrimaryContainer) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(name + " · " + sampleTime(report.at), style = t.labelLarge)
-            Text(active.ifEmpty { localized(R.string.voice_unconfirmed, "Голос не подтверждён") }, style = t.headlineSmall)
-            Text(when (report.voice?.registered) {
-                true -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
-                false -> localized(R.string.voice_ims_not_registered, "Нет регистрации IMS")
-                null -> localized(R.string.boot_ims_unknown, "IMS · Нет данных")
-            }, style = t.bodyMedium)
+            Text(active.ifEmpty { status }, Modifier.semantics {
+                heading()
+                liveRegion = LiveRegionMode.Polite
+            }, style = t.headlineSmall)
+            if (registered == true) Text(if (active.isEmpty())
+                localized(R.string.voice_unconfirmed, "Голос не подтверждён") else status, style = t.bodyMedium)
             if (report.canContactCarrier()) {
-                val findings = report.network
-                @Composable fun reason(text: String, code: String, at: Long?) {
-                    Text(text, style = t.bodyMedium)
-                    val stamp = findingLabel(at)
-                    Text(listOf(code, stamp).filter { it.isNotBlank() }.joinToString(" · "),
-                        style = t.bodySmall, color = c.onSurfaceVariant)
-                }
-                if (findings.noLteVoice) reason(localized(R.string.no_voice_lte, "VoLTE недоступен в текущей сети."),
-                    "VOPS_NOT_SUPPORTED", findings.lteAt)
-                if (findings.wifiUnknown) reason(localized(R.string.no_voice_wifi, "При подключении VoWiFi сеть не распознала абонента."),
-                    "IWLAN_USER_UNKNOWN", findings.wifiAt)
-                if (!findings.any) Text(localized(R.string.no_voice_reason, "Android не сообщил причину."), style = t.bodyMedium)
-                Text(localized(R.string.no_voice_contact, "Уточните у оператора, подключены ли VoLTE и VoWiFi для этого номера и SIM."), style = t.bodyMedium)
+                NetworkReasons(report.network)
+                report.advice()?.let { Text(it, style = t.bodyMedium) }
                 val context = LocalContext.current
                 var copied by remember(report) { mutableStateOf(false) }
                 LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(2400); copied = false } }
@@ -152,7 +161,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis) {
                         else localized(R.string.copy_ims, "Скопировать обращение оператору"),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-            } else if (advice != null) Text(advice, style = t.bodyMedium)
+            } else report.advice()?.let { Text(it, style = t.bodyMedium) }
         }
     }
     fun flag(value: Boolean?) = when (value) {
@@ -181,5 +190,43 @@ private fun DiagnosisResults(name: String, report: Diagnosis) {
     }
     SettingsGroup(localized(R.string.boot_after_restart, "После перезагрузки")) {
         item(localized(R.string.restore_apply_automatically, "Применять автоматически"), flag(report.restore))
+    }
+}
+
+
+// Keep the current registration separate from failures retained in Android’s history.
+@Composable
+private fun NetworkReasons(findings: NetworkFindings) {
+    val t = MaterialTheme.typography
+    val c = MaterialTheme.colorScheme
+    if (!findings.any) {
+        Text(localized(R.string.no_voice_reason, "Android не сообщил причину."), style = t.bodyMedium)
+        return
+    }
+    val oldLte = staleFinding(findings.lteAt)
+    val oldWifi = staleFinding(findings.wifiAt)
+    if (findings.noLteVoice) {
+        if (oldLte) {
+            Text(localized(R.string.diagnosis_last_lte, "Последняя проверка VoLTE") +
+                " · " + findingLabel(findings.lteAt, oldLte), style = t.labelMedium, color = c.onSurfaceVariant)
+            Text(localized(R.string.diagnosis_lte_past, "Сеть не поддерживала VoLTE."), style = t.bodyMedium)
+        } else Text(localized(R.string.no_voice_lte, "VoLTE недоступен в текущей сети."), style = t.bodyMedium)
+    }
+    if (findings.wifiUnknown) {
+        val label = localized(R.string.diagnosis_last_wifi, "Последний отказ VoWiFi")
+        val stamp = findingLabel(findings.wifiAt, oldWifi)
+        Text(if (stamp.isBlank()) label else "$label · $stamp", style = t.labelMedium, color = c.onSurfaceVariant)
+        Text(localized(R.string.no_voice_wifi, "При подключении VoWiFi сеть не распознала абонента."), style = t.bodyMedium)
+    }
+    var expanded by remember(findings) { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("networkCodes")) {
+        Icon(if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null)
+        Spacer(Modifier.width(6.dp))
+        Text(if (expanded) localized(R.string.diagnosis_hide_codes, "Скрыть коды сети")
+            else localized(R.string.diagnosis_show_codes, "Показать коды сети"))
+    }
+    if (expanded) {
+        if (findings.noLteVoice) Text("VOPS_NOT_SUPPORTED · " + findingLabel(findings.lteAt, oldLte), style = t.bodySmall)
+        if (findings.wifiUnknown) Text("IWLAN_USER_UNKNOWN · " + findingLabel(findings.wifiAt, oldWifi), style = t.bodySmall)
     }
 }

@@ -33,6 +33,68 @@ class HandoverTest {
         assertTrue(missingCallback(true, rejected, id.copy(slot = 1)))
     }
 
+    @Test fun rejectionFromBeforeWifiReturnedCannotSuppressTheFallback() {
+        val id = Identity(7, 0, -1, false)
+        val rejected = LiveIms(id, false, null, null, 1000, 5)
+        assertTrue(missingCallback(true, rejected, id, after = 6))
+        assertTrue(missingCallback(true, rejected.copy(registered = true), id, after = 6))
+        assertFalse(missingCallback(true, rejected.copy(order = 7), id, after = 6))
+        assertFalse(missingCallback(true, rejected.copy(order = 8, registered = true), id, after = 6))
+    }
+
+    @Test fun reopeningDetailsNeverRenewsAReadingOrMixesTwoSims() {
+        val id = Identity(7, 0, -1, false)
+        val second = Identity(8, 1, 21, true)
+        val row = LineState(0, true, true, false, checkedAt = 1234L, voiceElapsed = 100L,
+            voiceOrder = 8, confirmedPolicy = 3, findings = NetworkFindings(true, lteAt = 1234L))
+        val other = row.copy(slot = 1, wifiVoice = true, registered = true)
+        val state = ControlState(connected = true, connectPort = 12345, lines = mapOf(7 to row, 8 to other))
+        repeat(5) {
+            val now = 60_000L * (it + 1)
+            val first = requireNotNull(state.cachedDiagnosis(id, id, null, now))
+            assertEquals(1234L, first.at)
+            assertEquals(8L, first.order)
+            assertTrue(first.network.noLteVoice)
+            val success = requireNotNull(state.cachedDiagnosis(second, second, null, now))
+            assertEquals(2, success.voice?.confirmedVoice)
+            assertFalse(success.network.any)
+        }
+        assertNull(state.cachedDiagnosis(id, id.copy(carrier = 42), null, 400L))
+        assertNull(state.cachedDiagnosis(id, null, null, 400L))
+        assertNull(state.cachedDiagnosis(id, id, LiveIms(id, true, Bearer.WIFI, true, 1234, 9), 400L))
+        assertNull(state.cachedDiagnosis(id, id, null, 600_100L))
+        assertNull(state.cachedDiagnosis(id, id, null, 200L, after = 8))
+        assertNotNull(state.cachedDiagnosis(id, id, null, 200L, after = 7))
+        for (invalid in listOf(state.copy(busy = true), state.copy(connected = false),
+            state.copy(connectPort = null), state.copy(watching = 7), state.copy(searching = true))) {
+            assertNull(invalid.cachedDiagnosis(id, id, null, 200L))
+        }
+        for (invalid in listOf(row.copy(confirmedPolicy = null), row.copy(registered = null),
+            row.copy(volte = null), row.copy(vowifi = null), row.copy(profilePending = true),
+            row.copy(pending = true), row.copy(blocked = NO_WIFI))) {
+            assertNull(state.copy(lines = mapOf(7 to invalid)).cachedDiagnosis(id, id, null, 200L))
+        }
+        assertNull(VoicePolicy(1, false).confirmed)
+        assertEquals(0, VoicePolicy(0, true).confirmed)
+    }
+
+    @Test fun stoppingTheScreenInvalidatesPreviousReadingsEvenOnFastResume() {
+        val id = Identity(7, 0, -1, false)
+        val before = VoiceStamp()
+        val row = LineState(0, true, true, true, wifiVoice = true, confirmedPolicy = 3,
+            checkedAt = before.at, voiceOrder = before.order, voiceElapsed = before.elapsed)
+        val state = ControlState(connected = true, connectPort = 12345, lines = mapOf(7 to row))
+        ImsEvents.start()
+        ImsEvents.stop()
+        ImsEvents.start()
+        try {
+            assertNull(state.cachedDiagnosis(id, id, null, before.elapsed, ImsEvents.stoppedAt))
+            val after = VoiceStamp()
+            val updated = state.copy(lines = mapOf(7 to row.copy(voiceOrder = after.order)))
+            assertNotNull(updated.cachedDiagnosis(id, id, null, after.elapsed, ImsEvents.stoppedAt))
+        } finally { ImsEvents.stop() }
+    }
+
     @Test fun wakingAfterTheWindowDoesNotIssueALateQuery() = runBlocking {
         var time = 0L
         followHandover({ time }, { time += 60_000L }, true) { fail("Expired read after sleep") }

@@ -315,7 +315,8 @@
     <string name="update_downloaded_1">"ডাউনলোড করা হয়েছে %1$s%%"</string>
     <string name="update_allow_installs_from_signal_ims_in">"Android সেটিংসে signal-ims থেকে ইনস্টলের অনুমতি দিন।"</string>
     <string name="update_open_permission_settings">"ওপেন অনুমতি সেটিংস"</string>
-    <string name="update_install_1">"ইনস্টল করুন %1$s"</string>
+    <string name="update_install_1">"%1$s-এ আপডেট করুন"</string>
+    <string name="update_sim_busy_retry">"সিম এখনও ব্যস্ত। পরে আবার ইনস্টল করার চেষ্টা করুন।"</string>
     <string name="update_wait_for_the_sim_operation_to">"সিম অপারেশন শেষ হওয়ার জন্য অপেক্ষা করুন।"</string>
     <string name="update_download_over_wi_fi">"Wi-Fi দিয়ে স্বয়ংক্রিয় ডাউনলোড"</string>
     <string name="update_github_source">"নিশ্চিত করার পরে ইনস্টল হবে"</string>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="diagnosis_last_lte">VoLTE শেষবার যাচাই করা হয়েছে</string>
+    <string name="diagnosis_lte_past">তখন নেটওয়ার্কে VoLTE সমর্থিত ছিল না।</string>
+    <string name="diagnosis_last_wifi">সর্বশেষ VoWiFi সংযোগ প্রত্যাখ্যান</string>
+    <string name="diagnosis_show_codes">নেটওয়ার্ক কোড দেখান</string>
+    <string name="diagnosis_hide_codes">নেটওয়ার্ক কোড লুকান</string>
+</resources>

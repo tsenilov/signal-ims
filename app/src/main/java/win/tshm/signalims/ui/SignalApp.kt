@@ -49,9 +49,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -118,15 +115,7 @@ private fun HomeScreen(
     var about by rememberSaveable { mutableStateOf(false) }
     var settingsUnavailable by rememberSaveable { mutableStateOf(false) }
     Column(modifier) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BrandMark(28.dp)
-            Text("signal-ims", modifier = Modifier.weight(1f).padding(start = 10.dp).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            UpdatePanel(state.busy || state.watching != null) { about = true }
-        }
+        UpdatePanel { about = true }
         MySims(
             controller = controller,
             onRefresh = onRefresh,

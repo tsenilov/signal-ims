@@ -51,16 +51,19 @@ internal fun readMetadata(input: InputStream): Release {
     return Release.parse(bytes.decodeToString(0, size, throwOnInvalidSequence = true))
 }
 
-internal class GitHubFeed(private val app: Context) {
+internal class GitHubFeed(private val app: Context, private val unmeteredOnly: Boolean = false) {
     // Bind both requests to the same Wi-Fi network. Losing it cancels
     // the transfer instead of continuing on a cellular connection.
     private val network: Network by lazy {
         val cm = app.getSystemService(ConnectivityManager::class.java) ?: throw IOException()
         val net = cm.activeNetwork ?: throw NoWifi()
-        if (cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true)
-            throw NoWifi()
+        val caps = cm.getNetworkCapabilities(net) ?: throw NoWifi()
+        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            (unmeteredOnly && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))) throw NoWifi()
         net
     }
+
+    fun canAutoDownload(): Boolean = try { network; true } catch (_: NoWifi) { false }
 
     private fun <T> read(address: String, max: Long, consume: (InputStream) -> T): T {
         var url = URI(address)
