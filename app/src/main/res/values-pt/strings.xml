@@ -446,4 +446,5 @@
     <string name="no_voice_wifi">"A rede não reconheceu o assinante ao conectar o VoWiFi."</string>
     <string name="no_voice_enabled">"Ajustes ativados. Abra o autodiagnóstico."</string>
     <string name="no_voice_contact">"Confirme com a operadora se VoLTE e VoWiFi estão ativos para este número e este SIM."</string>
+    <string name="no_voice_reason">"O Android não informou o motivo."</string>
 </resources>

@@ -446,4 +446,5 @@
     <string name="no_voice_wifi">"Пры падключэнні VoWiFi сетка не распазнала абанента."</string>
     <string name="no_voice_enabled">"Налады ўключаны. Адкрыйце самадыягностыку."</string>
     <string name="no_voice_contact">"Удакладніце ў аператара, ці падключаны VoLTE і VoWiFi для гэтага нумара і SIM."</string>
+    <string name="no_voice_reason">"Android не паведаміў прычыну."</string>
 </resources>

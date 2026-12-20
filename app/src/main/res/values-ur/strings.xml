@@ -446,4 +446,5 @@
     <string name="no_voice_wifi">"VoWiFi سے جڑتے وقت نیٹ ورک صارف کو نہیں پہچان سکا۔"</string>
     <string name="no_voice_enabled">"ترتیبات فعال ہیں۔ خود تشخیص کھولیں۔"</string>
     <string name="no_voice_contact">"آپریٹر سے پوچھیں کہ کیا اس نمبر اور سم کے لیے VoLTE اور VoWiFi فعال ہیں۔"</string>
+    <string name="no_voice_reason">"Android نے وجہ نہیں بتائی۔"</string>
 </resources>

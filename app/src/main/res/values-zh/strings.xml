@@ -446,4 +446,5 @@
     <string name="no_voice_wifi">"连接 VoWiFi 时，网络无法识别此用户。"</string>
     <string name="no_voice_enabled">"设置已开启。请打开自检查看详情。"</string>
     <string name="no_voice_contact">"请向运营商确认此号码和 SIM 卡是否已开通 VoLTE 和 VoWiFi。"</string>
+    <string name="no_voice_reason">"Android 未提供原因。"</string>
 </resources>

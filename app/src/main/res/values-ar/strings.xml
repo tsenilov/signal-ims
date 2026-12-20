@@ -446,4 +446,5 @@
     <string name="no_voice_wifi">"لم تتعرّف الشبكة على المشترك عند الاتصال عبر VoWiFi."</string>
     <string name="no_voice_enabled">"الإعدادات مفعّلة. افتح التشخيص الذاتي."</string>
     <string name="no_voice_contact">"تحقّق من المشغّل من تفعيل VoLTE وVoWiFi لهذا الرقم وبطاقة SIM."</string>
+    <string name="no_voice_reason">"لم يحدّد Android السبب."</string>
 </resources>

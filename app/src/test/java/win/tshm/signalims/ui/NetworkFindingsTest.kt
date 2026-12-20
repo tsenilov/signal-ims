@@ -51,6 +51,9 @@ class NetworkFindingsTest {
         assertFalse(failed.network.forCalls(0).any)
         assertTrue(failed.advice()!!.contains("VOPS_NOT_SUPPORTED"))
         assertTrue(failed.advice()!!.contains("IWLAN_USER_UNKNOWN"))
+        val unspecified = failed.copy(network = NetworkFindings()).advice()!!
+        assertFalse(unspecified.contains("IWLAN"))
+        assertTrue(unspecified.contains("Android"))
         assertFalse(failed.copy(allowed = 0).advice()!!.contains("IWLAN"))
         assertFalse(failed.copy(issue = DiagnosticIssue.OFFLINE).advice()!!.contains("IWLAN"))
     }

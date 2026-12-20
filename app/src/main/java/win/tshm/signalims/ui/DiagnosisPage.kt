@@ -38,8 +38,9 @@ internal fun Diagnosis.advice(): String? = when {
     allowed == 0 -> localized(R.string.diagnose_profile, "Выберите нужные услуги в профиле SIM и нажмите «Применить».")
     allowed and Settings(volte, vowifi).bits == 0 ->
         localized(R.string.diagnose_calls, "Включите звонки по 4G или Wi-Fi в настройках SIM в Android.")
-    voice?.registered == false -> listOfNotNull(
-        network.reasons(codes = true).takeIf { network.any },
+    voice?.registered == false -> listOf(
+        if (network.any) network.reasons(codes = true)
+        else localized(R.string.no_voice_reason, "Android не сообщил причину."),
         localized(R.string.no_voice_contact, "Уточните у оператора, подключены ли VoLTE и VoWiFi для этого номера и SIM.")
     ).joinToString("\n")
     else -> localized(R.string.diagnose_wait, "Подождите минуту и проверьте снова. Если голоса всё ещё нет, уточните доступность услуги у оператора.")

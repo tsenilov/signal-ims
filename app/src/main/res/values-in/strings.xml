@@ -446,4 +446,5 @@
     <string name="no_voice_wifi">"Jaringan tidak mengenali pelanggan saat menghubungkan VoWiFi."</string>
     <string name="no_voice_enabled">"Setelan aktif. Buka diagnosis mandiri."</string>
     <string name="no_voice_contact">"Tanyakan kepada operator apakah VoLTE dan VoWiFi aktif untuk nomor dan SIM ini."</string>
+    <string name="no_voice_reason">"Android tidak memberikan alasan."</string>
 </resources>

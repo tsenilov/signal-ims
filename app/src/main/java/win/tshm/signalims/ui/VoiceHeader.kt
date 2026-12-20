@@ -132,7 +132,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
             Text(sim.location, style = t.bodyMedium, color = c.onSurfaceVariant)
         }
         IconButton(onClick = refresh, enabled = !busy) {
-            if (refreshing && !expired && !ready) CircularProgressIndicator(Modifier.size(22.dp).testTag("refreshing"), strokeWidth = 2.dp)
+            if (refreshing && !expired && !(watching && ready)) CircularProgressIndicator(Modifier.size(22.dp).testTag("refreshing"), strokeWidth = 2.dp)
             else Icon(Icons.Rounded.Refresh, localized(R.string.voice_refresh_sim_status, "Проверить состояние SIM"))
         }
     }
@@ -174,7 +174,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     line.registered == true -> localized(R.string.voice_voice_unavailable, "Голос пока недоступен")
                     line.offlineLive -> localized(R.string.diagnose_partial, "Для полной проверки подключите Wi-Fi и беспроводную отладку.")
                     line.externalProfile -> localized(R.string.voice_managed_outside_signal_ims, "Управление вне signal-ims")
-                    line.registered == false && line.enabledCalls() != 0 ->
+                    line.registered == false && !watching && line.enabledCalls() != 0 ->
                         localized(R.string.no_voice_enabled, "Настройки включены. Откройте самодиагностику.")
                     line.profileCode != 0 && !line.profileMissing -> localized(R.string.voice_check_service_availability, "Проверьте доступность услуг")
                     line.editableProfile() && (line.profileMissing || !line.profileSaved) && !line.deniedProfile() ->

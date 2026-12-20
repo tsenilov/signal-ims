@@ -446,4 +446,5 @@
     <string name="no_voice_wifi">"Le réseau n’a pas reconnu cet abonné pour les appels Wi-Fi."</string>
     <string name="no_voice_enabled">"Réglages activés. Ouvrez le diagnostic."</string>
     <string name="no_voice_contact">"Demandez à votre opérateur si VoLTE et VoWiFi sont activés pour ce numéro et cette SIM."</string>
+    <string name="no_voice_reason">"Android n’a pas indiqué la raison."</string>
 </resources>
