@@ -6,7 +6,7 @@
 
 <p align="center">Check IMS registration and manage VoLTE, VoWiFi, VoNR and 5G on Android.<br>No root or Shizuku required.</p>
 
-<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.11</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
+<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.12</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
 
 <p align="center">Tested on Google Pixel 11 Pro XL and Google Pixel 10 Pro XL.</p>
 
@@ -34,18 +34,26 @@ To explore the controls without changing your phone, open **⋮ → About → De
 > [!IMPORTANT]
 > signal-ims changes the SIM profile in Android. Your carrier controls which services are active on your account. Installation requires Android 12 or later. The instrumentation method requires Android 14 or later and may be restricted by your firmware. Check your plan before enabling roaming or calls through a second SIM.
 
+## Per-SIM settings
+
+- **My presets** at the bottom of the screen saves up to 12 selections on this phone. Loading replaces the draft. Review the switches and tap **Apply** to make changes. Automatic restore is configured separately.
+- **Run diagnostics → IMS now** shows whether IMS uses another SIM’s data and whether Android reports video calls and SMS over IMS as available. Unknown means there is no confirmation. The app does not send SMS or place calls.
+- **Run diagnostics → Call preference** shows the home and roaming preferences. Tap **Choose in Android**, check the SIM and select a priority if allowed by your carrier. Return and tap **Check again**.
+- **Connection and diagnostics → Carrier guide** includes offline notes for 12 carriers in eight countries. Links open on request. Only your carrier can confirm service on your line. [Sources and notes in Russian](docs/carrier-directory.ru.md).
+- **Display** lets you choose the LTE+ icon policy and Wi-Fi calling label. Both affect appearance only. Tap ⓘ for help with each setting.
+
 ## 5G and video calls
 
 [View the 5G controls in the Russian interface](docs/media/5g-ru.png)
 
-Version **0.11.11** adds optional settings for each SIM. Under **5G network**, choose **Carrier default** to let your carrier select the modes. The other options below are off by default.
+Under **5G network**, choose **Carrier default** to let your carrier select the modes. The other options below are off by default.
 
 | Option | What it does |
 | --- | --- |
 | **5G NSA + SA** | Allows both 5G modes. If you are unsure which modes your network supports, check the SIM profile in diagnostics first. |
 | **5G NSA only** | Uses 5G with an LTE anchor. Calls may use 4G. |
 | **5G SA only** | Limits 5G to standalone networks. Voice calls over standalone 5G require VoNR. |
-| **5G signal thresholds** | Adjusts how Android translates signal strength into bars. Radio signal strength stays the same. |
+| **5G signal bars** | Adjusts how Android translates signal strength into bars. Radio signal strength stays the same. |
 | **5G+ icon** | Changes how Android displays advanced 5G in the status bar. Android decides when to show it. This does not increase speed or coverage. |
 | **Carrier video calls** | Allows IMS video calls (VT) in the Phone app. Both parties need compatible service. Carrier charges may apply. |
 

@@ -45,6 +45,15 @@ internal class ProfileDevice(private val app: Context, private val adb: Kadb, pr
         return current
     }
 
+    // Refuse a known conflict before journalling a pending write. Both writers
+    // independently repeat this check just before removing the old overlay.
+    override fun preflightReplacement(intent: ProfileRecord) {
+        val config = app.appliedConfig(id.subId, LTE_HIDE, *extensionKeys.toTypedArray())
+            ?: throw ControlError(NoticeKind.STALE)
+        if (!canRemoveForReplacement(requireNotNull(intent.applied), intent.next, intent.extension, config::carrierValue))
+            throw ControlError(NoticeKind.STALE)
+    }
+
     override fun settings() = Device(app, adb, id).read()
     override fun inspect(record: ProfileRecord?) = runTool(record, 0, null)
     override fun install(record: ProfileRecord, plan: Plan) {

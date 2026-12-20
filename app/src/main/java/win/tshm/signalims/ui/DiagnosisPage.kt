@@ -64,6 +64,7 @@ internal fun Diagnosis.withVoice(id: Identity, line: LineState?): Diagnosis {
     if (line.voiceOrder == order && (order <= 0L || voice?.registered != null || line.registered == null))
         return this
     return copy(voice = line.voiceSnapshot(), at = line.checkedAt ?: at, order = line.voiceOrder,
+        offlineEventOrder = if (issue == DiagnosticIssue.OFFLINE && line.offlineLive) line.voiceOrder else 0L,
         network = if (line.registered == false && issue == null)
             line.findings.forCalls((allowed ?: 0) and Settings(volte == true, vowifi == true).bits)
             else NetworkFindings())

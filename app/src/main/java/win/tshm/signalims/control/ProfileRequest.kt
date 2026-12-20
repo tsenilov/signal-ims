@@ -27,13 +27,21 @@ internal class ProfileRequest(val id: Identity, val record: ProfileRecord, val p
     fun expected() = if (remove) Check(null, record.base) else Check(plan)
 }
 
-// A legacy overlay leaves every extended key visible. Verify those values
-// against the writer's own snapshot before removing that working overlay.
+// Before replacing a working overlay, check each baseline group that is
+// still completely visible. A plus-only override hides no NR or video keys.
+// Explicit rollback remains possible even after carrier defaults change.
 internal fun canRemoveForReplacement(current: Plan, next: Plan?, extension: String?,
-                                     value: (String) -> String?): Boolean =
-    next?.extended != true || if (current.extended) {
-        !next.hasPlus || current.hasPlus || plusFingerprint(value) == extension?.substringAfter(':')
-    } else extension?.matchesBaseline(value) == true
+                                     value: (String) -> String?): Boolean {
+    if (next == null) return true
+    if (!validExtension(extension, current, next)) return false
+    if (extension == null) return true
+    val covered = current.values().keys
+    if (extensionKeys.none { it in covered } &&
+        extensionFingerprint(value) != extension.substringBefore(':')) return false
+    if (extension.hasPlusBase() && !current.hasPlus &&
+        plusFingerprint(value) != extension.substringAfter(':')) return false
+    return true
+}
 
 // Claiming permits read-only preflight. Authorize the mutation separately at
 // the call site so a disconnected caller can still revoke a slow preflight.

@@ -37,8 +37,8 @@ internal val Option.explanation: String get() = when (this) {
     Option.FOUR_G -> localized(R.string.help_show_4g_instead_of_lte_speed, "Заменяет значок LTE на 4G. Скорость и покрытие останутся прежними. При выборе отключится вариант «4G LTE».")
     Option.FOUR_LTE -> localized(R.string.help_use_the_full_4g_lte_label, "Показывает полную надпись «4G LTE» вместо LTE. При выборе отключится вариант «4G вместо LTE». Доступность зависит от прошивки.")
     Option.WIFI_ICON -> localized(R.string.help_ask_android_to_show_a_wi, "Просит Android показать значок звонков по Wi-Fi в строке состояния. Если значок не появился, проверьте регистрацию IMS и настройки оператора.")
-    Option.WIFI_NAME, Option.WIFI_SHORT, Option.WIFI_CALLING -> win.tshm.signalims.control.wifiLabelHelp
-    Option.LTE_PLUS, Option.HIDE_LTE_PLUS -> win.tshm.signalims.control.plusHelp
+    Option.WIFI_NAME, Option.WIFI_SHORT, Option.WIFI_CALLING -> title + "\n\n" + win.tshm.signalims.control.wifiLabelHelp
+    Option.LTE_PLUS, Option.HIDE_LTE_PLUS -> title + "\n\n" + win.tshm.signalims.control.plusHelp
 }
 
 internal val IMS_HELP get() = localized(R.string.help_ims_connects_calls_over_4g_and, "IMS — служба, через которую оператор подключает звонки по 4G и Wi-Fi. Регистрация означает, что телефон подключился к этой службе. Она не показывает, через какую сеть идёт конкретный звонок.\n\nЕсли регистрации нет, проверьте доступность услуг на номере. После применения подождите и обновите статус.")

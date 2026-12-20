@@ -27,6 +27,31 @@ internal class ProfileTransactionTest : CarrierPort, ProfileStore {
             return Check(null, base, changedExtension = extra)
         return state
     }
+    private var observedCarrier: ((String) -> String?)? = null
+    override fun preflightReplacement(intent: ProfileRecord) {
+        observedCarrier?.let { read ->
+            if (!canRemoveForReplacement(requireNotNull(intent.applied), intent.next, intent.extension, read))
+                throw ControlError(NoticeKind.STALE)
+        }
+    }
+
+    @Test fun exposedNrChangeBlocksPlusReplacementBeforeJournalling() {
+        val original = Plan.session(Option.LTE.bit or Option.LTE_PLUS.bit)
+        val replacement = Plan.session(Option.LTE.bit or Option.HIDE_LTE_PLUS.bit)
+        extra = snapshotFingerprint { if (it == NR_MODES) "[1]" else null }
+        apply(original)
+        val before = file
+        val written = writes
+        observedCarrier = { if (it == NR_MODES) "[2]" else null }
+        for (next in listOf(replacement, Plan.session(Option.LTE.bit))) {
+            assertThrows(ControlError::class.java) { tx.apply(original, next, base, initial) }
+            assertEquals(before, file)
+            assertEquals(Check(original), state)
+            assertEquals(written, writes)
+        }
+        assertTrue(canRemoveForReplacement(original, null, extra, requireNotNull(observedCarrier)))
+    }
+
     private var calls = initial
     override fun settings() = calls
     override fun install(record: ProfileRecord, plan: Plan) {

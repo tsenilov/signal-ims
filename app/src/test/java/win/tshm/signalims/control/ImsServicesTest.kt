@@ -28,6 +28,17 @@ internal class ImsServicesTest {
             assertEquals(ImsServices(), known.copy(voice = invalid).withServices(id, event).services)
     }
 
+    @Test fun offlineRequiresAnAcceptedEventRatherThanGenericRegistration() {
+        val offline = report.copy(issue = DiagnosticIssue.OFFLINE)
+        val wifi = event.copy(bearer = Bearer.WIFI)
+        assertEquals(ImsServices(), offline.withServices(id, wifi).services)
+        assertEquals(ImsServices(), offline.withServices(id, event).services)
+        val verified = offline.copy(offlineEventOrder = event.order)
+        assertEquals(ImsServices(), verified.withServices(id, wifi).services)
+        assertEquals(ImsServices(), verified.withServices(id, event.copy(order = 2L)).services)
+        assertEquals(ImsServices(true, false, true), verified.withServices(id, event).services)
+    }
+
     @Test fun preferenceModesStayIndependentAndDoNotChangeLegacySnapshot() {
         val output = "WFC1 02\r\nSIGNAL2 111100"
         assertEquals(CallingModes(0, 2), CallingModes.parse(output))

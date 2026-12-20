@@ -117,6 +117,9 @@ class CarrierScreenTest {
     fun englishCalls() = render("english", false, false, 1f)
 
     @Test fun carrierComparisonsHaveSpaceAtLargeText() = render("networkReadOnly", true, true, 1.4f, 340)
+    @Test fun savedSelectionsStaySeparateFromTheApplyAction() = render("presets", false, false, 1f)
+    @Test fun displayChoicesUseOneRowPerSetting() = render("displaySettings", false, false, 1f)
+    @Test fun liveServicesAndPrioritiesAreDistinct() = render("diagnosisServices", false, false, 1f)
     @Test fun networkSettingsStartWithCarrierAndStayIndependent() = render("network", false, false, 1f)
 
     @Test fun readyUpdateNeedsOnlyOnePress() = render("update", false, false, 1f)
@@ -228,7 +231,7 @@ class CarrierScreenTest {
                 lteVoice = false, wifiVoice = external, availableVoice = if (external) 3 else 1)
             val paused = name in listOf("paused", "offline")
             val checking = name == "checking"
-            val active = name == "network" || name.startsWith("update") || name == "handover" || name == "tools" || name in listOf("active", "edited", "paused", "day", "checking", "offline", "lte", "nr", "cell", "registered", "restore")
+            val active = name in listOf("network", "presets", "displaySettings") || name.startsWith("update") || name == "handover" || name == "tools" || name in listOf("active", "edited", "paused", "day", "checking", "offline", "lte", "nr", "cell", "registered", "restore")
             val initialLine = if (active) sample.copy(
                 // Keep stale positive flags on purpose. The UI must mask them while access is suspended.
                 registered = true, wifiVoice = name != "lte" && name != "nr", vowifi = true, availableVoice = 3,
@@ -271,6 +274,9 @@ class CarrierScreenTest {
                                 val report = Diagnosis(3, true, true, Snapshot(true, true, true, wifiVoice = true),
                                     true, false, checkedAt)
                                 val result = when (name) {
+                                    "diagnosisServices" -> report.copy(
+                                        modes = win.tshm.signalims.control.CallingModes(2, 1),
+                                        services = win.tshm.signalims.control.ImsServices(false, false, true))
                                     "diagnosis" -> report
                                     "diagnosisFailure" -> report.copy(voice = Snapshot.parse("SIGNAL2 110000"),
                                         network = NetworkFindings(true, true, checkedAt, checkedAt - 1_200_000L))
@@ -540,6 +546,17 @@ class CarrierScreenTest {
                     assertEquals("Restored range ends at ${restored.maxValue()}", position, restored.value(), .5f)
                 }
             }
+            if (name == "presets") {
+                click(checkNotNull(tag("presets")))
+                assertNotNull(tag("presetName"))
+                assertNull(tag("apply"))
+                assertTrue(checkNotNull(tag("savePreset")).config.contains(SemanticsProperties.Disabled))
+            }
+            if (name == "displaySettings" || name == "diagnosisServices") {
+                val list = checkNotNull(tag(if (name == "displaySettings") "options" else "detailBody"))
+                list.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 3500f)
+                settle()
+            }
             val frame = Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
             content.draw(Canvas(frame))
             val output = ByteArrayOutputStream()
@@ -590,8 +607,15 @@ class CarrierScreenTest {
                 assertTrue(labels.any { it.text == "Проверить заново" })
                 assertTrue(labels.any { it.text == "5G NSA + SA" })
                 assertTrue(labels.any { "только что" in it.text })
-                assertEquals(name == "diagnosis", labels.any { it.text == "IMS зарегистрирован" })
-                assertEquals(name == "diagnosisLarge", labels.any { it.text == "Нет данных" })
+                assertEquals(name == "diagnosis" || name == "diagnosisServices", labels.any { it.text == "IMS зарегистрирован" })
+                // IMS capabilities can be unknown even when both call switches are known.
+                val unknown = labels.count { it.text == "Нет данных" }
+                if (name == "diagnosisLarge") assertTrue(unknown >= 7)
+                if (name == "diagnosisServices") {
+                    assertEquals(0, unknown)
+                    assertTrue(labels.any { it.text == "Сначала мобильная сеть" })
+                    assertTrue(labels.any { it.text == "Сначала Wi-Fi" })
+                }
                 assertEquals(name == "diagnosisFailure", tag("copySupport") != null)
                 assertEquals(name == "diagnosisFailure", tag("yandexTerms") != null)
                 if (name == "diagnosisFailure") {

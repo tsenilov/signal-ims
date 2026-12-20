@@ -32,7 +32,11 @@ internal data class ImsServices(val crossSim: Boolean? = null, val video: Boolea
 // MmTelCapabilities, independently of voice, user preferences and carrier flags.
 internal fun Diagnosis.withServices(id: Identity, event: LiveIms?): Diagnosis {
     val route = voice?.confirmedVoice
+    // A positive legacy IMS read has no bearer. It must not resurrect capabilities
+    // from a rejected Wi-Fi event when that network has just disappeared.
     val current = event != null && event.identity == id && event.registered == true &&
+        (issue != DiagnosticIssue.OFFLINE || (offlineEventOrder > 0L &&
+            event.order == offlineEventOrder && event.bearer != Bearer.WIFI)) &&
         voice?.registered == true && event.order <= order && when (event.bearer) {
             Bearer.CELL -> route == 0 || route == 1 || route == 4
             Bearer.WIFI -> route == 0 || route == 2

@@ -446,6 +446,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 }
                 Diagnosis(allowed, live?.volte, live?.vowifi, voice, boot.enabled(id), boot.paused(id),
                     order = maxOf(start.order, fallback?.order ?: 0L), issue = issue, nrMode = policy.nrMode,
+                    offlineEventOrder = if (issue == DiagnosticIssue.OFFLINE && voice != null) fallback?.order ?: 0L else 0L,
                     modes = if (live != null && online && !wifiPowerOff) modes else CallingModes(),
                     network = if (issue == null && voice?.registered == false)
                         hints.forCalls(requireNotNull(allowed) and requireNotNull(live?.settings).bits)

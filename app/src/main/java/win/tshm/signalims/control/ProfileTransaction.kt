@@ -61,6 +61,7 @@ internal data class Check(val plan: Plan?, val base: String? = null, val effecti
 
 internal interface CarrierPort {
     fun extensionBase(): String = throw ControlError(NoticeKind.STALE)
+    fun preflightReplacement(intent: ProfileRecord) {}
     fun inspect(record: ProfileRecord?): Check
     fun install(record: ProfileRecord, plan: Plan)
     fun remove(record: ProfileRecord, plan: Plan)
@@ -93,6 +94,7 @@ internal class ProfileTransaction(private val port: CarrierPort, private val sto
             throw ControlError(NoticeKind.STALE)
         val intent = ProfileRecord(old?.token ?: UUID.randomUUID().toString().replace("-", ""),
             base, previous, target, true, old?.initial ?: original, extension(old, target))
+        if (previous != null && intent.extension != null) port.preflightReplacement(intent)
         store.save(intent)
         if (previous != null) clear(intent, previous)
         commit(intent, target)

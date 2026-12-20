@@ -496,6 +496,7 @@ internal fun MySims(
                 Text(localized(R.string.history_title, "История переключений") + " · " + sim.name)
             }
             DiagnoseButton(!control.busy) { diagnose = true }
+            CarrierDirectory(sim)
         }
         if (canConnect || control.connected || control.searching || control.busy || control.message != null ||
             control.autoCount > 0) {
