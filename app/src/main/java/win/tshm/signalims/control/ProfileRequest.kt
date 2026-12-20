@@ -19,7 +19,7 @@ internal class ProfileRequest(val id: Identity, val record: ProfileRecord, val p
     fun accepts(latest: ProfileRecord?, layers: Layers, value: (String) -> String?): Boolean {
         if (latest != record) return false
         if (remove) return layers.matches(record.token, plan) &&
-            canRemoveForReplacement(plan, record.next, record.extension, value)
+            canRemoveForReplacement(plan, record.next, record.extension, record.base, value)
         return layers.matches(record.token, null) && value(STAMP) == null && fingerprint(value) == record.base &&
             (record.extension == null || record.extension.matchesBaseline(value))
     }
@@ -30,12 +30,13 @@ internal class ProfileRequest(val id: Identity, val record: ProfileRecord, val p
 // Before replacing a working overlay, check each baseline group that is
 // still completely visible. A plus-only override hides no NR or video keys.
 // Explicit rollback remains possible even after carrier defaults change.
-internal fun canRemoveForReplacement(current: Plan, next: Plan?, extension: String?,
+internal fun canRemoveForReplacement(current: Plan, next: Plan?, extension: String?, base: String,
                                      value: (String) -> String?): Boolean {
     if (next == null) return true
     if (!validExtension(extension, current, next)) return false
-    if (extension == null) return true
     val covered = current.values().keys
+    if (profileKeys.none { it in covered } && fingerprint(value) != base) return false
+    if (extension == null) return true
     if (extensionKeys.none { it in covered } &&
         extensionFingerprint(value) != extension.substringBefore(':')) return false
     if (extension.hasPlusBase() && !current.hasPlus &&

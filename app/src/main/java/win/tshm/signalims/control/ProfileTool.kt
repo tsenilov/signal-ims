@@ -39,7 +39,7 @@ object ProfileTool {
                 }
                 val match = listOfNotNull(first, second).firstOrNull { layers.matches(token, it) }
                     ?: return "FOREIGN"
-                if (mode == 2 && !canRemoveForReplacement(match, second, extension, config::carrierValue))
+                if (mode == 2 && !canRemoveForReplacement(match, second, extension, base, config::carrierValue))
                     return "STALE"
                 if (config.carrierValue(STAMP) != token ||
                     !match.values().all { (k,v) -> runCatching { config.carrierValue(k) }.getOrNull() == v })

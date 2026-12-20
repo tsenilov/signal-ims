@@ -27,6 +27,17 @@ internal class DisplayPlanTest {
         }
     }
 
+    @Test fun displayOnlyPlanKeepsItsLayerIfTheUnderlyingVoicePolicyChanged() {
+        val old = Plan.session(Option.LTE_PLUS.bit)
+        val next = Plan.session(Option.HIDE_LTE_PLUS.bit)
+        val prior = fingerprint { null }
+        val baseline = snapshotFingerprint { null }
+        fun changed(key: String) = if (key == "carrier_volte_available_bool") "false" else null
+        assertTrue(canRemoveForReplacement(old, next, baseline, prior) { null })
+        assertFalse(canRemoveForReplacement(old, next, baseline, prior, ::changed))
+        assertTrue(canRemoveForReplacement(old, null, baseline, prior, ::changed))
+    }
+
     @Test fun editingAnUnrelatedOptionPreservesTheLegacyFormat() {
         val old = Plan(4096, true)
         val line = LineState(0, true, true, false, profileSaved = true, profileCode = old.code)
@@ -46,8 +57,8 @@ internal class DisplayPlanTest {
         assertEquals(record, ProfileRecord.parse(record.encode()))
         assertThrows(IllegalArgumentException::class.java) { record.copy(extension = baseline.substringBefore(':')) }
         assertThrows(IllegalArgumentException::class.java) { ProfileRecord.parse("2" + record.encode().drop(1)) }
-        assertTrue(canRemoveForReplacement(before, after, baseline) { if (it == LTE_HIDE) "true" else "[1, 2]" })
-        assertFalse(canRemoveForReplacement(before, after, baseline) { null })
+        assertTrue(canRemoveForReplacement(before, after, baseline, record.base) { when (it) { LTE_HIDE -> "true"; NR_MODES -> "[1, 2]"; else -> null } })
+        assertFalse(canRemoveForReplacement(before, after, baseline, record.base) { null })
         assertFalse(baseline.matchesBaseline { null })
         assertTrue(baseline.substringBefore(':').matchesBaseline { if (it == LTE_HIDE) "false" else null })
         val changed = snapshotFingerprint { null }

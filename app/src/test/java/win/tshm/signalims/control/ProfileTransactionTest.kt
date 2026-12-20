@@ -30,7 +30,7 @@ internal class ProfileTransactionTest : CarrierPort, ProfileStore {
     private var observedCarrier: ((String) -> String?)? = null
     override fun preflightReplacement(intent: ProfileRecord) {
         observedCarrier?.let { read ->
-            if (!canRemoveForReplacement(requireNotNull(intent.applied), intent.next, intent.extension, read))
+            if (!canRemoveForReplacement(requireNotNull(intent.applied), intent.next, intent.extension, intent.base, read))
                 throw ControlError(NoticeKind.STALE)
         }
     }
@@ -49,7 +49,7 @@ internal class ProfileTransactionTest : CarrierPort, ProfileStore {
             assertEquals(Check(original), state)
             assertEquals(written, writes)
         }
-        assertTrue(canRemoveForReplacement(original, null, extra, requireNotNull(observedCarrier)))
+        assertTrue(canRemoveForReplacement(original, null, extra, base, requireNotNull(observedCarrier)))
     }
 
     private var calls = initial

@@ -106,7 +106,7 @@ internal class ProfileRequestTest {
         val current = Layers(emptyMap(), owned)
         assertTrue(clear.accepts(journal, current) { if (it == NR_MODES) "[1, 2]" else null })
         assertFalse(clear.accepts(journal, current) { if (it == NR_MODES) "[1]" else null })
-        assertFalse(canRemoveForReplacement(target, journal.next, extra) { null })
+        assertFalse(canRemoveForReplacement(target, journal.next, extra, base) { null })
         val undo = journal.copy(next = null)
         assertTrue(ProfileRequest(id, undo, target, true).accepts(undo, current) { null })
         val changed = Check(null, base, changedExtension = "c".repeat(64))
