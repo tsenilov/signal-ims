@@ -139,4 +139,36 @@ class NetworkFindingsTest {
         assertFalse(ImsEvents.selected(second))
         assertNull(ImsEvents.latest.value)
     }
+
+    @Test fun partialServiceMessageIsAccurateAndMinimal() {
+        val incident = ImsFailure(100_000L, SetupRoute.WIFI_TO_CELL, SetupCause.ERROR_UNSPECIFIED, 7200000L)
+        val report = failed.copy(voice = Snapshot.parse("SIGNAL2 111010"),
+            network = NetworkFindings(failures = listOf(incident)))
+        val text = report.supportText(101_000)
+        assertTrue(text.contains("VoWiFi работает"))
+        assertTrue(text.contains("ERROR_UNSPECIFIED"))
+        assertTrue(text.contains("повтор"))
+        assertFalse(text.contains("не регистрируется"))
+        assertEquals("", report.copy(volte = false).supportText(101_000))
+        assertEquals("", report.copy(voice = Snapshot.parse("SIGNAL2 111100")).supportText(101_000))
+        assertEquals("", report.supportText(100_000_000))
+    }
+
+    @Test fun retainedDelayIsSpecificAndDoesNotRestart() {
+        val event = ImsFailure(1000, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED)
+        val saved = listOf(event.copy(retryMs = 5000))
+        fun restore(f: ImsFailure) = NetworkFindings(failures = listOf(f)).withSavedDelays(saved).failures.single()
+        assertEquals(6000L, restore(event).retryAt())
+        assertNull(restore(event.copy(at = 2000)).retryAt())
+        assertNull(restore(event.copy(route = SetupRoute.WIFI_TO_CELL)).retryAt())
+        assertTrue(NetworkFindings().withSavedDelays(saved).failures.isEmpty())
+        assertNull(event.copy(at = Long.MAX_VALUE, retryMs = 50).retryAt())
+    }
+
+    @Test fun immediateDuplicateChecksWaitOnlyForRemainingTime() {
+        assertEquals(0L, refreshWait(null, 5000))
+        assertEquals(0L, refreshWait(10_000, 9000))
+        assertEquals(6000L, refreshWait(1000, 5000))
+        assertEquals(0L, refreshWait(1000, 11_000))
+    }
 }

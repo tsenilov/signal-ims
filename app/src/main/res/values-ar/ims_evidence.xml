@@ -8,4 +8,8 @@
     <string name="setup_unknown">"فشل اتصال IMS. السبب الدقيق غير معروف."</string>
     <string name="retry_reported">"مهلة إعادة المحاولة التي أبلغ عنها Android · %1$s"</string>
     <string name="setup_help">"إذا تكرر الخطأ، اطلب من مشغّل الشبكة التحقق من خدمة IMS لخطك. لا تغيّر APN الإنترنت."</string>
+    <string name="retry_estimate">"موعد إعادة المحاولة التقريبي · %1$s"</string>
+    <string name="retry_remaining">"الوقت المتبقي (ساعة:دقيقة) · %1$s"</string>
+    <string name="request_mobile_ims">"تعمل مكالمات Wi-Fi. يرجى التحقق من توفر IMS وVoLTE لرقمي عبر شبكة الجوال."</string>
+    <string name="history_no_attempts">"لا توجد محاولات فاشلة مسجلة. تحقق من دعم الشبكة الحالية عبر التشخيص."</string>
 </resources>

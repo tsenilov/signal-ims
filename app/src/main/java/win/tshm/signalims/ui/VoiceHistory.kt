@@ -265,7 +265,7 @@ internal fun SettingsGroup(label: String, body: @Composable ColumnScope.() -> Un
 private fun direction(from: Route, to: Route) = "\u2066$from → $to\u2069"
 
 @Composable
-internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
+internal fun HistoryPage(journal: VoiceJournal, sim: String, diagnose: (() -> Unit)? = null, back: () -> Unit) {
     val context = LocalContext.current
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
@@ -318,7 +318,7 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
                 }
             }
         }
-        Text(localized(R.string.history_hint, "Среднее по IMS. Полосы включают время подключения Wi-Fi, если оно известно."),
+        if (summaries.isNotEmpty()) Text(localized(R.string.history_hint, "Среднее по IMS. Полосы включают время подключения Wi-Fi, если оно известно."),
             style = t.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
         if (removed != null) {
             TextButton(onClick = {
@@ -339,6 +339,11 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
         if (entries.isEmpty() && journal.failures.isEmpty()) {
             Text(localized(R.string.history_empty, "Переходов пока нет"), style = t.bodyLarge,
                 modifier = Modifier.padding(12.dp))
+            if (diagnose != null && removed == null) {
+                Text(androidx.compose.ui.res.stringResource(R.string.history_no_attempts),
+                    style = t.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp))
+                DiagnoseButton(true, diagnose)
+            }
         } else {
             if (entries.isNotEmpty()) SettingsGroup(localized(R.string.history_recent, "Последние переходы")) {
                 entries.forEachIndexed { index, change ->

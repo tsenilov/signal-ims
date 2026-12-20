@@ -8,4 +8,8 @@
     <string name="setup_unknown">"Збой падключэння IMS. Дакладная прычына невядомая."</string>
     <string name="retry_reported">"Паўза перад паўторам паводле Android · %1$s"</string>
     <string name="setup_help">"Пры паўторы памылкі папрасіце аператара праверыць доступ да IMS. Не змяняйце APN інтэрнэту."</string>
+    <string name="retry_estimate">"Меркаваны паўтор · %1$s"</string>
+    <string name="retry_remaining">"Засталося (г:хв) · %1$s"</string>
+    <string name="request_mobile_ims">"VoWiFi працуе. Праверце, калі ласка, доступ да IMS і VoLTE праз мабільную сетку для майго нумара."</string>
+    <string name="history_no_attempts">"Адмоў у журнале няма. Праверце даступнасць паслуг у бягучай сетцы праз самадыягностыку."</string>
 </resources>

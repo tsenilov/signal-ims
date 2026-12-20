@@ -8,4 +8,8 @@
     <string name="setup_unknown">"IMS 连接失败，具体原因未知。"</string>
     <string name="retry_reported">"Android 报告的重试间隔 · %1$s"</string>
     <string name="setup_help">"如果多次失败，请联系运营商确认号码的 IMS 权限。请勿修改上网 APN。"</string>
+    <string name="retry_estimate">"预计重试时间 · %1$s"</string>
+    <string name="retry_remaining">"剩余时间（小时:分钟）· %1$s"</string>
+    <string name="request_mobile_ims">"Wi-Fi 通话正常。请检查我的号码能否通过移动网络使用 IMS 和 VoLTE。"</string>
+    <string name="history_no_attempts">"没有失败记录。请运行自检，查看当前网络支持的服务。"</string>
 </resources>

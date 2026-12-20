@@ -73,4 +73,66 @@ class ConnectionLogTest {
         for (bad in listOf("", "0,LTE,OTHER,0", "1,WIFI,OTHER,120", "1,LTE,OTHER,-10", "1,LTE,OTHER,0,x"))
             assertNull(ImsFailure.decode(bad))
     }
+
+    private val transfer = """
+        slot 1
+        lte 2
+        wifi 1 7 2026-03-09T23:59:59.901 HANDOVERINPROGRESS NONE
+        wifi 1 7 2026-03-09T23:59:59.995 CONNECTED ERROR_UNSPECIFIED
+        wifi 1 7 2026-03-10T00:00:05 SUSPENDED ERROR_UNSPECIFIED
+        wifi 1 7 2026-03-10T00:00:15 CONNECTED ERROR_UNSPECIFIED
+        handover 03-10 00:00:00.002 ERROR_UNSPECIFIED 7200000
+    """.trimIndent()
+
+    @Test fun failedHandoverReturnsToSourceAndOnlyCountsOnce() {
+        val n = read(transfer)
+        val f = n.failures.single()
+        assertEquals(SetupRoute.WIFI_TO_CELL, f.route)
+        assertEquals(7_200_000L, f.retryMs)
+        assertEquals(f, ImsFailure.decode(f.encode()))
+        assertEquals(f, n.historyOnly().recentLteFailures(ms).single())
+        assertTrue(read(transfer + "\ncell 1 7 2026-03-10T00:00:45 CONNECTED NONE").recentLteFailures(ms).isEmpty())
+    }
+
+    @Test fun oppositeTransferDoesNotCreateAMobileRejection() {
+        val n = read(transfer.replace("wifi 1 7", "cell 1 7"))
+        assertTrue(n.recentLteFailures(ms).isEmpty())
+        assertEquals(SetupRoute.WIFI, n.failures.single().route)
+        assertNull(n.failures.single().retryMs)
+    }
+
+    @Test fun staleCodesAndLostSourceAreNotRejections() {
+        for (text in listOf(transfer.replace("HANDOVERINPROGRESS", "CONNECTED"),
+            transfer.replace("CONNECTED ERROR_UNSPECIFIED", "CONNECTED NONE"),
+            transfer.replace("CONNECTED ERROR_UNSPECIFIED", "DISCONNECTED ERROR_UNSPECIFIED"),
+            transfer.replace("ERROR_UNSPECIFIED", "LOST_CONNECTION")))
+            assertTrue(read(text).failures.isEmpty())
+    }
+
+    @Test fun missingOrAmbiguousHandoverDelayStaysUnknown() {
+        for (text in listOf(transfer.substringBefore("handover "), transfer.replace("handover ", "retry "),
+            transfer.replace("00:00:00.002", "00:00:00.900"),
+            transfer + "\nhandover 03-10 00:00:00.003 ERROR_UNSPECIFIED 123"))
+            assertNull(read(text).failures.single().retryMs)
+        val twin = transfer.substringBefore("wifi 1 7 2026-03-10") +
+            "wifi 1 7 2026-03-10T00:00:00 HANDOVERINPROGRESS NONE\n" +
+            "wifi 1 7 2026-03-10T00:00:00.025 CONNECTED ERROR_UNSPECIFIED\n" +
+            "handover 03-10 00:00:00.002 ERROR_UNSPECIFIED 7200000"
+        assertEquals(2, read(twin).failures.count { it.retryMs == null })
+    }
+
+    @Test fun oneRegistryReadKeepsSlotsAndRadioDelaysIndependent() {
+        val other = Identity(8, 0, -1, false)
+        val ids = listOf(other, id)
+        val command = networkCommand(ids)
+        assertEquals(1, "dumpsys".toRegex().findAll(command).count())
+        assertTrue(command.contains("DRM-1:D"))
+        val events = transfer.substringAfter("lte 2\n")
+        val results = splitFindings(ids, "slot 0\nlte 3\nslot 1\nlte 2\nline 0 8\n" +
+            events.replace("wifi 1 7", "wifi 0 8").replace("7200000", "1111") + "\nline 1 7\n" + events, now)
+        assertTrue(results.getValue(other).noLteVoice)
+        assertTrue(results.getValue(id).lteSupported)
+        assertEquals(1111L, results.getValue(other).failures.single().retryMs)
+        assertEquals(7200000L, results.getValue(id).failures.single().retryMs)
+    }
 }

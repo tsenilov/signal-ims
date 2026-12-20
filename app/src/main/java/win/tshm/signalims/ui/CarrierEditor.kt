@@ -174,12 +174,12 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         returnOffset = -1
     }
     if (showingHistory && journal != null) {
-        HistoryPage(journal, sim.name) { showingHistory = false }
+        HistoryPage(journal, sim.name, diagnose = { showingHistory = false; diagnose = true }) { showingHistory = false }
         return
     }
     if (disabling) DisableRestoreDialog(controller) { disabling = false }
     if (diagnose && sim.identity != null) {
-        DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !reconnecting, line, nr = policy, isYandex = sim.yandexSim, sim = sim) { diagnose = false }
+        DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !reconnecting, line, nr = policy, isYandex = sim.yandexSim, sim = sim, journal = journal) { diagnose = false }
         return
     }
     if (presets && !line.externalProfile) {

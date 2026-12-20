@@ -8,4 +8,8 @@
     <string name="setup_unknown">"Échec de la connexion IMS. Cause exacte inconnue."</string>
     <string name="retry_reported">"Délai de nouvelle tentative indiqué par Android · %1$s"</string>
     <string name="setup_help">"Si le problème persiste, demandez à votre opérateur de vérifier l’accès IMS de la ligne. Ne modifiez pas l’APN Internet."</string>
+    <string name="retry_estimate">"Nouvelle tentative estimée · %1$s"</string>
+    <string name="retry_remaining">"Temps restant (h:min) · %1$s"</string>
+    <string name="request_mobile_ims">"Les appels Wi-Fi fonctionnent. Merci de vérifier l’accès de ma ligne aux services IMS et VoLTE sur le réseau mobile."</string>
+    <string name="history_no_attempts">"Aucun échec enregistré. Consultez le diagnostic pour connaître les services disponibles sur ce réseau."</string>
 </resources>

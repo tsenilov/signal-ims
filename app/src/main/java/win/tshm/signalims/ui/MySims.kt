@@ -272,11 +272,18 @@ internal fun MySims(
         it.slot == item.slot && item.identity?.let(controller::matches) == true
     } }
     val observedLine by rememberUpdatedState(line)
-    val journal = remember(context, identity) { identity?.let { VoiceJournal(context, it) } }
+    val activeIds = items.mapNotNull { it.identity }
+    val journals = remember(context, activeIds) { activeIds.associateWith { VoiceJournal(context, it) } }
+    val journal = journals[identity]
     val recording = resumed && visible && requested
-    val failures = line?.findings?.failures.orEmpty()
-    LaunchedEffect(journal, recording, failures) {
-        if (recording && failures.isNotEmpty()) journal?.importFailures(failures)
+    // A full read already covers both SIMs. Import each result only under its
+    // verified identity, without selecting another tab or opening a connection.
+    LaunchedEffect(journals, recording, control.lines) {
+        if (recording) for ((id, history) in journals) {
+            val row = control.lines[id.subId] ?: continue
+            if (row.slot == id.slot && controller.matches(id) && row.findings.failures.isNotEmpty())
+                history.importFailures(row.findings.failures)
+        }
     }
     // A first reading can arrive while the subscription list is still loading.
     // Accept it only from this foreground interval, never from a previous visit.
@@ -447,14 +454,14 @@ internal fun MySims(
     var diagnose by remember(journal) { mutableStateOf(false) }
     if (requested && sim != null && journal != null && identity != null) {
         if (localHistory) {
-            HistoryPage(journal, sim.name) { localHistory = false }
+            HistoryPage(journal, sim.name, diagnose = { localHistory = false; diagnose = true }) { localHistory = false }
             return
         }
         if (diagnose) {
             val status = LineState(sim.slot, null, null, null)
             val live = if (wifi == WifiPhase.ONLINE) status.withEvent(identity, event, reading)
                 else status.offline(local ?: cell)
-            DiagnosisPage(sim.name, identity, controller, wifi == WifiPhase.ONLINE, live, nr = sim.nr, isYandex = sim.yandexSim, sim = sim) { diagnose = false }
+            DiagnosisPage(sim.name, identity, controller, wifi == WifiPhase.ONLINE, live, nr = sim.nr, isYandex = sim.yandexSim, sim = sim, journal = journal) { diagnose = false }
             return
         }
     }

@@ -8,4 +8,8 @@
     <string name="setup_unknown">"IMS connection failed. No specific cause was given."</string>
     <string name="retry_reported">"Retry delay reported by Android · %1$s"</string>
     <string name="setup_help">"If this happens again, ask your carrier to check IMS access for your line. Do not edit the internet APN."</string>
+    <string name="retry_estimate">"Estimated retry · %1$s"</string>
+    <string name="retry_remaining">"Time left (h:mm) · %1$s"</string>
+    <string name="request_mobile_ims">"Wi-Fi calling works. Please check IMS and VoLTE access on the mobile network for my line."</string>
+    <string name="history_no_attempts">"No failed attempts recorded. Check diagnostics for current network support."</string>
 </resources>

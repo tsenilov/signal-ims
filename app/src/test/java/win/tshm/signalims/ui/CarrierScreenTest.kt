@@ -671,9 +671,9 @@ class CarrierScreenTest {
                 if (name == "diagnosisMobile") {
                     assertNotNull(tag("lteSupport"))
                     assertTrue(labels.any { it.text == "ERROR_UNSPECIFIED" })
-                    assertTrue(labels.any { it.text == "MISSING_UNKNOWN_APN" })
-                    assertTrue(labels.any { it.text.startsWith("3G · ") })
-                    assertTrue(labels.any { it.text.contains("паузу") })
+                    assertFalse(labels.any { it.text == "MISSING_UNKNOWN_APN" })
+                    assertFalse(labels.any { it.text.startsWith("3G · ") })
+                    assertTrue(labels.any { it.text.contains("Ориентировочный повтор") })
                 }
                 if (name == "diagnosisLarge") {
                     assertTrue(unknown >= 4)
@@ -686,7 +686,7 @@ class CarrierScreenTest {
                     assertTrue(labels.any { it.text == "Сначала мобильная сеть" })
                     assertTrue(labels.any { it.text == "Сначала Wi-Fi" })
                 }
-                assertEquals(name == "diagnosisFailure", tag("copySupport") != null)
+                assertEquals(name in listOf("diagnosisFailure", "diagnosisMobile"), tag("copySupport") != null)
                 assertEquals(name == "diagnosisFailure", tag("yandexTerms") != null)
                 if (name == "diagnosisFailure") {
                     assertTrue(labels.any { it.text == "Нет регистрации IMS" })

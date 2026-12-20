@@ -8,4 +8,8 @@
     <string name="setup_unknown">"Koneksi IMS gagal. Penyebab pastinya tidak diketahui."</string>
     <string name="retry_reported">"Jeda percobaan ulang dari Android · %1$s"</string>
     <string name="setup_help">"Jika berulang, minta operator memeriksa akses IMS nomor Anda. Jangan ubah APN internet."</string>
+    <string name="retry_estimate">"Perkiraan waktu coba lagi · %1$s"</string>
+    <string name="retry_remaining">"Sisa waktu (jam:menit) · %1$s"</string>
+    <string name="request_mobile_ims">"Panggilan Wi-Fi berfungsi. Mohon periksa akses IMS dan VoLTE nomor saya di jaringan seluler."</string>
+    <string name="history_no_attempts">"Tidak ada kegagalan yang tercatat. Jalankan diagnostik untuk melihat dukungan jaringan saat ini."</string>
 </resources>

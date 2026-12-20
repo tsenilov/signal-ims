@@ -11,9 +11,49 @@ import androidx.compose.ui.unit.dp
 import win.tshm.signalims.R
 import win.tshm.signalims.control.*
 import java.util.Date
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import win.tshm.signalims.localized
+
+internal fun ImsFailure.routeName() = if (route == SetupRoute.WIFI_TO_CELL)
+    "Wi-Fi → " + localized(R.string.sim_mobile_network, "Мобильная сеть") else route.label
+
+internal fun ImsFailure.retryAt(): Long? = retryMs?.takeIf {
+    at > 0 && it in 1..604_800_000L && at <= Long.MAX_VALUE - it
+}?.let { at + it }
 
 @Composable
-internal fun FailureRow(failure: ImsFailure) {
+private fun RetryTime(until: Long, active: Boolean) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val date = android.text.format.DateFormat.getDateFormat(context).format(Date(until))
+    val target = date + " · " + sampleTime(until)
+    Text(androidx.compose.ui.res.stringResource(R.string.retry_estimate, target),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+    if (!active) return
+    var now by remember(until) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(until, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                now = System.currentTimeMillis()
+                val remaining = until - now
+                if (remaining <= 0L) break
+                delay((remaining - 1) % 60_000L + 1)
+            }
+        }
+    }
+    if (now < until) {
+        val minutes = (until - now + 59_999L) / 60_000L
+        val time = "%d:%02d".format(minutes / 60, minutes % 60)
+        Text(androidx.compose.ui.res.stringResource(R.string.retry_remaining, time),
+            style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun FailureRow(failure: ImsFailure, active: Boolean = false) {
     val context = LocalContext.current
     val date = android.text.format.DateFormat.getDateFormat(context).format(Date(failure.at))
     val reason = when (failure.cause) {
@@ -23,13 +63,10 @@ internal fun FailureRow(failure: ImsFailure) {
         else -> R.string.setup_unknown
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(failure.route.label + " · " + date + " · " + sampleTime(failure.at),
+        Text(failure.routeName() + " · " + date + " · " + sampleTime(failure.at),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(stringResource(reason), style = MaterialTheme.typography.bodyMedium)
-        failure.retryMs?.let {
-            Text(stringResource(R.string.retry_reported, android.text.format.DateUtils.formatElapsedTime(it / 1000)),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-        }
+        failure.retryAt()?.let { RetryTime(it, active) }
         if (failure.cause != SetupCause.OTHER) Text(failure.cause.name, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -45,19 +82,12 @@ internal fun MobileEvidence(report: Diagnosis, now: Long, fresh: Boolean) {
     val last = failures.firstOrNull()
     val support = fresh && network.lteSupported
     if (!support && last == null) return
-    SettingsGroup(stringResource(R.string.mobile_evidence)) {
+    SettingsGroup(stringResource(if (last?.route == SetupRoute.WIFI_TO_CELL)
+        R.string.sim_mobile_network else R.string.mobile_evidence)) {
         if (support) Text(stringResource(R.string.network_supports_lte_voice),
             Modifier.testTag("lteSupport"), style = MaterialTheme.typography.bodyMedium)
         if (last != null) {
-            FailureRow(last)
-            val first = network.failures.lastOrNull {
-                it.route != SetupRoute.WIFI && it.cause == SetupCause.MISSING_UNKNOWN_APN &&
-                    it.at > (network.lastLteSuccess ?: 0L) && it.at < last.at && now - it.at in 0..86_400_000L
-            }
-            if (first != null) {
-                HorizontalDivider()
-                FailureRow(first)
-            }
+            FailureRow(last, active = fresh)
             Text(stringResource(R.string.setup_help), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

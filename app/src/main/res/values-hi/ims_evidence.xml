@@ -8,4 +8,8 @@
     <string name="setup_unknown">"IMS कनेक्शन विफल। सटीक कारण अज्ञात है।"</string>
     <string name="retry_reported">"Android के अनुसार फिर कोशिश करने का अंतराल · %1$s"</string>
     <string name="setup_help">"समस्या बनी रहे तो ऑपरेटर से नंबर की IMS सेवा जाँचने को कहें। इंटरनेट APN न बदलें।"</string>
+    <string name="retry_estimate">"दोबारा कोशिश का अनुमानित समय · %1$s"</string>
+    <string name="retry_remaining">"शेष समय (घंटे:मिनट) · %1$s"</string>
+    <string name="request_mobile_ims">"वाई-फ़ाई कॉल काम कर रही हैं। कृपया मेरे नंबर पर मोबाइल नेटवर्क के लिए IMS और VoLTE की उपलब्धता जाँचें।"</string>
+    <string name="history_no_attempts">"कोई विफल प्रयास दर्ज नहीं है। मौजूदा नेटवर्क की सेवाएँ देखने के लिए जाँच चलाएँ।"</string>
 </resources>

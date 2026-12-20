@@ -30,8 +30,14 @@ internal fun isOldFinding(at: Long?, now: Long) = at != null && now - at !in 0L 
 // LTE support is scoped to the current phone section. Transport events
 // must match both the subscription and slot. Only the time, cause and
 // delay of IMS setup failures can leave the filtered radio buffer.
-internal fun networkCommand(id: Identity): String {
-    require(id.slot >= 0 && id.subId >= 0)
+internal fun networkCommand(id: Identity): String = networkCommand(listOf(id))
+
+// Read the expensive registry once per session, even on dual SIM. Filter by
+// both identifiers before limiting each line, keeping the slot headers intact.
+internal fun networkCommand(ids: List<Identity>): String {
+    require(ids.isNotEmpty() && ids.all { it.slot >= 0 && it.subId >= 0 })
+    require(ids.distinctBy { it.slot }.size == ids.size)
+    val selected = ids.joinToString("|") { "${it.slot} ${it.subId}" }
     return """
         rows=$(dumpsys -t 3 telephony.registry | sed -nE '
         s/^ *Phone Id=([0-9]+) *$/slot \1/p
@@ -39,14 +45,20 @@ internal fun networkCommand(id: Identity): String {
         s/^ *([0-9T:.-]+) - notifyDataConnectionForSubscriber: phoneId=([0-9]+) subId=([0-9]+) +state: ([A-Z_]+), transport: WLAN, .*APN Setting: \[ApnSetting\] [^,]*, [0-9]+, [^,]*, ims, .*fail cause: ([A-Z_0-9]+).*/wifi \2 \3 \1 \4 \5/p
         s/^ *([0-9T:.-]+) - notifyDataConnectionForSubscriber: phoneId=([0-9]+) subId=([0-9]+) +state: ([A-Z_]+), transport: WWAN, .*network type: LTE, .*APN Setting: \[ApnSetting\] [^,]*, [0-9]+, [^,]*, ims, .*fail cause: ([A-Z_0-9]+).*/cell \2 \3 \1 \4 \5/p
         s/^ *([0-9T:.-]+) - notifyDataConnectionForSubscriber: phoneId=([0-9]+) subId=([0-9]+) +state: ([A-Z_]+), transport: WWAN, .*network type: (HSPA[+]?|HSDPA|HSUPA|UMTS|HSPAP), .*APN Setting: \[ApnSetting\] [^,]*, [0-9]+, [^,]*, ims, .*fail cause: ([A-Z_0-9]+).*/legacy \2 \3 \1 \4 \6/p
-        ' | grep -E '^(slot [0-9]+|lte [123]|(wifi|cell|legacy) ${id.slot} ${id.subId} [0-9T:.-]+ [A-Z_]+ [A-Z0-9_]+)$' | tail -80)
-        printf '%s\n' "${'$'}rows"
-        if printf '%s\n' "${'$'}rows" | grep -q '^cell .* DISCONNECTED '; then
-          logcat -b radio -d -t 12000 -v time -s DNC-${id.slot}:D 2>/dev/null |
-          sed -nE 's/^([0-9-]+ [0-9:.]+).*onDataNetworkSetupDataFailed: \[DataNetwork: DN-[0-9]+-C, ims, .*cause=([A-Z_0-9]+).*retryDelayMillis=([0-9]+)ms.*/retry \1 \2 \3/p' |
-          grep -E '^retry [0-9-]+ [0-9:.]+ [A-Z_0-9]+ [0-9]+$' | tail -12
+        ' | grep -E '^(slot [0-9]+|lte [123]|(wifi|cell|legacy) ($selected) [0-9T:.-]+ [A-Z_]+ [A-Z0-9_]+)$')
+        printf '%s\n' "${'$'}rows" | grep -E '^(slot|lte) '
+    """.trimIndent() + "\n" + ids.joinToString("\n") { id -> """
+        echo 'line ${id.slot} ${id.subId}'
+        events=$(printf '%s\n' "${'$'}rows" | grep -E '^(wifi|cell|legacy) ${id.slot} ${id.subId} ' | tail -80)
+        printf '%s\n' "${'$'}events"
+        if printf '%s\n' "${'$'}events" | grep -Eq '^cell .* DISCONNECTED |^wifi .* HANDOVERINPROGRESS '; then
+          logcat -b radio -d -t 12000 -v time -s DNC-${id.slot}:D DRM-${id.slot}:D 2>/dev/null |
+          sed -nE '
+          s/^([0-9-]+ [0-9:.]+).*onDataNetworkSetupDataFailed: \[DataNetwork: DN-[0-9]+-C, ims, .*cause=([A-Z_0-9]+).*retryDelayMillis=([0-9]+)ms.*/retry \1 \2 \3/p
+          s/^([0-9-]+ [0-9:.]+).*onEvaluateDataHandoverRetry: .*[^a-zA-Z0-9_]ims[, }].*cause=([A-Z_0-9]+).*retryDelayMillis=([0-9]+)ms.*/handover \1 \2 \3/p' |
+          grep -E '^(retry|handover) [0-9-]+ [0-9:.]+ [A-Z_0-9]+ [0-9]+$' | tail -16
         fi
-    """.trimIndent()
+    """.trimIndent() }
 }
 
 internal fun networkFindings(id: Identity, output: String, now: LocalDateTime): NetworkFindings {
@@ -69,16 +81,28 @@ internal fun networkFindings(id: Identity, output: String, now: LocalDateTime): 
         section != null && rows.getOrNull(section + 1) == "lte 2", events.failures, events.lteSuccess)
 }
 
-internal fun Kadb.networkFindings(id: Identity): NetworkFindings = try {
-    val read = shell(networkCommand(id))
-    if (read.exitCode == 0) networkFindings(id, read.output, LocalDateTime.now()) else NetworkFindings()
+internal fun splitFindings(ids: List<Identity>, output: String, now: LocalDateTime): Map<Identity, NetworkFindings> {
+    val rows = output.lines()
+    val headers = rows.takeWhile { !it.startsWith("line ") }
+    return ids.associateWith { id ->
+        val marker = "line ${id.slot} ${id.subId}"
+        val selected = rows.dropWhile { it != marker }.drop(1).takeWhile { !it.startsWith("line ") }
+        networkFindings(id, (headers + selected).joinToString("\n"), now)
+    }
+}
+
+internal fun Kadb.scanFindings(ids: List<Identity>): Map<Identity, NetworkFindings> = try {
+    if (ids.isEmpty()) emptyMap() else {
+        val read = shell(networkCommand(ids))
+        if (read.exitCode == 0) splitFindings(ids, read.output, LocalDateTime.now()) else emptyMap()
+    }
 } catch (e: CancellationException) {
     throw e
 } catch (_: Exception) {
     // Older builds and OEMs can omit or restrict the registry. Never infer a refusal.
-    NetworkFindings()
+    emptyMap()
 }
 
 internal fun Kadb.failureHints(id: Identity, snapshot: Snapshot?): NetworkFindings =
     if (snapshot != null && (snapshot.volte == true || snapshot.vowifi == true))
-        networkFindings(id) else NetworkFindings()
+        scanFindings(listOf(id))[id] ?: NetworkFindings() else NetworkFindings()

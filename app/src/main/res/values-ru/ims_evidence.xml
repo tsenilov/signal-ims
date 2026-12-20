@@ -8,4 +8,8 @@
     <string name="setup_unknown">"Подключиться к IMS не удалось. Точная причина неизвестна."</string>
     <string name="retry_reported">"Android назначил паузу до повтора · %1$s"</string>
     <string name="setup_help">"Если ошибка повторяется, попросите оператора проверить доступ к IMS для номера. Не меняйте APN интернета."</string>
+    <string name="retry_estimate">"Ориентировочный повтор · %1$s"</string>
+    <string name="retry_remaining">"Осталось (ч:мин) · %1$s"</string>
+    <string name="request_mobile_ims">"VoWiFi работает. Проверьте, пожалуйста, доступ к IMS и VoLTE по мобильной сети для моего номера."</string>
+    <string name="history_no_attempts">"Отказов в журнале нет. Доступность услуг в текущей сети можно проверить в самодиагностике."</string>
 </resources>

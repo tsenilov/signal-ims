@@ -48,12 +48,21 @@ internal fun findingLabel(at: Long?, old: Boolean): String {
 internal fun Diagnosis.canContactCarrier() = issue == null && !paused && voice?.registered == false &&
     allowed != null && volte != null && vowifi != null && allowed and Settings(volte, vowifi).bits != 0
 
+internal fun Diagnosis.partialFailure(now: Long): ImsFailure? {
+    if (issue != null || paused || previousOnly || voice?.registered != true || voice.wifiVoice != true ||
+        voice.lteVoice == true || volte != true || allowed == null || allowed and 1 == 0) return null
+    return network.recentLteFailures(now).firstOrNull()
+}
+
 // Explicit clipboard action only. No raw carrier name, subscription ID, logs or phone number.
-internal fun Diagnosis.supportText(): String {
-    if (!canContactCarrier()) return ""
+internal fun Diagnosis.supportText(now: Long = System.currentTimeMillis()): String {
+    val partial = partialFailure(now)
+    if (!canContactCarrier() && partial == null) return ""
     val enabled = requireNotNull(allowed) and Settings(volte == true, vowifi == true).bits
     return buildList {
-        add(localized(R.string.request_ims, "Здравствуйте! Проверьте, пожалуйста, подключены ли IMS, VoLTE и VoWiFi на моём номере. Телефон не регистрируется в IMS."))
+        if (partial != null) add(localized(R.string.request_mobile_ims,
+            "VoWiFi работает. Проверьте, пожалуйста, доступ к IMS и VoLTE по мобильной сети для моего номера."))
+        else add(localized(R.string.request_ims, "Здравствуйте! Проверьте, пожалуйста, подключены ли IMS, VoLTE и VoWiFi на моём номере. Телефон не регистрируется в IMS."))
         for ((bit, name) in listOf(1 to "VoLTE", 2 to "VoWiFi")) {
             if (enabled and bit != 0) add(name + " · " + localized(R.string.policy_on, "Вкл."))
         }
@@ -63,5 +72,14 @@ internal fun Diagnosis.supportText(): String {
                 .withNano(0).toString().replace('T', ' ')
         if (observed.noLteVoice) add("VOPS_NOT_SUPPORTED" + stamp(observed.lteAt))
         if (observed.wifiUnknown) add("IWLAN_USER_UNKNOWN" + stamp(observed.wifiAt))
+        val failure = partial ?: observed.recentLteFailures(now).firstOrNull()
+        if (failure != null) {
+            add(failure.routeName() + stamp(failure.at))
+            if (failure.cause != SetupCause.OTHER) add(failure.cause.name)
+            failure.retryAt()?.let {
+                val target = stamp(it).removePrefix(" · ")
+                add(localized(R.string.retry_estimate, "Ориентировочный повтор · $target", target))
+            }
+        }
     }.joinToString("\n")
 }

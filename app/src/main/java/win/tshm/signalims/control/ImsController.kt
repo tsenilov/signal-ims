@@ -92,6 +92,7 @@ data class LineState(
     val offlineLive: Boolean = false,
     val findings: NetworkFindings = NetworkFindings(),
     val confirmedPolicy: Int? = null,
+    val voiceOnly: Boolean = false,
     val extensionBase: String? = null,
     val changedExtension: String? = null,
     val shownExtension: String? = null,
@@ -166,7 +167,7 @@ internal fun ControlState.cachedDiagnosis(id: Identity, owner: Identity?, event:
                                           after: Long = 0L): Diagnosis? {
     if (!connected || connectPort == null || busy || searching || watching != null || id != owner) return null
     val row = lines[id.subId] ?: return null
-    if (row.voiceOrder <= after) return null
+    if (row.voiceOnly || row.voiceOrder <= after) return null
     return row.recentDiagnosis(id, event, now, row.confirmedPolicy)
 }
 
@@ -193,7 +194,7 @@ internal fun ControlState.settingsForEvent(id: Identity, owner: Identity?, event
         owner != id || event.identity != id) return null
     val row = lines[id.subId] ?: return null
     val stamp = row.settingsAt ?: return null
-    if (row.slot != id.slot || row.settingsOrder <= after || event.order <= row.settingsOrder ||
+    if (row.voiceOnly || row.slot != id.slot || row.settingsOrder <= after || event.order <= row.settingsOrder ||
         event.order <= row.voiceOrder || now - stamp !in 0L until CACHE_MS ||
         row.blocked != null || row.profilePending || row.pending || row.conflict ||
         row.confirmedPolicy == null || row.volte == null || row.vowifi == null) return null
@@ -532,7 +533,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     if (issue == null && voice?.registered != null && row?.slot == id.slot &&
                         row.volte == live?.volte && row.vowifi == live?.vowifi && row.voiceOrder <= report.order && matches(id)) {
                         val updated = row.copy(previousOnly = false, findings = report.network, registered = voice.registered,
-                            confirmedPolicy = allowed, nrMode = policy.nrMode,
+                            confirmedPolicy = allowed, voiceOnly = false, nrMode = policy.nrMode,
                             serviceSample = report.serviceSample, homeMode = report.modes.home, roamingMode = report.modes.roaming,
                             lteVoice = voice.lteVoice, wifiVoice = voice.wifiVoice, nrVoice = voice.nrVoice,
                             settingsAt = report.settingsAt, settingsOrder = start.order,
@@ -686,16 +687,16 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     private fun readLine(id: Identity, port: Int, line: LineState): LineState {
         if (id !in app.activeLines()) throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
         val start = VoiceStamp()
-        val (details, hints) = withDevice(app, port) { adb ->
-            val read = Device(app, adb, id).details(start.order)
-            read to adb.failureHints(id, read.first)
+        // A voice callback must not wait for a registry or radio-log scan.
+        // Leave the full diagnosis uncached until a complete read succeeds.
+        val (live, modes, services) = withDevice(app, port) { adb ->
+            Device(app, adb, id).details(start.order)
         }
-        val (live, modes, services) = details
         val stamp = VoiceStamp(order = start.order)
         if (id !in app.activeLines()) throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
         val policy = app.voicePolicy(id.subId)
         return line.withReadback(live, RecoveryStore(app, id).load(), app.idle(), policy.available, stamp)
-            .copy(serviceSample = services, homeMode = modes.home, roamingMode = modes.roaming, findings = hints, confirmedPolicy = policy.confirmed, nrMode = policy.nrMode)
+            .copy(serviceSample = services, homeMode = modes.home, roamingMode = modes.roaming, findings = NetworkFindings(), confirmedPolicy = policy.confirmed, voiceOnly = true, nrMode = policy.nrMode)
             .guardVoice(id, line, ImsEvents.latest.value)
     }
 
@@ -928,7 +929,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     val ids = app.activeLines().associateBy { it.subId }
                     observeLines(adb, ids.values)
                     val idle = app.idle()
-                    val rows = ids.mapValues { (_, id) ->
+                    val samples = ids.mapValues { (_, id) ->
                         val record = RecoveryStore(app, id).load()
                         val start = VoiceStamp()
                         val (live, modes, services) = try { Device(app, adb, id).details(start.order) }
@@ -968,8 +969,15 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                             autoPaused = boot.paused(id),
                             autoRestore = boot.enabled(id)).withReadback(live, record, idle, policy.available, stamp)
                                 .copy(serviceSample = services, homeMode = modes.home, roamingMode = modes.roaming,
-                                    findings = adb.failureHints(id, live), confirmedPolicy = policy.confirmed,
+                                    confirmedPolicy = policy.confirmed,
                                     nrMode = policy.nrMode)
+                    }
+                    val hints = adb.scanFindings(ids.values.filter { id ->
+                        val sample = samples.getValue(id.subId)
+                        sample.volte == true || sample.vowifi == true
+                    })
+                    val rows = samples.mapValues { (sub, line) ->
+                        hints[ids.getValue(sub)]?.let { line.copy(findings = it) } ?: line
                     }
                     if (ids.values.toSet() != app.activeLines().toSet())
                         throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))

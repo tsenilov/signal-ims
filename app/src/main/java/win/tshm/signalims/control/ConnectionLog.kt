@@ -8,7 +8,9 @@ import java.time.format.DateTimeFormatter
 enum class SetupCause { MISSING_UNKNOWN_APN, USER_AUTHENTICATION, SERVICE_OPTION_NOT_SUBSCRIBED,
     IWLAN_USER_UNKNOWN, ERROR_UNSPECIFIED, OTHER }
 
-enum class SetupRoute(val label: String) { LTE("LTE"), WIFI("Wi-Fi"), LEGACY("3G") }
+enum class SetupRoute(val label: String) { LTE("LTE"), WIFI("Wi-Fi"), LEGACY("3G"), WIFI_TO_CELL("Wi-Fi → WWAN") }
+
+internal val mobileAttempts = setOf(SetupRoute.LTE, SetupRoute.WIFI_TO_CELL)
 
 data class ImsFailure(val at: Long, val route: SetupRoute, val cause: SetupCause, val retryMs: Long? = null) {
     fun encode() = listOf(at, route.name, cause.name, retryMs ?: 0).joinToString(",")
@@ -19,22 +21,44 @@ data class ImsFailure(val at: Long, val route: SetupRoute, val cause: SetupCause
             val route = SetupRoute.valueOf(parts[1])
             val at = parts[0].toLong()
             val retry = parts[3].toLong()
-            require(at > 0 && retry in 0..604_800_000L && (route == SetupRoute.LTE || retry == 0L))
+            require(at > 0 && retry in 0..604_800_000L && (route in mobileAttempts || retry == 0L))
             ImsFailure(at, route, SetupCause.valueOf(parts[2]), retry.takeIf { it > 0 })
         }.getOrNull()
     }
 }
 
 internal data class ConnectionLog(val failures: List<ImsFailure>, val lteSuccess: Long?)
-private val radioStamp = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss", java.util.Locale.ROOT)
+private val radioStamp = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss.SSS", java.util.Locale.ROOT)
 
-// A setup rejection must follow CONNECTING on this SIM and transport.
-// A normal teardown of an established bearer is never a failed switch.
+private data class Attempt(val time: LocalDateTime, val handover: Boolean)
+private data class Rejection(val time: LocalDateTime, val route: SetupRoute, val code: String)
+
+// Only the registry identifies the subscription. A radio timestamp can enrich
+// one matching attempt on this slot, never manufacture a second failure.
+private fun Rejection.delay(retries: List<List<String>>, attempts: List<Rejection>): Long? {
+    if (route !in mobileAttempts) return null
+    fun matches(row: List<String>, failure: Rejection): Boolean {
+        if (row.size != 5 || failure.route != route || row[3] != failure.code ||
+            row[0] != (if (route == SetupRoute.LTE) "retry" else "handover")) return false
+        val stamp = row[1] + " " + row[2]
+        // The two buffers can straddle a second, day or year boundary.
+        val base = failure.time.withNano(failure.time.nano / 1_000_000 * 1_000_000)
+        val fraction = row[2].substringAfter('.', "").toIntOrNull()?.takeIf { it in 0..999 } ?: return false
+        val offset = fraction - base.nano / 1_000_000
+        return listOf(offset, offset - 1000, offset + 1000).any {
+            it in -250..250 && radioStamp.format(base.plusNanos(it * 1_000_000L)) == stamp
+        }
+    }
+    val radio = retries.singleOrNull { matches(it, this) } ?: return null
+    if (attempts.count { matches(radio, it) } != 1) return null
+    return radio[4].toLongOrNull()?.takeIf { it in 1..604_800_000L }
+}
+
 internal fun connectionLog(id: Identity, rows: List<String>, now: LocalDateTime): ConnectionLog {
     val zone = ZoneId.systemDefault()
-    val pending = mutableMapOf<SetupRoute, LocalDateTime>()
-    val failures = mutableListOf<ImsFailure>()
-    val retries = rows.filter { it.startsWith("retry ") }.map { it.split(' ') }
+    val pending = mutableMapOf<SetupRoute, Attempt>()
+    val failures = mutableListOf<Rejection>()
+    val retries = rows.filter { it.startsWith("retry ") || it.startsWith("handover ") }.map { it.split(' ') }
     var success: Long? = null
     for (row in rows) {
         val fields = row.split(' ')
@@ -48,26 +72,32 @@ internal fun connectionLog(id: Identity, rows: List<String>, now: LocalDateTime)
         val start = pending.remove(route)
         val time = runCatching { LocalDateTime.parse(fields[3]) }.getOrNull() ?: continue
         if (time.isAfter(now) || time.isBefore(now.minusDays(1))) continue
-        val at = time.atZone(zone).toInstant().toEpochMilli()
+        val state = fields[4]
         val code = fields[5]
-        when (fields[4]) {
-            "CONNECTING", "HANDOVERINPROGRESS" -> pending[route] = time
-            "CONNECTED" -> if (route == SetupRoute.LTE && code == "NONE") success = at
-            "DISCONNECTED" -> {
-                if (start == null || time.isBefore(start) || time.isAfter(start.plusMinutes(3)) ||
-                    code in listOf("NONE", "LOST_CONNECTION", "NORMAL_RELEASE", "REGULAR_DEACTIVATION")) continue
-                val cause = SetupCause.entries.firstOrNull { it.name == code } ?: SetupCause.OTHER
-                // The optional radio line has only a slot. Correlate with a
-                // unique matching registry event, never use it by itself.
-                val delay = if (route != SetupRoute.LTE) null else retries.singleOrNull {
-                    it.size == 5 && it[3] == code && it[1] + " " + it[2].substringBefore('.') == radioStamp.format(time)
-                }?.get(4)?.toLongOrNull()?.takeIf { it in 1..604_800_000L }
-                failures.add(ImsFailure(at, route, cause, delay))
-            }
+        if (state == "CONNECTING" || state == "HANDOVERINPROGRESS") {
+            if (code == "NONE") pending[route] = Attempt(time, state == "HANDOVERINPROGRESS")
+            continue
         }
+        if (state == "CONNECTED" && route == SetupRoute.LTE && code == "NONE")
+            success = time.atZone(zone).toInstant().toEpochMilli()
+        if (start == null || time.isBefore(start.time) || time.isAfter(start.time.plusMinutes(3)) ||
+            code in listOf("NONE", "LOST_CONNECTION", "NORMAL_RELEASE", "REGULAR_DEACTIVATION")) continue
+        // Android reports a rejected handover as CONNECTED on the *source*.
+        // WWAN alone does not establish a specific mobile radio technology.
+        val target = when {
+            !start.handover && state == "DISCONNECTED" -> route
+            start.handover && state == "CONNECTED" && route == SetupRoute.WIFI -> SetupRoute.WIFI_TO_CELL
+            start.handover && state == "CONNECTED" && route == SetupRoute.LTE -> SetupRoute.WIFI
+            else -> continue
+        }
+        failures.add(Rejection(time, target, code))
     }
-    return ConnectionLog(failures.distinctBy { it.at to it.route }.sortedByDescending { it.at }.take(10), success)
+    val events = failures.map {
+        val cause = SetupCause.entries.firstOrNull { cause -> cause.name == it.code } ?: SetupCause.OTHER
+        ImsFailure(it.time.atZone(zone).toInstant().toEpochMilli(), it.route, cause, it.delay(retries, failures))
+    }
+    return ConnectionLog(events.distinctBy { it.at to it.route }.sortedByDescending { it.at }.take(10), success)
 }
 
 internal fun NetworkFindings.recentLteFailures(now: Long): List<ImsFailure> =
-    failures.filter { it.route == SetupRoute.LTE && it.at > (lastLteSuccess ?: 0L) && now - it.at in 0..86_400_000L }
+    failures.filter { it.route in mobileAttempts && it.at > (lastLteSuccess ?: 0L) && now - it.at in 0..86_400_000L }

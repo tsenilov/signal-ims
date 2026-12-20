@@ -85,9 +85,22 @@ internal fun Diagnosis.canReplace(existing: Diagnosis?, rejectedOrder: Long): Bo
             (settingsAt > existing.settingsAt || previousOnly != existing.previousOnly ||
                 existing.voice?.registered == null && voice?.registered != null)))
 
+internal fun refreshWait(stamp: Long?, now: Long): Long {
+    val age = now - (stamp ?: return 0L)
+    return if (age in 0L until 10_000L) 10_000L - age else 0L
+}
+
+// An expired radio buffer may omit a known delay. Do not revive cleared
+// events or transfer the delay to another failure.
+internal fun NetworkFindings.withSavedDelays(saved: List<ImsFailure>) = copy(failures = failures.map { event ->
+    if (event.retryMs != null) event else saved.firstOrNull {
+        it.at == event.at && it.route == event.route && it.cause == event.cause && it.retryMs != null
+    } ?: event
+})
+
 @Composable
 internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController, online: Boolean,
-                          line: LineState?, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false, sim: SimSummary? = null, back: () -> Unit) {
+                          line: LineState?, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false, sim: SimSummary? = null, journal: VoiceJournal? = null, back: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val control by controller.state.collectAsStateWithLifecycle()
     var attempt by remember(id, online, owner) { mutableIntStateOf(0) }
@@ -155,20 +168,28 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
     }
     val event by ImsEvents.latest.collectAsStateWithLifecycle()
     val shown = result?.withVoice(id, line)?.withServices(id, event)
-    DiagnosisScreen(name, loading, shown, back, nr, isYandex, id.subId, sim) { attempt++ }
+    val enriched = shown?.let { it.copy(network = it.network.withSavedDelays(journal?.failures.orEmpty())) }
+    val stamp = enriched?.takeIf { online && it.issue == null && !it.previousOnly && it.voice?.registered != null }?.settingsAt
+    var cooldown by remember(id, stamp) { mutableStateOf(refreshWait(stamp, System.currentTimeMillis()) > 0) }
+    LaunchedEffect(id, stamp) {
+        kotlinx.coroutines.delay(refreshWait(stamp, System.currentTimeMillis()))
+        cooldown = false
+    }
+    DiagnosisScreen(name, loading, enriched, back, nr, isYandex, id.subId, sim, cooldown) { attempt++ }
 }
 
 @Composable
 internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
                              back: () -> Unit, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false,
-                             subId: Int = -1, sim: SimSummary? = null, refresh: () -> Unit) {
+                             subId: Int = -1, sim: SimSummary? = null, cooldown: Boolean = false, refresh: () -> Unit) {
     val again = localized(R.string.diagnosis_refresh, "Проверить заново")
     val checking = localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
     DetailPage(title, back, action = {
-        IconButton(onClick = refresh, enabled = !loading,
+        IconButton(onClick = refresh, enabled = !loading && !cooldown,
             modifier = Modifier.size(48.dp).testTag("repeatCheck").semantics {
                 contentDescription = again
                 if (loading) stateDescription = checking
+                else if (cooldown) stateDescription = localized(R.string.diagnosis_just_now, "только что")
             }) {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp).testTag("checkingDiagnosis"),
                 strokeWidth = 2.dp)
@@ -222,13 +243,13 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
                 NetworkReasons(report.network, historical, now)
             if (current && !(isYandex && report.canContactCarrier()))
                 report.advice()?.let { Text(it, style = t.bodyMedium) }
-            if (current && report.canContactCarrier()) {
+            if (current && (report.canContactCarrier() || report.partialFailure(now) != null)) {
                 val context = LocalContext.current
                 var copied by remember(report) { mutableStateOf(false) }
                 LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(2400); copied = false } }
                 FilledTonalButton(onClick = {
                     val clipboard = context.getSystemService(ClipboardManager::class.java)
-                    val clip = ClipData.newPlainText("signal-ims", report.supportText())
+                    val clip = ClipData.newPlainText("signal-ims", report.supportText(System.currentTimeMillis()))
                     clip.description.extras = android.os.PersistableBundle().apply {
                         putBoolean("android.content.extra.IS_SENSITIVE", true)
                     }
@@ -333,6 +354,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
 private fun NetworkReasons(findings: NetworkFindings, historical: Boolean, now: Long) {
     val t = MaterialTheme.typography
     val c = MaterialTheme.colorScheme
+    if (!findings.any && findings.recentLteFailures(now).isNotEmpty()) return
     if (!findings.any) {
         Text(localized(R.string.no_voice_reason, "Android не сообщил причину."), style = t.bodyMedium)
         return

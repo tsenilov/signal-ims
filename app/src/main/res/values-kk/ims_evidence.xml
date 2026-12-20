@@ -8,4 +8,8 @@
     <string name="setup_unknown">"IMS қосылмады. Нақты себебі белгісіз."</string>
     <string name="retry_reported">"Android белгілеген қайталау кідірісі · %1$s"</string>
     <string name="setup_help">"Қате қайталанса, оператордан нөмірдің IMS қызметіне қолжетімділігін тексеруді сұраңыз. Интернет APN параметрін өзгертпеңіз."</string>
+    <string name="retry_estimate">"Болжамды қайталау уақыты · %1$s"</string>
+    <string name="retry_remaining">"Қалған уақыт (сағ:мин) · %1$s"</string>
+    <string name="request_mobile_ims">"VoWiFi жұмыс істейді. Нөмірім үшін мобильді желіде IMS және VoLTE қолжетімділігін тексеріңізші."</string>
+    <string name="history_no_attempts">"Журналда сәтсіз әрекеттер жоқ. Осы желідегі қызметтерді диагностика арқылы тексеріңіз."</string>
 </resources>
