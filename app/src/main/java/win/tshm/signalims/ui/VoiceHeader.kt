@@ -137,6 +137,8 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
         }
     }
     val color by animateColorAsState(if (ready) c.primaryContainer else c.surfaceContainerHigh)
+    val compact = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f ||
+        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
     val history = localized(R.string.history_title, "История переключений")
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = color,
         contentColor = if (ready) c.onPrimaryContainer else c.onSurface) {
@@ -144,14 +146,14 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
             .clickable(onClickLabel = history, onClick = openHistory)
         Row(tap.padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = CircleShape, color = if (ready) c.primary else c.secondaryContainer) {
+            if (!compact) Surface(shape = CircleShape, color = if (ready) c.primary else c.secondaryContainer) {
                 Crossfade(!expired && (checking || resolving), animationSpec = tween(180), label = "voiceProgress") { pending ->
                     if (pending) CircularProgressIndicator(Modifier.padding(11.dp).size(22.dp),
                         color = c.onSecondaryContainer, strokeWidth = 2.dp)
                     else Icon(Icons.Rounded.Phone, null, Modifier.padding(11.dp).size(22.dp))
                 }
             }
-            Column(Modifier.weight(1f).padding(start = 14.dp, end = 2.dp)) {
+            Column(Modifier.weight(1f).padding(start = if (compact) 0.dp else 14.dp, end = 2.dp)) {
                 val title = when {
                     expired && (checking || resolving) -> localized(R.string.voice_unknown_status, "Статус неизвестен")
                     checking -> localized(R.string.voice_switching, "Переключаем сеть…")
@@ -187,6 +189,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     checking || resolving || time == null || watching -> detail
                     paused || line.registered == null -> localized(R.string.update_last_check, "Последняя проверка ") + time
                     findings.any -> detail
+                    compact -> "$detail\n$time"
                     else -> "$detail · $time"
                 }
                 val timeStyle = SpanStyle(color = LocalContentColor.current.copy(alpha = .78f),

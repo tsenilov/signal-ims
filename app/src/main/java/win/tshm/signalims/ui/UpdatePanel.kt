@@ -172,7 +172,7 @@ internal fun UpdateHeader(
     val label = when {
         state.session != null -> localized(R.string.update_installing, "Установка…")
         state.progress != null -> "${state.progress}%"
-        available && permitted && ready != null -> localized(R.string.update_install_1, "Обновить до ${ready.version}", ready.version)
+        available && permitted -> localized(R.string.update_install_1, "Обновить до ${ready.version}", ready.version)
         ready != null -> localized(R.string.update_update, "Обновление")
         else -> null
     }

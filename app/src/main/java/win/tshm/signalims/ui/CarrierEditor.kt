@@ -273,6 +273,16 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                 Text(state.message, Modifier.padding(start = 4.dp, top = 8.dp), style = t.bodyMedium, color = c.onSurfaceVariant)
             }
             val language = win.tshm.signalims.appLanguage()
+            val separateCheck = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f ||
+                androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+            val showDiagnosis = { returnOffset = scroll.value; diagnose = true }
+            if (separateCheck && sim.identity != null) {
+                Spacer(Modifier.height(8.dp))
+                FilledTonalButton(onClick = showDiagnosis, enabled = !busy && !waiting,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("quickDiagnosis")) {
+                    Text(localized(R.string.self_check, "Самодиагностика"))
+                }
+            }
             for ((title, options) in remember(language) { groups }) {
                 val readOnly = line.blocked == NO_WIFI && Option.LTE in options
                 GroupHeading(if (readOnly) null else title, leading = {
@@ -289,8 +299,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                         }
                     }
                 }) {
-                    if (Option.LTE in options && sim.identity != null) {
-                        TextButton(onClick = { returnOffset = scroll.value; diagnose = true },
+                    if (Option.LTE in options && sim.identity != null && !separateCheck) {
+                        TextButton(onClick = showDiagnosis,
                             modifier = Modifier.testTag("quickDiagnosis").widthIn(max = 174.dp),
                             enabled = !busy && !waiting) {
                             Text(localized(R.string.self_check, "Самодиагностика"), style = t.labelLarge)
