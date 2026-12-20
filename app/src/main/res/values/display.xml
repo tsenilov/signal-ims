@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_carrier">Carrier</string>
+    <string name="display_wifi_title">Carrier name on VoWiFi</string>
+    <string name="display_wifi_help">These examples show the carrier name during Wi-Fi calls. Android may use different wording. The label does not affect call routing.</string>
+    <string name="plus_title">LTE+ icon</string>
+    <string name="plus_show">Show LTE+ when available</string>
+    <string name="plus_hide">Hide LTE+</string>
+    <string name="plus_help">Only the icon changes. Android decides when to show the plus sign. This setting does not enable carrier aggregation or change speed.</string>
+</resources>

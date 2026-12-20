@@ -1,0 +1,21 @@
+<resources>
+    <string name="route_title">通话偏好</string>
+    <string name="route_wifi_only">仅使用 Wi-Fi</string>
+    <string name="route_mobile">优先使用移动网络</string>
+    <string name="route_wifi">优先使用 Wi-Fi</string>
+    <string name="route_home">归属网络</string>
+    <string name="route_roaming">漫游网络</string>
+    <string name="route_note">请在 Android 设置中核对 SIM 卡。运营商可能会限制选项。更改后，请在此处重新检查。</string>
+    <string name="route_choose">在 Android 中选择</string>
+    <string name="preset_title">我的预设</string>
+    <string name="preset_info">预设保存在本机。加载预设会替换所选 SIM 卡的当前草稿。请确认后点击“应用”。自动恢复需单独设置。</string>
+    <string name="preset_current">当前选择</string>
+    <string name="preset_name">预设名称</string>
+    <string name="preset_save">保存选择</string>
+    <string name="preset_load">加载</string>
+    <string name="preset_delete">删除</string>
+    <string name="preset_duplicate">请选择其他名称。</string>
+    <string name="preset_error">无法读取或保存预设。</string>
+    <string name="preset_empty">请至少选择一项以保存预设。</string>
+    <string name="preset_full">要保存新的预设，请先删除已保存的 12 个预设中的一个。</string>
+</resources>

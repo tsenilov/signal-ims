@@ -64,7 +64,7 @@ private fun observedDisplay(option: Option, value: (String) -> Any?): Boolean? {
     return matches
 }
 
-private fun Option.readKey() = if (this == Option.ROAM) "carrier_default_wfc_ims_roaming_enabled_bool" else keys.first()
+private fun Option.readKey() = if (this == Option.ROAM) "carrier_default_wfc_ims_roaming_enabled_bool" else keys.first().removePrefix("!")
 
 internal fun observedOptions(value: (String) -> Any?) = readOptions(null, value)
 
@@ -90,14 +90,22 @@ private fun readOptions(matches: MutableSet<Option>?, value: (String) -> Any?): 
             false -> localized(R.string.network_display_other, "Другие значения")
             null -> localized(R.string.editor_unknown, "Нет данных")
         }
-        Option.WIFI_NAME -> value(option.readKey()) as? Int
+        Option.LTE_PLUS, Option.HIDE_LTE_PLUS -> return@associateWith when (value(option.readKey()) as? Boolean) {
+            true -> Option.HIDE_LTE_PLUS.title
+            false -> Option.LTE_PLUS.title
+            null -> localized(R.string.editor_unknown, "Нет данных")
+        }
+        Option.WIFI_NAME, Option.WIFI_SHORT, Option.WIFI_CALLING -> value(option.readKey()) as? Int
         else -> value(option.readKey()) as? Boolean
     }
     when (actual) {
         true -> localized(R.string.policy_on, "Вкл.")
         false -> localized(R.string.policy_off, "Выкл.")
         is Int -> when (actual) {
-            0 -> localized(R.string.policy_default, "Стандартный")
+            0 -> win.tshm.signalims.control.carrierName
+            1 -> Option.WIFI_CALLING.title
+            4 -> Option.WIFI_SHORT.title
+            6 -> Option.WIFI_NAME.title
             else -> localized(R.string.policy_format_1, "Формат $actual", actual)
         }
         else -> localized(R.string.editor_unknown, "Нет данных")

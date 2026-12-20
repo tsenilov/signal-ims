@@ -57,7 +57,7 @@ internal class CarrierPlanTest {
     }
 
     @Test fun catalogRoundTripsAndNeverTouchesEmergencyKeys() {
-        assertEquals(19, Option.entries.map { it.bit }.distinct().size)
+        assertEquals(23, Option.entries.map { it.bit }.distinct().size)
         for (option in Option.entries) {
             assertEquals(option.bit, option.toggle(0,true))
             assertEquals(0, option.toggle(option.bit,false))
@@ -111,6 +111,7 @@ internal class CarrierPlanTest {
 
     @Test fun absentAndFalseHaveDifferentBaselines() {
         assertEquals("24b3a5b2b19217b8dd9caf5ca3a28d79eed96b53d60d92b61a19ea0ca177daec", fingerprint { null })
+        assertEquals("c3c71b9de3b9dead008c8c62f59c695a4b6d2af1fa82d19df97e89fb9fc9f88d", extensionFingerprint { null })
         assertEquals(fingerprint { null }, fingerprint { if (it in extensionKeys) "changed" else null })
         assertNotEquals(extensionFingerprint { null }, extensionFingerprint { if (it == NR_MODES) "[1, 2]" else null })
         assertNotEquals(extensionFingerprint { null }, extensionFingerprint { if (it == NR_ICONS) "-" else null })

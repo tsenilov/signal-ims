@@ -1,0 +1,10 @@
+<resources>
+    <string name="cap_yes">Yes</string>
+    <string name="cap_no">No</string>
+    <string name="cap_title">IMS now</string>
+    <string name="cap_route">Whether this SIM uses mobile data from another SIM for IMS registration.</string>
+    <string name="cap_video">Video calls (VT)</string>
+    <string name="cap_video_help">Whether Android reports IMS video calling as available on the current network.</string>
+    <string name="cap_sms">SMS over IMS</string>
+    <string name="cap_sms_help">Whether Android reports SMS over IMS as available. Message delivery is not tested.</string>
+</resources>

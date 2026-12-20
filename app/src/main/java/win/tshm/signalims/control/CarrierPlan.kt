@@ -10,6 +10,10 @@ internal const val NR_ICONS = "5g_icon_configuration_string"
 internal const val NR_BANDWIDTH = "nr_advanced_threshold_bandwidth_khz_int"
 internal const val NR_THRESHOLDS = "5g_nr_ssrsrp_thresholds_int_array"
 internal const val VIDEO_CALLS = "carrier_vt_available_bool"
+internal const val LTE_HIDE = "hide_lte_plus_data_icon_bool"
+internal const val WFC_FORMAT = "wfc_spn_format_idx_int"
+internal const val WIFI_LABEL_MASK = 4096 or (1 shl 21) or (1 shl 22)
+internal const val LTE_PLUS_MASK = (1 shl 23) or (1 shl 24)
 private const val LEGACY_MASK = 8191
 private const val VOICE_LABEL = 8192
 private const val EXTENDED_WIRE = 1 shl 20
@@ -36,7 +40,11 @@ internal enum class Option(val bit: Int, private val titleText: () -> String, pr
     FOUR_LTE(1024, { "4G LTE" }, { localized(R.string.option_show_the_full_label, "Показывать полное обозначение") }, "show_4glte_for_lte_data_icon_bool",
         "!show_4g_for_lte_data_icon_bool"),
     WIFI_ICON(2048, { localized(R.string.option_vowifi_icon, "Значок VoWiFi") }, { localized(R.string.option_show_wi_fi_calling, "Показывать звонки по Wi-Fi") }, "show_wifi_calling_icon_in_status_bar_bool"),
-    WIFI_NAME(4096, { localized(R.string.option_vowifi_in_network_name, "VoWiFi в названии сети") }, { localized(R.string.option_carrier_label_for_wi_fi_calls, "Формат имени оператора при звонках по Wi-Fi") }, "wfc_spn_format_idx_int"),
+    WIFI_NAME(4096, { carrierName + " VoWiFi" }, { localized(R.string.option_carrier_label_for_wi_fi_calls, "Формат имени оператора при звонках по Wi-Fi") }, WFC_FORMAT),
+    WIFI_SHORT(1 shl 21, { carrierName + " Wi-Fi" }, { wifiLabelHelp }, WFC_FORMAT),
+    WIFI_CALLING(1 shl 22, { carrierName + " Wi-Fi Calling" }, { wifiLabelHelp }, WFC_FORMAT),
+    LTE_PLUS(1 shl 23, { localized(R.string.plus_show, "Показывать LTE+ при наличии") }, { plusHelp }, "!$LTE_HIDE"),
+    HIDE_LTE_PLUS(1 shl 24, { localized(R.string.plus_hide, "Скрывать LTE+") }, { plusHelp }, LTE_HIDE),
     NR_BOTH(16384, { localized(R.string.option_nr_both, "5G NSA + SA") },
         { localized(R.string.option_nr_both_hint, "Разрешить оба режима 5G") }, NR_MODES),
     NR_NSA(32768, { localized(R.string.option_nr_nsa, "Только 5G NSA") },
@@ -55,6 +63,8 @@ internal enum class Option(val bit: Int, private val titleText: () -> String, pr
 
     fun toggle(mask: Int, on: Boolean): Int {
         if (!on) return mask and bit.inv()
+        if (bit and WIFI_LABEL_MASK != 0) return (mask and WIFI_LABEL_MASK.inv()) or bit
+        if (bit and LTE_PLUS_MASK != 0) return (mask and LTE_PLUS_MASK.inv()) or bit
         if (bit and NR_MODE_MASK != 0) return (mask and NR_MODE_MASK.inv()) or bit
         return (mask or bit) and when (this) {
             FOUR_G -> FOUR_LTE.bit.inv()
@@ -64,18 +74,23 @@ internal enum class Option(val bit: Int, private val titleText: () -> String, pr
     }
 }
 
+internal val carrierName get() = localized(R.string.display_carrier, "Оператор")
+internal val wifiLabelHelp get() = localized(R.string.display_wifi_help, "Примеры показывают имя оператора при звонках по Wi-Fi. Текст зависит от Android. Выбор подписи не меняет способ звонка.")
+internal val plusHelp get() = localized(R.string.plus_help, "Меняется только значок. Android решает, когда показать плюс. Эта настройка не включает агрегацию частот и не меняет скорость.")
+
 internal const val STAMP = "win.tshm.signalims.owner_string"
 internal val tokenPattern = Regex("[0-9a-f]{32}")
 internal val hashPattern = Regex("[0-9a-f]{64}")
 private val allOptions = Option.entries.fold(0) { bits, option -> bits or option.bit }
-private fun keys(legacy: Boolean) = Option.entries.filter { (it.bit <= LEGACY_MASK) == legacy }
-    .flatMap { it.keys.map { k -> k.removePrefix("!") } }.distinct().sorted()
-// Never change the bytes of a v1 baseline, even on a phone supporting 5G.
-internal val profileKeys = keys(true)
-internal val extensionKeys = keys(false)
+// Keep each generation's key set stable for backups created before an upgrade.
+internal val profileKeys = Option.entries.filter { it.bit <= LEGACY_MASK }
+    .flatMap { option -> option.keys.map { it.removePrefix("!") } }.distinct().sorted()
+internal val extensionKeys = listOf(NR_MODES, NR_ICONS, NR_BANDWIDTH, NR_THRESHOLDS, VIDEO_CALLS).sorted()
 
 internal fun flags(mask: Int): Map<String, String> {
     require(mask != 0 && mask and allOptions == mask && mask and 1536 != 1536)
+    require((mask and WIFI_LABEL_MASK).countOneBits() <= 1)
+    require((mask and LTE_PLUS_MASK).countOneBits() <= 1)
     require((mask and NR_MODE_MASK).countOneBits() <= 1)
     return buildMap {
         for (option in Option.entries) if ((option.bit and mask) != 0) {
@@ -91,7 +106,7 @@ internal fun flags(mask: Int): Map<String, String> {
                 // override PCO, or display 5G for an idle LTE-only attachment.
                 key == NR_ICONS -> "connected_mmwave:5G_Plus,connected:5G"
                 key == NR_BANDWIDTH -> "110000"
-                key.endsWith("_int") -> "4"
+                key == WFC_FORMAT -> if (option == Option.WIFI_CALLING) "1" else "4"
                 key.startsWith("!") -> "false"
                 else -> "true"
             })
@@ -107,7 +122,24 @@ internal fun fingerprint(read: (String) -> String?): String {
 // Only new plans need a second baseline. Length framing also distinguishes
 // a missing string from an empty one or a literal "-" in the carrier config.
 internal fun extensionFingerprint(read: (String) -> String?): String {
-    val data = extensionKeys.joinToString("\n") { key ->
+    return hashKeys(extensionKeys, read)
+}
+
+// v3 preserves the v2 hash even while a 5G/VT overlay hides its original values.
+// The independent LTE+ hash can be captured before removing that overlay.
+internal val extensionPattern = Regex("[0-9a-f]{64}(:[0-9a-f]{64})?")
+internal fun String?.hasPlusBase() = this?.contains(':') == true
+internal fun validExtension(extension: String?, vararg plans: Plan?): Boolean =
+    (extension == null || extensionPattern.matches(extension)) &&
+        plans.none { (it?.extended == true && extension == null) || (it?.hasPlus == true && !extension.hasPlusBase()) }
+
+internal fun plusFingerprint(read: (String) -> String?) = hashKeys(listOf(LTE_HIDE), read)
+internal fun snapshotFingerprint(read: (String) -> String?) = extensionFingerprint(read) + ":" + plusFingerprint(read)
+internal fun String.matchesBaseline(read: (String) -> String?) =
+    this == if (hasPlusBase()) snapshotFingerprint(read) else extensionFingerprint(read)
+
+private fun hashKeys(keys: List<String>, read: (String) -> String?): String {
+    val data = keys.joinToString("\n") { key ->
         val value = read(key)
         key + "=" + (value?.let { it.length.toString() + ":" + it } ?: "-")
     }
@@ -121,8 +153,11 @@ internal data class Plan(val mask: Int, val persistent: Boolean, val voiceLabel:
         flags(mask)
         require(!voiceLabel || mask and Option.WIFI_NAME.bit != 0)
     }
-    fun values() = if (voiceLabel) flags(mask) + ("wfc_spn_format_idx_int" to "6") else flags(mask)
-    val extended get() = mask and LEGACY_MASK.inv() != 0
+    fun values() = if (voiceLabel) flags(mask) + (WFC_FORMAT to "6") else flags(mask)
+    val selection get() = if (!voiceLabel && mask and Option.WIFI_NAME.bit != 0)
+        Option.WIFI_SHORT.toggle(mask, true) else mask
+    val hasPlus get() = mask and LTE_PLUS_MASK != 0
+    val extended get() = mask and (LEGACY_MASK or WIFI_LABEL_MASK).inv() != 0
     val code get() = (if (persistent) 1 else -1) *
         (mask + (if (voiceLabel) VOICE_LABEL else 0) + (if (extended) EXTENDED_WIRE else 0))
     companion object {
@@ -144,16 +179,15 @@ internal data class ProfileRecord(
 ) {
     init {
         require(tokenPattern.matches(token) && hashPattern.matches(base))
-        require(extension == null || hashPattern.matches(extension))
-        require(extension != null || (applied?.extended != true && next?.extended != true))
+        require(validExtension(extension, applied, next))
         require(if (pending) applied != null || next != null else applied != null && next == null)
     }
-    fun encode() = listOfNotNull(if (extension == null) "1" else "2", token, base, applied?.code ?: 0,
+    fun encode() = listOfNotNull(if (extension == null) "1" else if (extension.hasPlusBase()) "3" else "2", token, base, applied?.code ?: 0,
         next?.code ?: 0, if (pending) 1 else 0, initial.bits, extension).joinToString(" ")
     companion object {
         fun parse(text: String): ProfileRecord {
             val p = text.split(" ")
-            require(((p.size == 7 && p[0] == "1") || (p.size == 8 && p[0] == "2")) && p[5] in setOf("0","1"))
+            require(((p.size == 7 && p[0] == "1") || (p.size == 8 && p[0] in setOf("2", "3"))) && p[5] in setOf("0","1"))
             return ProfileRecord(p[1], p[2], Plan.decode(p[3].toInt()), Plan.decode(p[4].toInt()),
                 p[5] == "1", Settings.decode(p[6].toInt()), p.getOrNull(7)).also { require(it.encode() == text) }
         }

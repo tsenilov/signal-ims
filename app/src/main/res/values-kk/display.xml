@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_carrier">Оператор</string>
+    <string name="display_wifi_title">VoWiFi кезіндегі оператор атауы</string>
+    <string name="display_wifi_help">Мысалдарда Wi-Fi арқылы қоңырау шалғанда көрсетілетін оператор атауы берілген. Мәтін Android жүйесіне байланысты. Атау қоңырау бағытын өзгертпейді.</string>
+    <string name="plus_title">LTE+ белгішесі</string>
+    <string name="plus_show">Қолжетімді болса, LTE+ көрсету</string>
+    <string name="plus_hide">LTE+ жасыру</string>
+    <string name="plus_help">Тек белгіше өзгереді. Плюс белгісін қашан көрсету керегін Android шешеді. Бұл параметр жиіліктерді біріктіруді қоспайды және жылдамдықты өзгертпейді.</string>
+</resources>

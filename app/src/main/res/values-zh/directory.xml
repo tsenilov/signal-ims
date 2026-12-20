@@ -1,0 +1,18 @@
+<resources>
+    <string name="directory_title">运营商指南</string>
+    <string name="directory_select">选择国家和运营商</string>
+    <string name="directory_scope">请向运营商确认套餐和手机的适用条件。本指南无法核实您号码已开通的服务。</string>
+    <string name="directory_date">资料核对日期为 %1$s</string>
+    <string name="directory_mega">MegaFon 提供 VoLTE 和 VoWiFi。请确认是否支持您的机型。</string>
+    <string name="directory_mts">在圣彼得堡及周边地区使用 VoWiFi，请在“Мой МТС”中确认已开通网络通话和移动互联网服务。</string>
+    <string name="directory_pixel">Pixel 即使使用 4G 上网，也可能显示 MTS 5G。</string>
+    <string name="directory_t2">请检查 VoLTE。离开移动网络数小时后，VoWiFi 可能会停用。请重新连接移动网络，再关闭并重新打开 Wi-Fi。</string>
+    <string name="directory_kz">在国外使用 VoWiFi 需要开通漫游，且目的地国家须在运营商支持列表内。</string>
+    <string name="directory_kcell">手机不支持 5G 时，无法通过设置添加 5G 功能。</string>
+    <string name="directory_uz">请在 hambi 应用中开通 VoWiFi，并在手机设置中启用。</string>
+    <string name="directory_am">Viva 在 2023 年表示，使用 VoWiFi 无需开通漫游。出行前请确认最新条款。</string>
+    <string name="directory_ua">VoWiFi 需要 4G SIM 卡和兼容手机。请查看运营商的机型列表。</string>
+    <string name="directory_md">包月用户可在部分合作网络中使用 VoLTE 漫游。出行前请查看列表。</string>
+    <string name="directory_ee">VoWiFi 需要开启 VoLTE，并使用已更新至最新系统的兼容手机。没有 4G 覆盖时，Wi-Fi 断开将导致通话中断。</string>
+    <string name="directory_lv">VoWiFi 需要语音套餐、兼容手机和 Wi-Fi 连接。</string>
+</resources>

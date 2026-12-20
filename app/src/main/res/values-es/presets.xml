@@ -1,0 +1,21 @@
+<resources>
+    <string name="route_title">Preferencia de llamadas</string>
+    <string name="route_wifi_only">Solo Wi-Fi</string>
+    <string name="route_mobile">Preferir red móvil</string>
+    <string name="route_wifi">Preferir Wi-Fi</string>
+    <string name="route_home">Red de origen</string>
+    <string name="route_roaming">En itinerancia</string>
+    <string name="route_note">Comprueba la SIM en los ajustes de Android. Tu operador puede limitar las opciones. Tras cambiarla, vuelve a comprobarla aquí.</string>
+    <string name="route_choose">Elegir en Android</string>
+    <string name="preset_title">Mis ajustes predefinidos</string>
+    <string name="preset_info">Los ajustes predefinidos se guardan en este teléfono. Al cargarlos se sustituye el borrador de la SIM seleccionada. Revísalo y toca Aplicar. La restauración automática se configura por separado.</string>
+    <string name="preset_current">Selección actual</string>
+    <string name="preset_name">Nombre del ajuste</string>
+    <string name="preset_save">Guardar selección</string>
+    <string name="preset_load">Cargar</string>
+    <string name="preset_delete">Eliminar</string>
+    <string name="preset_duplicate">Elige otro nombre.</string>
+    <string name="preset_error">No se pudieron leer ni guardar los ajustes predefinidos.</string>
+    <string name="preset_empty">Selecciona al menos una opción para guardar un ajuste.</string>
+    <string name="preset_full">Para guardar otro ajuste, elimina uno de los 12 guardados.</string>
+</resources>

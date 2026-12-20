@@ -94,7 +94,10 @@ data class LineState(
     val confirmedPolicy: Int? = null,
     val extensionBase: String? = null,
     val changedExtension: String? = null,
+    val shownExtension: String? = null,
     val nrMode: NrMode? = null,
+    val homeMode: Int? = null,
+    val roamingMode: Int? = null,
 )
 
 // A single modem sample is authoritative for both switch positions and voice.
@@ -125,7 +128,7 @@ internal fun LineState.cleanStart() = profileMissing && profileSaved && profileB
 
 // Only measured voice and time can change without invalidating an open confirmation.
 internal fun LineState.editBasis() = copy(findings = NetworkFindings(), confirmedPolicy = null, checkedAt = null, voiceOrder = 0, voiceElapsed = 0, lteVoice = null, wifiVoice = null,
-    nrVoice = null, registered = null)
+    nrVoice = null, registered = null, homeMode = null, roamingMode = null)
 
 // Do not accept the voice part of a stale read, even when the profile
 // values are useful. A newer framework event will supply the current route.
@@ -145,7 +148,8 @@ internal fun LineState.recentDiagnosis(id: Identity, event: LiveIms?, now: Long,
         (event?.identity == id && event.order > voiceOrder)) return null
     return Diagnosis(allowed, volte, vowifi, Snapshot(volte, vowifi, registered, lteVoice, wifiVoice, nrVoice),
         autoRestore, autoPaused, checkedAt, voiceOrder, network = if (registered) NetworkFindings()
-            else findings.forCalls(allowed and Settings(volte, vowifi).bits), nrMode = nrMode)
+            else findings.forCalls(allowed and Settings(volte, vowifi).bits), nrMode = nrMode,
+        modes = CallingModes(homeMode, roamingMode))
 }
 
 // Pure memory lookup for the first frame. No Binder, disk or radio lock on
@@ -402,9 +406,12 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 }
                 val start = VoiceStamp()
                 var hints = NetworkFindings()
+                var modes = CallingModes()
                 val live = try {
                     port?.let { withDevice(app, it) { adb ->
-                        Device(app, adb, id).snapshot().also { sample ->
+                        val (sample, preferences) = Device(app, adb, id).details()
+                        modes = preferences
+                        sample.also {
                             if (sample.registered == false && (sample.volte == true || sample.vowifi == true))
                                 hints = adb.networkFindings(id)
                         }
@@ -439,6 +446,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 }
                 Diagnosis(allowed, live?.volte, live?.vowifi, voice, boot.enabled(id), boot.paused(id),
                     order = maxOf(start.order, fallback?.order ?: 0L), issue = issue, nrMode = policy.nrMode,
+                    modes = if (live != null && online && !wifiPowerOff) modes else CallingModes(),
                     network = if (issue == null && voice?.registered == false)
                         hints.forCalls(requireNotNull(allowed) and requireNotNull(live?.settings).bits)
                         else NetworkFindings()).also { report ->
@@ -447,6 +455,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                         row.volte == live?.volte && row.vowifi == live?.vowifi && row.voiceOrder <= report.order && matches(id)) {
                         val updated = row.copy(findings = report.network, registered = voice.registered,
                             confirmedPolicy = allowed, nrMode = policy.nrMode,
+                            homeMode = report.modes.home, roamingMode = report.modes.roaming,
                             lteVoice = voice.lteVoice, wifiVoice = voice.wifiVoice, nrVoice = voice.nrVoice,
                             voiceOrder = report.order, checkedAt = report.at, voiceElapsed = start.elapsed)
                         data.compareAndSet(state, state.copy(lines = state.lines + (id.subId to updated)))
@@ -582,15 +591,15 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     private fun readLine(id: Identity, port: Int, line: LineState): LineState {
         if (id !in app.activeLines()) throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
         val start = VoiceStamp()
-        val (live, hints) = withDevice(app, port) { adb ->
-            val snapshot = Device(app, adb, id).snapshot()
-            snapshot to adb.failureHints(id, snapshot)
+        val (live, modes, hints) = withDevice(app, port) { adb ->
+            val (snapshot, preferences) = Device(app, adb, id).details()
+            Triple(snapshot, preferences, adb.failureHints(id, snapshot))
         }
         val stamp = VoiceStamp(order = start.order)
         if (id !in app.activeLines()) throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
         val policy = app.voicePolicy(id.subId)
         return line.withReadback(live, RecoveryStore(app, id).load(), app.idle(), policy.available, stamp)
-            .copy(findings = hints, confirmedPolicy = policy.confirmed, nrMode = policy.nrMode)
+            .copy(homeMode = modes.home, roamingMode = modes.roaming, findings = hints, confirmedPolicy = policy.confirmed, nrMode = policy.nrMode)
             .guardVoice(id, line, ImsEvents.latest.value)
     }
 
@@ -624,7 +633,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     throw ControlError(NoticeKind.STALE)
                 saved
             } else null
-            val carrier = ProfileDevice(app, adb, id, line.extensionBase)
+            val carrier = ProfileDevice(app, adb, id, line.shownExtension)
             val activation = Activation(carrier, profiles, device, calls)
             val optedIn = boot.enabled(id)
             val oldProfile = profiles.load()
@@ -826,7 +835,8 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     val rows = ids.mapValues { (_, id) ->
                         val record = RecoveryStore(app, id).load()
                         val start = VoiceStamp()
-                        val live = try { Device(app, adb, id).snapshot() } catch (_: ControlError) { null }
+                        val (live, modes) = try { Device(app, adb, id).details() }
+                            catch (_: ControlError) { null to CallingModes() }
                         val stamp = VoiceStamp(order = start.order)
                         val profile = ProfileFile(app, id).load()
                         var problem: String? = null
@@ -846,9 +856,10 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                             Notice(NoticeKind.LEGACY_DENIED) else null
                         val visible = failure?.takeUnless { it.kind == NoticeKind.LEGACY_DENIED && api >= 34 }
                         val previous = data.value.lines[id.subId]?.takeIf { identities[id.subId] == id }
-                        val policy = app.voicePolicy(id.subId, includeExtension = profile?.extension == null)
+                        val policy = app.voicePolicy(id.subId, includeExtension = !profile?.extension.hasPlusBase())
                         LineState(id.slot, null, null, null, checkedAt = previous?.checkedAt,
                             extensionBase = profile?.extension ?: policy.extension,
+                            shownExtension = policy.extension,
                             changedExtension = check?.changedExtension,
                             voiceOrder = previous?.voiceOrder ?: 0L,
                             profileCode = profile?.applied?.code ?: 0, profileSaved = profile != null,
@@ -860,7 +871,8 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                             lastFailure = visible?.render(), legacyDenied = visible?.kind == NoticeKind.LEGACY_DENIED,
                             autoPaused = boot.paused(id),
                             autoRestore = boot.enabled(id)).withReadback(live, record, idle, policy.available, stamp)
-                                .copy(findings = adb.failureHints(id, live), confirmedPolicy = policy.confirmed,
+                                .copy(homeMode = modes.home, roamingMode = modes.roaming,
+                                    findings = adb.failureHints(id, live), confirmedPolicy = policy.confirmed,
                                     nrMode = policy.nrMode)
                     }
                     if (ids.values.toSet() != app.activeLines().toSet())

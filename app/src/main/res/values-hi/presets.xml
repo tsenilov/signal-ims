@@ -1,0 +1,21 @@
+<resources>
+    <string name="route_title">कॉल की प्राथमिकता</string>
+    <string name="route_wifi_only">केवल Wi-Fi</string>
+    <string name="route_mobile">मोबाइल नेटवर्क को प्राथमिकता</string>
+    <string name="route_wifi">Wi-Fi को प्राथमिकता</string>
+    <string name="route_home">होम नेटवर्क</string>
+    <string name="route_roaming">रोमिंग</string>
+    <string name="route_note">Android की सेटिंग में SIM की जाँच करें। आपका ऑपरेटर विकल्पों को सीमित कर सकता है। बदलाव के बाद यहाँ फिर जाँच करें।</string>
+    <string name="route_choose">Android में चुनें</string>
+    <string name="preset_title">मेरे प्रीसेट</string>
+    <string name="preset_info">प्रीसेट इसी फ़ोन में रहते हैं। लोड करने पर चुनी गई SIM का ड्राफ़्ट बदल जाएगा। उसे देखकर लागू करें पर टैप करें। अपने-आप पुनर्स्थापना की सेटिंग अलग है।</string>
+    <string name="preset_current">वर्तमान चयन</string>
+    <string name="preset_name">प्रीसेट का नाम</string>
+    <string name="preset_save">चयन सेव करें</string>
+    <string name="preset_load">लोड करें</string>
+    <string name="preset_delete">हटाएँ</string>
+    <string name="preset_duplicate">दूसरा नाम चुनें।</string>
+    <string name="preset_error">प्रीसेट पढ़े या सेव नहीं किए जा सके।</string>
+    <string name="preset_empty">प्रीसेट सेव करने के लिए कम से कम एक विकल्प चुनें।</string>
+    <string name="preset_full">नया प्रीसेट सेव करने के लिए 12 सेव किए गए प्रीसेट में से एक हटाएँ।</string>
+</resources>

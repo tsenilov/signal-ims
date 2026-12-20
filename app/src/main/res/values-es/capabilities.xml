@@ -1,0 +1,10 @@
+<resources>
+    <string name="cap_yes">Sí</string>
+    <string name="cap_no">No</string>
+    <string name="cap_title">Estado actual de IMS</string>
+    <string name="cap_route">Indica si esta SIM usa los datos móviles de otra SIM para registrarse en IMS.</string>
+    <string name="cap_video">Videollamadas (VT)</string>
+    <string name="cap_video_help">Indica si Android informa de que las videollamadas por IMS están disponibles en la red actual.</string>
+    <string name="cap_sms">SMS por IMS</string>
+    <string name="cap_sms_help">Indica si Android informa de que los SMS por IMS están disponibles. No se comprueba la entrega de mensajes.</string>
+</resources>

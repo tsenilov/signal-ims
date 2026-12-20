@@ -1,0 +1,18 @@
+<resources>
+    <string name="directory_title">मोबाइल ऑपरेटर की जानकारी</string>
+    <string name="directory_select">देश और ऑपरेटर चुनें</string>
+    <string name="directory_scope">अपने प्लान और फ़ोन की शर्तें ऑपरेटर से पूछें। यह गाइड आपके नंबर पर चालू सेवाओं की जाँच नहीं करती।</string>
+    <string name="directory_date">स्रोतों की जाँच %1$s को हुई</string>
+    <string name="directory_mega">MegaFon पर VoLTE और VoWiFi उपलब्ध हैं। जाँचें कि आपका फ़ोन मॉडल समर्थित है या नहीं।</string>
+    <string name="directory_mts">सेंट पीटर्सबर्ग और आस-पास के इलाकों में VoWiFi के लिए «Мой МТС» ऐप में देखें कि इंटरनेट कॉल और मोबाइल इंटरनेट सेवाएँ चालू हैं या नहीं।</string>
+    <string name="directory_pixel">Pixel पर डेटा के लिए 4G इस्तेमाल होने पर भी MTS 5G दिख सकता है।</string>
+    <string name="directory_t2">VoLTE जाँचें। कई घंटे मोबाइल नेटवर्क से बाहर रहने पर VoWiFi बंद हो सकता है। मोबाइल नेटवर्क से फिर जुड़ें और Wi-Fi बंद करके चालू करें।</string>
+    <string name="directory_kz">विदेश में VoWiFi के लिए रोमिंग चालू होनी चाहिए और वह देश ऑपरेटर की सूची में होना चाहिए।</string>
+    <string name="directory_kcell">अगर फ़ोन में 5G की सुविधा नहीं है तो सेटिंग से इसे नहीं जोड़ा जा सकता।</string>
+    <string name="directory_uz">hambi ऐप और फ़ोन की सेटिंग में VoWiFi चालू करें।</string>
+    <string name="directory_am">2023 में Viva ने बताया था कि VoWiFi के लिए रोमिंग चालू करना ज़रूरी नहीं है। यात्रा से पहले मौजूदा शर्तें जाँचें।</string>
+    <string name="directory_ua">VoWiFi के लिए 4G सिम और समर्थित फ़ोन चाहिए। ऑपरेटर की सूची देखें।</string>
+    <string name="directory_md">सदस्यता वाले प्लान पर चुनिंदा पार्टनर नेटवर्क में VoLTE रोमिंग उपलब्ध है। यात्रा से पहले सूची देखें।</string>
+    <string name="directory_ee">VoWiFi के लिए चालू VoLTE और अपडेट किया हुआ समर्थित फ़ोन चाहिए। 4G कवरेज न हो तो Wi-Fi कटने पर कॉल भी कट जाएगी।</string>
+    <string name="directory_lv">VoWiFi के लिए वॉइस कॉल वाला प्लान, समर्थित फ़ोन और Wi-Fi चाहिए।</string>
+</resources>

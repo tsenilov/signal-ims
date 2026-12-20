@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_carrier">Оператор</string>
+    <string name="display_wifi_title">Имя оператора при VoWiFi</string>
+    <string name="display_wifi_help">Примеры показывают имя оператора при звонках по Wi-Fi. Текст зависит от Android. Выбор подписи не меняет способ звонка.</string>
+    <string name="plus_title">Значок LTE+</string>
+    <string name="plus_show">Показывать LTE+ при наличии</string>
+    <string name="plus_hide">Скрывать LTE+</string>
+    <string name="plus_help">Меняется только значок. Android решает, когда показать плюс. Эта настройка не включает агрегацию частот и не меняет скорость.</string>
+</resources>

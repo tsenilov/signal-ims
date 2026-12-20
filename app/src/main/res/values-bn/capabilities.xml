@@ -1,0 +1,10 @@
+<resources>
+    <string name="cap_yes">হ্যাঁ</string>
+    <string name="cap_no">না</string>
+    <string name="cap_title">IMS-এর বর্তমান অবস্থা</string>
+    <string name="cap_route">এই সিমটি IMS নিবন্ধনের জন্য অন্য সিমের মোবাইল ডেটা ব্যবহার করছে কি না।</string>
+    <string name="cap_video">ভিডিও কল (VT)</string>
+    <string name="cap_video_help">বর্তমান নেটওয়ার্কে IMS ভিডিও কলের সুবিধা আছে বলে Android জানাচ্ছে কি না।</string>
+    <string name="cap_sms">IMS-এর মাধ্যমে SMS</string>
+    <string name="cap_sms_help">IMS-এর মাধ্যমে SMS পাঠানোর সুবিধা আছে বলে Android জানাচ্ছে কি না। বার্তা পৌঁছায় কি না তা পরীক্ষা করা হয় না।</string>
+</resources>

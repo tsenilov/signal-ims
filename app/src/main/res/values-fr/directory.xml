@@ -1,0 +1,18 @@
+<resources>
+    <string name="directory_title">Guide des opérateurs</string>
+    <string name="directory_select">Choisir le pays et l’opérateur</string>
+    <string name="directory_scope">Vérifiez votre forfait et votre téléphone auprès de l’opérateur. Ce guide ne vérifie pas les services de votre ligne.</string>
+    <string name="directory_date">Sources vérifiées le %1$s</string>
+    <string name="directory_mega">MegaFon propose la VoLTE et la VoWiFi. Vérifiez la compatibilité de votre modèle.</string>
+    <string name="directory_mts">Pour la VoWiFi à Saint-Pétersbourg et dans sa région, vérifiez dans « Мой МТС » que les appels Internet et l’Internet mobile sont activés.</string>
+    <string name="directory_pixel">Sur Pixel, la mention MTS 5G peut apparaître même si les données passent par la 4G.</string>
+    <string name="directory_t2">Vérifiez la VoLTE. Après quelques heures sans réseau mobile, la VoWiFi peut cesser de fonctionner. Reconnectez-vous au réseau mobile, puis désactivez et réactivez le Wi-Fi.</string>
+    <string name="directory_kz">À l’étranger, la VoWiFi nécessite une itinérance active et un pays pris en charge.</string>
+    <string name="directory_kcell">Les réglages ne peuvent pas rendre un téléphone compatible avec la 5G.</string>
+    <string name="directory_uz">Activez la VoWiFi dans hambi et dans les réglages du téléphone.</string>
+    <string name="directory_am">En 2023, Viva indiquait que la VoWiFi fonctionnait sans activer l’itinérance. Vérifiez les conditions avant de partir.</string>
+    <string name="directory_ua">La VoWiFi nécessite une SIM 4G et un téléphone compatible. Consultez la liste de l’opérateur.</string>
+    <string name="directory_md">Avec un abonnement, la VoLTE en itinérance fonctionne sur certains réseaux partenaires. Consultez la liste avant de partir.</string>
+    <string name="directory_ee">La VoWiFi nécessite la VoLTE active et un téléphone compatible à jour. Sans couverture 4G, une perte du Wi-Fi coupe l’appel.</string>
+    <string name="directory_lv">La VoWiFi nécessite un forfait voix, un téléphone compatible et un accès Wi-Fi.</string>
+</resources>

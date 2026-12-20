@@ -1,0 +1,10 @@
+<resources>
+    <string name="cap_yes">ہاں</string>
+    <string name="cap_no">نہیں</string>
+    <string name="cap_title">IMS کی موجودہ حالت</string>
+    <string name="cap_route">کیا یہ سم IMS رجسٹریشن کے لیے دوسری سم کا موبائل ڈیٹا استعمال کرتی ہے؟</string>
+    <string name="cap_video">ویڈیو کالز (VT)</string>
+    <string name="cap_video_help">کیا Android کے مطابق موجودہ نیٹ ورک پر IMS ویڈیو کالز دستیاب ہیں؟</string>
+    <string name="cap_sms">IMS کے ذریعے SMS</string>
+    <string name="cap_sms_help">کیا Android کے مطابق IMS کے ذریعے SMS دستیاب ہے؟ پیغام کی ترسیل کی جانچ نہیں ہوتی۔</string>
+</resources>

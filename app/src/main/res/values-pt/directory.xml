@@ -1,0 +1,18 @@
+<resources>
+    <string name="directory_title">Guia de operadoras</string>
+    <string name="directory_select">Escolha o país e a operadora</string>
+    <string name="directory_scope">Consulte a operadora sobre seu plano e aparelho. Este guia não verifica os serviços da sua linha.</string>
+    <string name="directory_date">Fontes verificadas em %1$s</string>
+    <string name="directory_mega">A MegaFon oferece VoLTE e VoWiFi. Confira se o seu modelo é compatível.</string>
+    <string name="directory_mts">Para usar VoWiFi em São Petersburgo e região, confira no app «Мой МТС» se as chamadas pela internet e a internet móvel estão ativas.</string>
+    <string name="directory_pixel">No Pixel, o nome MTS 5G pode aparecer mesmo com os dados em 4G.</string>
+    <string name="directory_t2">Confira o VoLTE. Após algumas horas sem rede móvel, o VoWiFi pode parar de funcionar. Reconecte-se à rede móvel e desligue e ligue o Wi-Fi.</string>
+    <string name="directory_kz">Para usar VoWiFi no exterior, ative o roaming e confira se o país está na lista.</string>
+    <string name="directory_kcell">Os ajustes não adicionam 5G a um aparelho incompatível.</string>
+    <string name="directory_uz">Ative o VoWiFi no app hambi e nos ajustes do aparelho.</string>
+    <string name="directory_am">Em 2023, a Viva informou que o VoWiFi funcionava sem ativar o roaming. Confira as condições antes de viajar.</string>
+    <string name="directory_ua">O VoWiFi exige um SIM 4G e um aparelho compatível. Confira a lista da operadora.</string>
+    <string name="directory_md">Em planos de assinatura, o VoLTE em roaming funciona em algumas redes parceiras. Confira a lista antes de viajar.</string>
+    <string name="directory_ee">O VoWiFi exige VoLTE ativo e aparelho compatível atualizado. Sem cobertura 4G, a chamada cai se o Wi-Fi for interrompido.</string>
+    <string name="directory_lv">O VoWiFi exige plano de voz, aparelho compatível e acesso a Wi-Fi.</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_carrier">آپریٹر</string>
+    <string name="display_wifi_title">VoWiFi پر آپریٹر کا نام</string>
+    <string name="display_wifi_help">مثالوں میں Wi-Fi کال کے دوران آپریٹر کا نام دکھایا گیا ہے۔ متن Android کے لحاظ سے مختلف ہو سکتا ہے۔ نام بدلنے سے کال کا راستہ نہیں بدلتا۔</string>
+    <string name="plus_title">LTE+ کا آئیکن</string>
+    <string name="plus_show">دستیاب ہونے پر LTE+ دکھائیں</string>
+    <string name="plus_hide">LTE+ چھپائیں</string>
+    <string name="plus_help">صرف آئیکن بدلتا ہے۔ جمع کا نشان کب دکھانا ہے اس کا فیصلہ Android کرتا ہے۔ اس ترتیب سے کیریئر ایگریگیشن فعال نہیں ہوتی اور رفتار نہیں بدلتی۔</string>
+</resources>

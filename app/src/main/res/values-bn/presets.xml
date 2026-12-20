@@ -1,0 +1,21 @@
+<resources>
+    <string name="route_title">কলের অগ্রাধিকার</string>
+    <string name="route_wifi_only">শুধু Wi-Fi</string>
+    <string name="route_mobile">মোবাইল নেটওয়ার্ক অগ্রাধিকার</string>
+    <string name="route_wifi">Wi-Fi অগ্রাধিকার</string>
+    <string name="route_home">নিজস্ব নেটওয়ার্ক</string>
+    <string name="route_roaming">রোমিং</string>
+    <string name="route_note">Android সেটিংসে SIM যাচাই করুন। অপারেটর আপনার পছন্দ সীমিত করতে পারে। পরিবর্তনের পর এখানে আবার যাচাই করুন।</string>
+    <string name="route_choose">Android-এ নির্বাচন করুন</string>
+    <string name="preset_title">আমার প্রিসেট</string>
+    <string name="preset_info">প্রিসেট এই ফোনেই থাকে। লোড করলে নির্বাচিত SIM-এর খসড়া বদলে যাবে। দেখে নিয়ে প্রয়োগ করুন বোতামে চাপুন। স্বয়ংক্রিয় পুনরুদ্ধারের সেটিং আলাদা।</string>
+    <string name="preset_current">বর্তমান নির্বাচন</string>
+    <string name="preset_name">প্রিসেটের নাম</string>
+    <string name="preset_save">নির্বাচন সংরক্ষণ</string>
+    <string name="preset_load">লোড করুন</string>
+    <string name="preset_delete">মুছুন</string>
+    <string name="preset_duplicate">অন্য নাম বেছে নিন।</string>
+    <string name="preset_error">প্রিসেট পড়া বা সংরক্ষণ করা যায়নি।</string>
+    <string name="preset_empty">প্রিসেট সংরক্ষণ করতে অন্তত একটি বিকল্প নির্বাচন করুন।</string>
+    <string name="preset_full">নতুন প্রিসেট সংরক্ষণ করতে ১২টি সংরক্ষিত প্রিসেটের একটি মুছুন।</string>
+</resources>

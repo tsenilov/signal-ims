@@ -1,0 +1,18 @@
+<resources>
+    <string name="directory_title">Panduan operator</string>
+    <string name="directory_select">Pilih negara dan operator</string>
+    <string name="directory_scope">Tanyakan ketentuan paket dan ponsel Anda kepada operator. Panduan ini tidak memeriksa layanan pada nomor Anda.</string>
+    <string name="directory_date">Sumber diperiksa pada %1$s</string>
+    <string name="directory_mega">MegaFon menawarkan VoLTE dan VoWiFi. Periksa apakah model ponsel Anda didukung.</string>
+    <string name="directory_mts">Untuk VoWiFi di Sankt Peterburg dan sekitarnya, pastikan layanan panggilan internet dan internet seluler aktif di aplikasi «Мой МТС».</string>
+    <string name="directory_pixel">Di Pixel, tulisan MTS 5G bisa muncul meski data masih menggunakan 4G.</string>
+    <string name="directory_t2">Periksa VoLTE. VoWiFi bisa berhenti setelah beberapa jam tanpa jaringan seluler. Sambungkan kembali jaringan seluler, lalu matikan dan nyalakan Wi-Fi.</string>
+    <string name="directory_kz">VoWiFi di luar negeri memerlukan roaming aktif dan negara tujuan yang didukung.</string>
+    <string name="directory_kcell">Setelan tidak dapat menambahkan 5G pada ponsel yang tidak mendukungnya.</string>
+    <string name="directory_uz">Aktifkan VoWiFi di aplikasi hambi dan setelan ponsel.</string>
+    <string name="directory_am">Pada 2023, Viva menyatakan VoWiFi berfungsi tanpa mengaktifkan roaming. Periksa ketentuan terbaru sebelum bepergian.</string>
+    <string name="directory_ua">VoWiFi memerlukan SIM 4G dan ponsel yang kompatibel. Periksa daftar operator.</string>
+    <string name="directory_md">Untuk paket berlangganan, roaming VoLTE tersedia di jaringan mitra tertentu. Periksa daftarnya sebelum bepergian.</string>
+    <string name="directory_ee">VoWiFi memerlukan VoLTE aktif dan ponsel kompatibel dengan perangkat lunak terbaru. Tanpa cakupan 4G, panggilan terputus jika Wi-Fi hilang.</string>
+    <string name="directory_lv">VoWiFi memerlukan paket telepon suara, ponsel yang kompatibel, dan akses Wi-Fi.</string>
+</resources>

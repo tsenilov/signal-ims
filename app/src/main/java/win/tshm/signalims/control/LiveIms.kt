@@ -24,7 +24,25 @@ import kotlinx.coroutines.sync.withLock
 
 // No phone number, IMS URI or disconnect reason is retained. A radio type alone
 // never establishes IMS registration or a voice capability.
-internal enum class Bearer { CELL, WIFI, OTHER }
+internal enum class Bearer { CELL, WIFI, CROSS_SIM, OTHER }
+
+internal data class ImsServices(val crossSim: Boolean? = null, val video: Boolean? = null, val sms: Boolean? = null)
+
+// A registration attribute identifies the route. Video and SMS come only from
+// MmTelCapabilities, independently of voice, user preferences and carrier flags.
+internal fun Diagnosis.withServices(id: Identity, event: LiveIms?): Diagnosis {
+    val route = voice?.confirmedVoice
+    val current = event != null && event.identity == id && event.registered == true &&
+        voice?.registered == true && event.order <= order && when (event.bearer) {
+            Bearer.CELL -> route == 0 || route == 1 || route == 4
+            Bearer.WIFI -> route == 0 || route == 2
+            Bearer.CROSS_SIM -> route == 0
+            else -> false
+        }
+    return copy(services = if (current && event != null)
+        ImsServices(event.bearer == Bearer.CROSS_SIM, event.video, event.sms) else ImsServices())
+}
+
 // Clock changes and same-millisecond events must not reorder modem samples.
 // Allocate the order BEFORE an asynchronous read, never on its return.
 internal fun monotonicMs() = System.nanoTime() / 1_000_000L
@@ -41,6 +59,8 @@ internal data class LiveIms(
     val observedAt: Long,
     val order: Long,
     val elapsed: Long = monotonicMs(),
+    val video: Boolean? = null,
+    val sms: Boolean? = null,
 ) {
     fun snapshot(voiceNetwork: Int): Snapshot {
         val cell = bearer == Bearer.CELL
@@ -194,7 +214,8 @@ internal object ImsEvents {
     @Synchronized private fun publish(source: Listener) {
         if (!visible || listeners[source.id] !== source || !source.enabled) return
         val stamp = VoiceStamp()
-        source.last = LiveIms(source.id, source.registered, source.bearer, source.voice, stamp.at, stamp.order)
+        source.last = LiveIms(source.id, source.registered, source.bearer, source.voice, stamp.at, stamp.order,
+            video = source.video, sms = source.sms)
         revision.value = stamp.order
         if (selected == source.id) data.value = source.last
     }
@@ -243,6 +264,14 @@ internal object ImsEvents {
         var registered: Boolean? = null
         var bearer: Bearer? = null
         var voice: Boolean? = null
+        var video: Boolean? = null
+        var sms: Boolean? = null
+
+        private fun clearCapabilities() {
+            voice = null
+            video = null
+            sms = null
+        }
 
         private fun foregroundEvent(): Boolean {
             if (visible) return true
@@ -257,7 +286,7 @@ internal object ImsEvents {
             if (keepListenerState(last?.order, stoppedAt, verified)) return
             registered = null
             bearer = null
-            voice = null
+            clearCapabilities()
         }
 
         private fun record(active: Boolean?, network: Bearer? = null) {
@@ -265,7 +294,7 @@ internal object ImsEvents {
             clearPreviousSession()
             // The capability may arrive before the first registration, but a
             // confirmed capability on a previous transport cannot be reused.
-            if (active != true || (bearer != null && network != bearer)) voice = null
+            if (active != true || (bearer != null && network != bearer)) clearCapabilities()
             registered = active
             bearer = network
             publish(this)
@@ -273,7 +302,7 @@ internal object ImsEvents {
         val registration = object : RegistrationManager.RegistrationCallback() {
             override fun onRegistered(attributes: ImsRegistrationAttributes) {
                 val route = when {
-                    attributes.attributeFlags and ImsRegistrationAttributes.ATTR_EPDG_OVER_CELL_INTERNET != 0 -> Bearer.OTHER
+                    attributes.attributeFlags and ImsRegistrationAttributes.ATTR_EPDG_OVER_CELL_INTERNET != 0 -> Bearer.CROSS_SIM
                     attributes.transportType == AccessNetworkConstants.TRANSPORT_TYPE_WWAN -> Bearer.CELL
                     attributes.transportType == AccessNetworkConstants.TRANSPORT_TYPE_WLAN -> Bearer.WIFI
                     else -> Bearer.OTHER
@@ -288,6 +317,8 @@ internal object ImsEvents {
                 if (!foregroundEvent()) return
                 clearPreviousSession()
                 voice = capabilities.isCapable(MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_VOICE)
+                video = capabilities.isCapable(MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_VIDEO)
+                sms = capabilities.isCapable(MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_SMS)
                 publish(this@Listener)
             }
         }

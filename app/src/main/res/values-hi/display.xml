@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_carrier">ऑपरेटर</string>
+    <string name="display_wifi_title">VoWiFi पर ऑपरेटर का नाम</string>
+    <string name="display_wifi_help">उदाहरणों में Wi-Fi कॉल के दौरान ऑपरेटर का नाम दिखाया गया है। Android के अनुसार टेक्स्ट अलग हो सकता है। नाम बदलने से कॉल का रास्ता नहीं बदलता।</string>
+    <string name="plus_title">LTE+ आइकॉन</string>
+    <string name="plus_show">उपलब्ध होने पर LTE+ दिखाएँ</string>
+    <string name="plus_hide">LTE+ छिपाएँ</string>
+    <string name="plus_help">सिर्फ़ आइकॉन बदलता है। प्लस का निशान कब दिखाना है, यह Android तय करता है। इस सेटिंग से कैरियर एग्रीगेशन चालू नहीं होता और स्पीड नहीं बदलती।</string>
+</resources>

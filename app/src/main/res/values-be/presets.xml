@@ -1,0 +1,21 @@
+<resources>
+    <string name="route_title">Прыярытэт выклікаў</string>
+    <string name="route_wifi_only">Толькі Wi-Fi</string>
+    <string name="route_mobile">Спачатку мабільная сетка</string>
+    <string name="route_wifi">Спачатку Wi-Fi</string>
+    <string name="route_home">У хатняй сетцы</string>
+    <string name="route_roaming">У роўмінгу</string>
+    <string name="route_note">Праверце SIM у наладах Android. Аператар можа абмежаваць выбар. Пасля змянення праверце яшчэ раз тут.</string>
+    <string name="route_choose">Выбраць у Android</string>
+    <string name="preset_title">Мае наборы</string>
+    <string name="preset_info">Наборы захоўваюцца на гэтым тэлефоне. Загрузка заменіць чарнавік для выбранай SIM. Праверце яго і націсніце «Ужыць». Аўтааднаўленне наладжваецца асобна.</string>
+    <string name="preset_current">Бягучы выбар</string>
+    <string name="preset_name">Назва набору</string>
+    <string name="preset_save">Захаваць выбар</string>
+    <string name="preset_load">Загрузіць</string>
+    <string name="preset_delete">Выдаліць</string>
+    <string name="preset_duplicate">Выберыце іншую назву.</string>
+    <string name="preset_error">Не ўдалося прачытаць або захаваць наборы.</string>
+    <string name="preset_empty">Выберыце хаця б адзін пункт для захавання.</string>
+    <string name="preset_full">Каб захаваць новы набор, выдаліце адзін з 12 захаваных.</string>
+</resources>

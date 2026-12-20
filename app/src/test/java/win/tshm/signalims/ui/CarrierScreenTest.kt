@@ -277,7 +277,7 @@ class CarrierScreenTest {
                                     else -> report.copy(volte = null, vowifi = null, voice = null)
                                 }
                                 DiagnosisScreen(if (name == "diagnosisFailure") "Яндекс" else sim.name,
-                                    refreshingDiagnosis.value, result, {}, NrPolicy.Both, isYandex = name == "diagnosisFailure") {
+                                    refreshingDiagnosis.value, result, {}, NrPolicy.Both, isYandex = name == "diagnosisFailure", subId = 1) {
                                     refreshingDiagnosis.value = true
                                 }
                             } else if (name == "operators") {
@@ -380,6 +380,8 @@ class CarrierScreenTest {
             if (active || external) assertNull(tag("actions"))
             if (active) {
                 assertNotNull(tag("networkLabel"))
+                assertNotNull(tag("ltePlus"))
+                assertNotNull(tag("wifiLabel"))
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
                 assertTrue("Нужна вторая активная SIM" in labels)
                 val marks = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }
@@ -443,6 +445,9 @@ class CarrierScreenTest {
                 val choices = listOf("carrier", "NR_BOTH", "NR_NSA", "NR_SA")
                 fun selected() = choices.filter { checkNotNull(tag("mode-$it")).config[SemanticsProperties.Selected] }
                 assertEquals(listOf("carrier"), selected())
+                assertNotNull(tag("ltePlus"))
+                assertNotNull(tag("wifiLabel"))
+                assertNotNull(tag("presets"))
                 assertNotNull(tag("nrEffective"))
                 assertNotNull(tag("nrAdvice"))
                 for (mode in nrModes) assertNotNull(tag("info-" + mode.title))
@@ -576,6 +581,7 @@ class CarrierScreenTest {
             if (name.startsWith("diagnosis")) {
                 assertNotNull(tag("diagnosisResult"))
                 assertNotNull(tag("repeatCheck"))
+                assertNotNull(tag("chooseCallRoute"))
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
                 val heading = nodes().first { node ->
                     node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Самодиагностика" }

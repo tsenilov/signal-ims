@@ -1,0 +1,21 @@
+<resources>
+    <string name="route_title">Preferensi panggilan</string>
+    <string name="route_wifi_only">Hanya Wi-Fi</string>
+    <string name="route_mobile">Utamakan jaringan seluler</string>
+    <string name="route_wifi">Utamakan Wi-Fi</string>
+    <string name="route_home">Jaringan asal</string>
+    <string name="route_roaming">Roaming</string>
+    <string name="route_note">Periksa SIM di setelan Android. Operator mungkin membatasi pilihan. Setelah mengubahnya, periksa lagi di sini.</string>
+    <string name="route_choose">Pilih di Android</string>
+    <string name="preset_title">Preset saya</string>
+    <string name="preset_info">Preset tersimpan di ponsel ini. Memuat preset akan mengganti draf SIM yang dipilih. Tinjau lalu ketuk Terapkan. Pemulihan otomatis diatur secara terpisah.</string>
+    <string name="preset_current">Pilihan saat ini</string>
+    <string name="preset_name">Nama preset</string>
+    <string name="preset_save">Simpan pilihan</string>
+    <string name="preset_load">Muat</string>
+    <string name="preset_delete">Hapus</string>
+    <string name="preset_duplicate">Pilih nama lain.</string>
+    <string name="preset_error">Preset tidak dapat dibaca atau disimpan.</string>
+    <string name="preset_empty">Pilih setidaknya satu opsi untuk menyimpan preset.</string>
+    <string name="preset_full">Untuk menyimpan preset baru, hapus salah satu dari 12 preset yang tersimpan.</string>
+</resources>

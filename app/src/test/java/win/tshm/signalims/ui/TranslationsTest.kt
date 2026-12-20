@@ -12,7 +12,9 @@ class TranslationsTest {
     private val xml = DocumentBuilderFactory.newInstance().newDocumentBuilder()
 
     private fun strings(dir: String): Map<String, String> {
-        return listOf("strings.xml", "diagnostics119.xml", "network111.xml", "guide.xml").flatMap { file ->
+        return File(res, "values").listFiles().orEmpty().filter {
+            it.extension == "xml" && it.name != "app.xml" && xml.parse(it).getElementsByTagName("string").length > 0
+        }.map { it.name }.sorted().flatMap { file ->
             val nodes = xml.parse(File(res, "$dir/$file")).getElementsByTagName("string")
             (0 until nodes.length).map { i ->
                 val item = nodes.item(i) as Element

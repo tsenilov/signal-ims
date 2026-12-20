@@ -1,0 +1,10 @@
+<resources>
+    <string name="cap_yes">Oui</string>
+    <string name="cap_no">Non</string>
+    <string name="cap_title">État actuel d’IMS</string>
+    <string name="cap_route">Indique si cette SIM utilise les données mobiles d’une autre SIM pour s’enregistrer sur IMS.</string>
+    <string name="cap_video">Appels vidéo (VT)</string>
+    <string name="cap_video_help">Indique si Android signale que les appels vidéo via IMS sont disponibles sur le réseau actuel.</string>
+    <string name="cap_sms">SMS via IMS</string>
+    <string name="cap_sms_help">Indique si Android signale que les SMS via IMS sont disponibles. La réception des messages n’est pas vérifiée.</string>
+</resources>

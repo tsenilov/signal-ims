@@ -1,0 +1,21 @@
+<resources>
+    <string name="route_title">Приоритет звонков</string>
+    <string name="route_wifi_only">Только Wi-Fi</string>
+    <string name="route_mobile">Сначала мобильная сеть</string>
+    <string name="route_wifi">Сначала Wi-Fi</string>
+    <string name="route_home">В домашней сети</string>
+    <string name="route_roaming">В роуминге</string>
+    <string name="route_note">Сверьте SIM в настройках Android. Оператор может ограничить выбор. После изменения нажмите «Проверить заново».</string>
+    <string name="route_choose">Выбрать в Android</string>
+    <string name="preset_title">Мои наборы</string>
+    <string name="preset_info">Наборы хранятся на телефоне. Загрузка заменит черновик выбранной SIM. Проверьте выбор и нажмите «Применить». Автовосстановление настраивается отдельно.</string>
+    <string name="preset_current">Текущий выбор</string>
+    <string name="preset_name">Название набора</string>
+    <string name="preset_save">Сохранить набор</string>
+    <string name="preset_load">Загрузить</string>
+    <string name="preset_delete">Удалить</string>
+    <string name="preset_duplicate">Такое название уже есть.</string>
+    <string name="preset_error">Не удалось прочитать или сохранить наборы.</string>
+    <string name="preset_empty">Выберите хотя бы один пункт для сохранения.</string>
+    <string name="preset_full">Чтобы сохранить новый набор, удалите один из 12 сохранённых.</string>
+</resources>

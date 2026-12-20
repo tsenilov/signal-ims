@@ -1,0 +1,18 @@
+<resources>
+    <string name="directory_title">Операторлар анықтамалығы</string>
+    <string name="directory_select">Ел мен операторды таңдаңыз</string>
+    <string name="directory_scope">Тариф пен телефонға қатысты шарттарды оператордан сұраңыз. Анықтамалық нөмірдегі қызметтерді тексермейді.</string>
+    <string name="directory_date">Дереккөздер тексерілген күн — %1$s</string>
+    <string name="directory_mega">MegaFon VoLTE және VoWiFi қызметтерін ұсынады. Телефон үлгісіне қолдау бар-жоғын анықтаңыз.</string>
+    <string name="directory_mts">Санкт-Петербург пен оның облысында VoWiFi үшін «Мой МТС» қолданбасында интернет қоңыраулары мен мобильді интернет қосылғанын тексеріңіз.</string>
+    <string name="directory_pixel">Pixel телефонында интернет 4G арқылы жұмыс істесе де, MTS 5G жазуы көрінуі мүмкін.</string>
+    <string name="directory_t2">VoLTE қызметін тексеріңіз. Ұялы желіден бірнеше сағат тыс болсаңыз, VoWiFi тоқтауы мүмкін. Ұялы желіге қосылып, Wi-Fi желісін өшіріп, қайта қосыңыз.</string>
+    <string name="directory_kz">Шетелде VoWiFi үшін роуминг қосулы болуы керек. Баратын еліңіз оператор тізімінде бар ма, тексеріңіз.</string>
+    <string name="directory_kcell">Телефон 5G технологиясын қолдамаса, оны параметрлер арқылы қосу мүмкін емес.</string>
+    <string name="directory_uz">VoWiFi қызметін hambi қолданбасында және телефон параметрлерінде қосыңыз.</string>
+    <string name="directory_am">2023 жылы Viva VoWiFi үшін роуминг қосудың қажеті жоқ екенін хабарлады. Сапар алдында шарттарды нақтылаңыз.</string>
+    <string name="directory_ua">VoWiFi үшін 4G қолдайтын SIM және үйлесімді телефон қажет. Үлгіні оператор тізімінен тексеріңіз.</string>
+    <string name="directory_md">Абоненттік төлемі бар тарифтерде VoLTE роумингте кейбір серіктес желілерде жұмыс істейді. Сапар алдында тізімді тексеріңіз.</string>
+    <string name="directory_ee">VoWiFi үшін VoLTE қосулы және үйлесімді телефонның бағдарламалық жасақтамасы жаңартылған болуы керек. 4G болмаса, Wi-Fi үзілгенде қоңырау да үзіледі.</string>
+    <string name="directory_lv">VoWiFi үшін дауыстық қоңыраулары бар тариф, үйлесімді телефон және Wi-Fi қажет.</string>
+</resources>

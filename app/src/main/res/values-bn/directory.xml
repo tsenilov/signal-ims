@@ -1,0 +1,18 @@
+<resources>
+    <string name="directory_title">মোবাইল অপারেটরের নির্দেশিকা</string>
+    <string name="directory_select">দেশ ও অপারেটর বেছে নিন</string>
+    <string name="directory_scope">আপনার প্ল্যান ও ফোনের শর্ত অপারেটরের কাছে জেনে নিন। এই নির্দেশিকা আপনার নম্বরে চালু পরিষেবা যাচাই করে না।</string>
+    <string name="directory_date">তথ্যসূত্র যাচাই করা হয়েছে %1$s</string>
+    <string name="directory_mega">MegaFon-এ VoLTE ও VoWiFi পাওয়া যায়। আপনার ফোনের মডেলটি সমর্থিত কি না দেখুন।</string>
+    <string name="directory_mts">সেন্ট পিটার্সবার্গ ও আশপাশে VoWiFi ব্যবহারের জন্য «Мой МТС» অ্যাপে দেখুন ইন্টারনেট কল ও মোবাইল ইন্টারনেট চালু আছে কি না।</string>
+    <string name="directory_pixel">Pixel-এ ডেটার জন্য 4G ব্যবহার করলেও MTS 5G দেখাতে পারে।</string>
+    <string name="directory_t2">VoLTE যাচাই করুন। কয়েক ঘণ্টা মোবাইল নেটওয়ার্কের বাইরে থাকলে VoWiFi বন্ধ হতে পারে। মোবাইল নেটওয়ার্কে আবার যুক্ত হয়ে Wi-Fi বন্ধ করে চালু করুন।</string>
+    <string name="directory_kz">বিদেশে VoWiFi ব্যবহারের জন্য রোমিং চালু থাকতে হবে এবং গন্তব্যের দেশটি অপারেটরের তালিকায় থাকতে হবে।</string>
+    <string name="directory_kcell">ফোনে 5G সমর্থন না থাকলে সেটিংস থেকে তা যোগ করা যায় না।</string>
+    <string name="directory_uz">hambi অ্যাপ ও ফোনের সেটিংসে VoWiFi চালু করুন।</string>
+    <string name="directory_am">২০২৩ সালে Viva জানিয়েছিল যে VoWiFi ব্যবহার করতে রোমিং চালু করতে হয় না। ভ্রমণের আগে বর্তমান শর্ত দেখে নিন।</string>
+    <string name="directory_ua">VoWiFi ব্যবহারের জন্য 4G সিম ও সমর্থিত ফোন প্রয়োজন। অপারেটরের তালিকা দেখুন।</string>
+    <string name="directory_md">সাবস্ক্রিপশন প্ল্যানে নির্দিষ্ট অংশীদার নেটওয়ার্কে VoLTE রোমিং পাওয়া যায়। ভ্রমণের আগে তালিকা দেখুন।</string>
+    <string name="directory_ee">VoWiFi ব্যবহারের জন্য VoLTE চালু থাকা এবং সমর্থিত ফোনের সফটওয়্যার আপডেট করা প্রয়োজন। 4G কভারেজ না থাকলে Wi-Fi বিচ্ছিন্ন হলে কল কেটে যাবে।</string>
+    <string name="directory_lv">VoWiFi ব্যবহারের জন্য ভয়েস কলের প্ল্যান, সমর্থিত ফোন ও Wi-Fi প্রয়োজন।</string>
+</resources>

@@ -1,0 +1,18 @@
+<resources>
+    <string name="directory_title">Carrier guide</string>
+    <string name="directory_select">Choose country and carrier</string>
+    <string name="directory_scope">Check your plan and phone with your carrier. This guide cannot verify services on your line.</string>
+    <string name="directory_date">Sources checked %1$s</string>
+    <string name="directory_mega">MegaFon offers VoLTE and VoWiFi. Check whether your phone model is supported.</string>
+    <string name="directory_mts">For VoWiFi, check in My MTS that internet calling and mobile internet are active on your line (St Petersburg region).</string>
+    <string name="directory_pixel">On Pixel, the MTS 5G label can appear while data still uses 4G.</string>
+    <string name="directory_t2">Check VoLTE. After several hours off the mobile network, VoWiFi may stop working. Reconnect to mobile service and toggle Wi-Fi off and on.</string>
+    <string name="directory_kz">For VoWiFi abroad, roaming must be active and the destination country supported.</string>
+    <string name="directory_kcell">Settings cannot add 5G to a phone without 5G support.</string>
+    <string name="directory_uz">Activate VoWiFi in hambi and turn it on in phone settings.</string>
+    <string name="directory_am">In 2023 Viva said VoWiFi worked without activating roaming. Check current terms before travelling.</string>
+    <string name="directory_ua">VoWiFi requires a 4G SIM and a supported phone. Check the carrier’s list.</string>
+    <string name="directory_md">VoLTE roaming is available on subscription plans with selected partner networks. Check the list before travelling.</string>
+    <string name="directory_ee">VoWiFi requires active VoLTE and an up-to-date compatible phone. Without 4G coverage, losing Wi-Fi drops the call.</string>
+    <string name="directory_lv">VoWiFi requires a voice plan, a compatible phone and Wi-Fi access.</string>
+</resources>

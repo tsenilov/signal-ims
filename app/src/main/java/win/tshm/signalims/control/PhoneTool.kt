@@ -19,7 +19,8 @@ object PhoneTool {
             val phone = SystemInterface("phone", "ITelephony")
             val subs = SystemInterface("isub", "ISub")
             fun checkSlot() = check(subs.call("getSlotIndex", sub) == slot)
-            if (args.size == 3) {
+            val details = args.size == 3 && args[2] == "2"
+            if (args.size == 3 && !details) {
                 require(args[2] == "1")
                 checkSlot()
                 // ITelephony.resetIms takes the zero-based slot, not the subscription ID.
@@ -39,16 +40,30 @@ object PhoneTool {
                     setting("isAdvancedCallingSettingEnabled"),
                     setting("isVoWiFiSettingEnabled"),
                     setting("isImsRegistered"),
-                    if (args.size == 2) phone.voiceAvailable(sub, 0) else null,
-                    if (args.size == 2) phone.voiceAvailable(sub, 1) else null,
+                    if (args.size == 2 || details) phone.voiceAvailable(sub, 0) else null,
+                    if (args.size == 2 || details) phone.voiceAvailable(sub, 1) else null,
                     // ImsRegistrationImplBase.REGISTRATION_TECH_NR (2 is cross-SIM).
-                    if (args.size == 2) phone.voiceAvailable(sub, 3) else null,
+                    if (args.size == 2 || details) phone.voiceAvailable(sub, 3) else null,
                 )
                 checkSlot()
                 return snapshot
             }
             val initial = inspect()
-            if (args.size == 2) {
+            if (args.size == 2 || details) {
+                if (details) {
+                    // Optional per-subscription getters from AOSP ITelephony.aidl.
+                    fun mode(name: String): String = try {
+                        (phone.call(name, sub) as? Int)?.takeIf { it in 0..2 }?.toString() ?: "?"
+                    } catch (_: ReflectiveOperationException) {
+                        "?"
+                    } catch (_: SecurityException) {
+                        "?"
+                    }
+                    val home = mode("getVoWiFiModeSetting")
+                    val roaming = mode("getVoWiFiRoamingModeSetting")
+                    checkSlot()
+                    println("WFC1 $home$roaming")
+                }
                 println(initial.encode())
                 return
             }

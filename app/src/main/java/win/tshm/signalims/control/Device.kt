@@ -40,7 +40,20 @@ internal data class Diagnosis(val allowed: Int?, val volte: Boolean?, val vowifi
                               val at: Long = System.currentTimeMillis(), val order: Long = 0L,
                               val issue: DiagnosticIssue? = null,
                               val network: NetworkFindings = NetworkFindings(),
-                              val nrMode: NrMode? = null)
+                              val nrMode: NrMode? = null,
+                              val modes: CallingModes = CallingModes(),
+                              val services: ImsServices = ImsServices())
+
+internal data class CallingModes(val home: Int? = null, val roaming: Int? = null) {
+    companion object {
+        fun parse(output: String): CallingModes {
+            val row = output.lineSequence().map { it.trim() }.filter { it.startsWith("WFC1 ") }
+                .singleOrNull() ?: return CallingModes()
+            if (!Regex("WFC1 [012?]{2}").matches(row)) return CallingModes()
+            return CallingModes(row[5].digitToIntOrNull(), row[6].digitToIntOrNull())
+        }
+    }
+}
 
 // The editor can use an individual availability flag. Diagnostics must never
 // turn an unknown flag into an explicit denial. Read both in one Binder call.
@@ -58,9 +71,9 @@ internal fun Context.voicePolicy(subId: Int, includeExtension: Boolean = false):
 internal fun readVoicePolicy(includeExtension: Boolean, read: (Array<String>) -> PersistableBundle?): VoicePolicy {
     val lte = CarrierConfigManager.KEY_CARRIER_VOLTE_AVAILABLE_BOOL
     val wifi = CarrierConfigManager.KEY_CARRIER_WFC_IMS_AVAILABLE_BOOL
-    val keys = if (includeExtension) arrayOf(lte, wifi, *extensionKeys.toTypedArray()) else arrayOf(lte, wifi, NR_MODES)
+    val keys = if (includeExtension) arrayOf(lte, wifi, LTE_HIDE, *extensionKeys.toTypedArray()) else arrayOf(lte, wifi, NR_MODES)
     val profile = read(keys) ?: return VoicePolicy(0, false)
-    val extra = if (includeExtension) runCatching { extensionFingerprint(profile::carrierValue) }.getOrNull() else null
+    val extra = if (includeExtension) runCatching { snapshotFingerprint(profile::carrierValue) }.getOrNull() else null
     return VoicePolicy(Settings(profile.getBoolean(lte), profile.getBoolean(wifi)).bits,
         profile.containsKey(lte) && profile.containsKey(wifi), extra, nrMode(profile.getIntArray(NR_MODES)))
 }
@@ -88,6 +101,12 @@ internal class Device(private val context: Context, private val adb: Kadb, priva
     }
 
     fun snapshot() = query()
+
+    // Foreground read only. Keep the boot reader and mutation protocol unchanged.
+    fun details(): Pair<Snapshot, CallingModes> {
+        val output = command(" 2")
+        return Snapshot.parse(output) to CallingModes.parse(output)
+    }
 
     override fun read() = snapshot().settings ?: throw ControlError(localized(R.string.device_could_not_read_both_settings, "Не удалось прочитать обе настройки."))
 

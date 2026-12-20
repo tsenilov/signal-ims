@@ -17,7 +17,7 @@ internal data class Check(val plan: Plan?, val base: String? = null, val effecti
                           val changedExtension: String? = null) {
     init {
         require(if (plan == null) base != null && hashPattern.matches(base) else base == null)
-        require(changedExtension == null || (plan == null && hashPattern.matches(changedExtension)))
+        require(changedExtension == null || (plan == null && extensionPattern.matches(changedExtension)))
     }
 
     // A changed baseline is never permission to install or replace. Only a
@@ -46,11 +46,11 @@ internal data class Check(val plan: Plan?, val base: String? = null, val effecti
                 return Check(null, result.drop(2))
             if (result != null && result.startsWith("CHANGED ")) {
                 val parts = result.split(' ')
-                if (parts.size == 3 && hashPattern.matches(parts[1]) && hashPattern.matches(parts[2]))
+                if (parts.size == 3 && hashPattern.matches(parts[1]) && extensionPattern.matches(parts[2]))
                     return Check(null, parts[1], changedExtension = parts[2])
             }
             val code = result?.removePrefix("INACTIVE ")
-            if (code != null && Regex("-?[1-9][0-9]{0,6}").matches(code)) {
+            if (code != null && Regex("-?[1-9][0-9]{0,7}").matches(code)) {
                 val plan = runCatching { Plan.decode(code.toInt()) }.getOrNull()
                 if (plan != null) return Check(plan, effective = result == code)
             }
@@ -75,8 +75,14 @@ internal interface ProfileStore {
 internal class ProfileTransaction(private val port: CarrierPort, private val store: ProfileStore) {
     // Legacy overlays do not contain any of the new keys. Bind the additional
     // baseline before clearing one, and keep it through a lost response.
-    private fun extension(old: ProfileRecord?, target: Plan): String? =
-        old?.extension ?: if (target.extended) port.extensionBase() else null
+    private fun extension(old: ProfileRecord?, target: Plan): String? {
+        val saved = old?.extension
+        if (!target.extended || saved.hasPlusBase()) return saved
+        if (!target.hasPlus) return saved ?: port.extensionBase().substringBefore(':')
+        val snapshot = port.extensionBase()
+        if (!snapshot.hasPlusBase()) throw ControlError(NoticeKind.STALE)
+        return if (saved == null) snapshot else saved + ":" + snapshot.substringAfter(':')
+    }
 
     fun apply(previous: Plan?, target: Plan, base: String, expected: Settings, original: Settings = expected) {
         val old = store.load()
@@ -130,8 +136,12 @@ internal class ProfileTransaction(private val port: CarrierPort, private val sto
     private fun commit(intent: ProfileRecord, target: Plan) {
         port.install(intent, target)
         if (port.inspect(intent) != Check(target)) throw ControlError(NoticeKind.STALE)
-        store.save(intent.copy(applied = target, next = null, pending = false,
-            extension = intent.extension.takeIf { target.extended }))
+        val retained = when {
+            target.hasPlus -> intent.extension
+            target.extended -> intent.extension?.substringBefore(':')
+            else -> null
+        }
+        store.save(intent.copy(applied = target, next = null, pending = false, extension = retained))
     }
 
     fun rollback(expected: ProfileRecord, confirmedChange: String? = null): Boolean {

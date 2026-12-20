@@ -1,0 +1,10 @@
+<resources>
+    <string name="cap_yes">Иә</string>
+    <string name="cap_no">Жоқ</string>
+    <string name="cap_title">IMS күйі</string>
+    <string name="cap_route">Бұл SIM IMS жүйесіне тіркелу үшін басқа SIM картасының мобильді интернетін пайдалана ма?</string>
+    <string name="cap_video">Бейнеқоңыраулар (VT)</string>
+    <string name="cap_video_help">Android ағымдағы желіде IMS арқылы бейнеқоңырау шалуға болатынын хабарлай ма?</string>
+    <string name="cap_sms">IMS арқылы SMS</string>
+    <string name="cap_sms_help">Android IMS арқылы SMS қолжетімді екенін хабарлай ма? Хабарлардың жеткізілуі тексерілмейді.</string>
+</resources>

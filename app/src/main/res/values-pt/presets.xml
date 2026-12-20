@@ -1,0 +1,21 @@
+<resources>
+    <string name="route_title">Preferência de chamadas</string>
+    <string name="route_wifi_only">Apenas Wi-Fi</string>
+    <string name="route_mobile">Preferir rede móvel</string>
+    <string name="route_wifi">Preferir Wi-Fi</string>
+    <string name="route_home">Rede de origem</string>
+    <string name="route_roaming">Em roaming</string>
+    <string name="route_note">Verifique o SIM nas configurações do Android. A operadora pode limitar a escolha. Depois de alterar, verifique novamente aqui.</string>
+    <string name="route_choose">Escolher no Android</string>
+    <string name="preset_title">Meus perfis predefinidos</string>
+    <string name="preset_info">Os perfis predefinidos ficam neste telefone. Ao carregar, o rascunho do SIM selecionado será substituído. Revise e toque em Aplicar. A restauração automática é configurada separadamente.</string>
+    <string name="preset_current">Seleção atual</string>
+    <string name="preset_name">Nome do perfil</string>
+    <string name="preset_save">Salvar seleção</string>
+    <string name="preset_load">Carregar</string>
+    <string name="preset_delete">Excluir</string>
+    <string name="preset_duplicate">Escolha outro nome.</string>
+    <string name="preset_error">Não foi possível ler ou salvar os perfis predefinidos.</string>
+    <string name="preset_empty">Selecione pelo menos uma opção para salvar um perfil.</string>
+    <string name="preset_full">Para salvar outro perfil, exclua um dos 12 perfis salvos.</string>
+</resources>

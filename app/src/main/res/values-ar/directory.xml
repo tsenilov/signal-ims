@@ -1,0 +1,18 @@
+<resources>
+    <string name="directory_title">دليل شركات الاتصالات</string>
+    <string name="directory_select">اختر البلد وشركة الاتصالات</string>
+    <string name="directory_scope">تحقق من شروط الباقة وتوافق الهاتف لدى الشركة. لا يفحص الدليل الخدمات المفعّلة على خطك.</string>
+    <string name="directory_date">تمت مراجعة المصادر في %1$s</string>
+    <string name="directory_mega">تقدم MegaFon خدمتي VoLTE وVoWiFi. تحقق من دعم طراز هاتفك.</string>
+    <string name="directory_mts">لاستخدام VoWiFi في سانت بطرسبرغ ومنطقتها، تحقق في تطبيق «Мой МТС» من تفعيل مكالمات الإنترنت والإنترنت المحمول.</string>
+    <string name="directory_pixel">قد يظهر اسم MTS 5G على هاتف Pixel حتى عند استخدام 4G للبيانات.</string>
+    <string name="directory_t2">تحقق من VoLTE. قد تتوقف VoWiFi بعد عدة ساعات خارج تغطية شبكة الجوال. أعد الاتصال بشبكة الجوال ثم أوقف Wi-Fi وأعد تشغيله.</string>
+    <string name="directory_kz">تتطلب VoWiFi في الخارج تفعيل التجوال ووجود بلد الوجهة ضمن قائمة الدول المدعومة.</string>
+    <string name="directory_kcell">لا يمكن إضافة 5G من الإعدادات إذا كان الهاتف لا يدعمها.</string>
+    <string name="directory_uz">فعّل VoWiFi في تطبيق hambi وفي إعدادات الهاتف.</string>
+    <string name="directory_am">أعلنت Viva عام 2023 أن VoWiFi تعمل دون تفعيل التجوال. تحقق من الشروط الحالية قبل السفر.</string>
+    <string name="directory_ua">تتطلب VoWiFi شريحة SIM تدعم 4G وهاتفًا متوافقًا. راجع قائمة الشركة.</string>
+    <string name="directory_md">تتوفر خدمة تجوال VoLTE لباقات الاشتراك على شبكات شركاء محددين. راجع القائمة قبل السفر.</string>
+    <string name="directory_ee">تتطلب VoWiFi تفعيل VoLTE وهاتفًا متوافقًا ببرامج محدثة. إذا انقطع Wi-Fi خارج تغطية 4G تنقطع المكالمة.</string>
+    <string name="directory_lv">تتطلب VoWiFi باقة مكالمات صوتية وهاتفًا متوافقًا واتصالًا بشبكة Wi-Fi.</string>
+</resources>

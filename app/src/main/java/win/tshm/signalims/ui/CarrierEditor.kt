@@ -41,12 +41,12 @@ internal fun LineState.initialSelection(): Int = when {
     cleanStart() -> quickMask
     deniedProfile() && profileCode == 0 && canResume() -> quickMask
     !profileSaved && profileCode == 0 && restore == null && !pending -> quickMask
-    else -> proposal()?.mask ?: 0
+    else -> proposal()?.selection ?: 0
 }
 
 internal fun LineState.quickApply(draft: Int): Boolean =
     draft == quickMask && editableProfile() && !pending && (cleanStart() ||
-        (profileCode == 0 && (!profileSaved || (canResume() && (deniedProfile() || proposal()?.mask == quickMask)))))
+        (profileCode == 0 && (!profileSaved || (canResume() && (deniedProfile() || proposal()?.selection == quickMask)))))
 
 internal fun LineState.deniedProfile() = legacyDenied && profileMissing
 
@@ -80,7 +80,8 @@ internal val groups get() = listOf(
     localized(R.string.profile_sim, "Профиль SIM") to listOf(Option.LTE, Option.WIFI, Option.NR),
     localized(R.string.editor_carrier_services, "Услуги оператора") to listOf(Option.ROAM, Option.CROSS, Option.UT, Option.APN, Option.VT),
     localized(R.string.network_nr_title, "Сеть 5G") to nrModes + listOf(Option.NR_PLUS, Option.NR_SIGNAL),
-    localized(R.string.editor_display, "Отображение") to listOf(Option.IMS, Option.RADIO, Option.FOUR_G, Option.FOUR_LTE, Option.WIFI_ICON, Option.WIFI_NAME),
+    localized(R.string.editor_display, "Отображение") to listOf(Option.IMS, Option.RADIO, Option.FOUR_G, Option.FOUR_LTE,
+        Option.LTE_PLUS, Option.HIDE_LTE_PLUS, Option.WIFI_ICON, Option.WIFI_NAME, Option.WIFI_SHORT, Option.WIFI_CALLING),
 )
 
 @Composable
@@ -115,7 +116,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     val waiting = state.watching == sim.subId
     val callsOnly = !line.profileSaved && line.restore != null
     val current = if (line.profileMissing) null else Plan.decode(line.profileCode)
-    val mask = current?.mask ?: 0
+    val mask = current?.selection ?: 0
     val proposed = line.proposal()
     val initial = line.initialSelection()
     var draft by remember(proposed, line.profileMissing, line.profileSaved, line.deniedProfile()) {
@@ -129,7 +130,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         line.volte != null && line.vowifi != null && !line.conflict
     val edit = !busy && !waiting && !line.externalProfile && line.editableProfile()
     // A boot decision is local. Never request a persistent system write for a new plan.
-    val target = if (draft != 0) current?.takeIf { it.mask == draft } ?: Plan.session(draft) else null
+    val target = if (draft != 0) current?.takeIf { it.selection == draft } ?: Plan.session(draft) else null
     val direct = target != null && line.canUseNative(target)
     val changed = current != target
     val voice = draft and 3
@@ -154,10 +155,11 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     val scroll = rememberScrollState()
     var diagnose by remember(sim.identity) { mutableStateOf(false) }
     var tools by remember { mutableStateOf(false) }
+    var presets by remember(sim.identity) { mutableStateOf(false) }
     var showingHistory by remember(journal) { mutableStateOf(false) }
     var disabling by remember { mutableStateOf(false) }
     var returnOffset by remember { mutableIntStateOf(-1) }
-    val detail = (showingHistory && journal != null) || tools || diagnose
+    val detail = (showingHistory && journal != null) || tools || diagnose || presets
     LaunchedEffect(detail) {
         if (detail) return@LaunchedEffect
         val target = returnOffset
@@ -180,6 +182,16 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !reconnecting, line, nr = policy, isYandex = sim.yandexSim) { diagnose = false }
         return
     }
+    if (presets && !line.externalProfile) {
+        PresetPage(draft, hasSecondSim, edit && !denied, { presets = false }) { selected ->
+            if (edit && !denied) {
+                draft = selected
+                returnOffset = 0
+                presets = false
+            }
+        }
+        return
+    }
     if (tools) {
         DetailPage(localized(R.string.editor_connection_and_diagnostics, "Подключение и диагностика"), { tools = false }) {
             SettingsGroup(localized(R.string.diagnostics_title, "Диагностика")) {
@@ -191,6 +203,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.onSurfaceVariant)
                     }
                 }
+                CarrierDirectory(sim)
                 if (!line.externalProfile) TextButton(onClick = { tools = false; action = Action.RESTART },
                     enabled = canReset) { Text(localized(R.string.editor_restart_ims, "Перезапустить IMS")) }
             }
@@ -316,7 +329,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     val rows = remember(options, line.externalProfile) {
-                        options.filterNot { it == Option.NR_NSA || it == Option.NR_SA ||
+                        options.filterNot { it == Option.NR_NSA || it == Option.NR_SA || it in displayAlternatives ||
                             (!line.externalProfile && it == Option.FOUR_LTE) }
                     }
                     for ((i, option) in rows.withIndex()) {
@@ -359,7 +372,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                             Box(if (background == null) Modifier else Modifier.drawBehind { drawRect(background.value) }) {
                                 if (line.externalProfile) {
                                     val modes = option == Option.NR_BOTH
-                                    val label = if (modes) localized(R.string.nr_in_profile, "Режимы 5G в профиле SIM") else option.title
+                                    val label = if (option == Option.LTE_PLUS) plusTitle else if (option == Option.WIFI_NAME) wifiTitle else if (modes) localized(R.string.nr_in_profile, "Режимы 5G в профиле SIM") else option.title
                                     val value = if (modes) policy.label else sim.options[option] ?: localized(R.string.editor_unknown, "Нет данных")
                                     val row = Modifier.fillMaxWidth().heightIn(min = 60.dp)
                                         .semantics(mergeDescendants = true) {}.padding(horizontal = 18.dp, vertical = 10.dp)
@@ -374,6 +387,15 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                                     NrSelection(draft, initial, edit && !denied, policy, submitted && busy) { draft = it }
                                 } else if (option == Option.FOUR_G) {
                                     NetworkLabel(draft, initial, edit) { draft = it }
+                                } else if (option == Option.LTE_PLUS || option == Option.WIFI_NAME) {
+                                    val plus = option == Option.LTE_PLUS
+                                    DisplaySelection(draft, initial, edit && !denied,
+                                        if (plus) LTE_PLUS_MASK else WIFI_LABEL_MASK,
+                                        if (plus) "ltePlus" else "wifiLabel",
+                                        if (plus) plusTitle else wifiTitle, option.explanation,
+                                        if (plus) listOf(Option.LTE_PLUS, Option.HIDE_LTE_PLUS)
+                                        else listOf(Option.WIFI_NAME, Option.WIFI_SHORT, Option.WIFI_CALLING)
+                                    ) { draft = it }
                                 } else SettingRow(option.title, subtitle, on,
                                     edit && (option != Option.CROSS || hasSecondSim || on) &&
                                         (!denied || option !in extraSwitches),
@@ -395,6 +417,12 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                     }, keep && !settingsOnly, edit && !settingsOnly, help = { PERSIST_HELP }) { keep = it }
                 } else AutoRestore(sim, line, busy || line.blocked == NO_WIFI, controller)
                 if (line.autoRestore) sim.identity?.let { LastRestore(it) }
+            }
+            if (!line.externalProfile) Row(Modifier.fillMaxWidth().testTag("presets")
+                .clickable(enabled = !busy && !waiting) { returnOffset = scroll.value; presets = true }
+                .heightIn(min = 56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(localized(R.string.preset_title, "Мои наборы"), Modifier.weight(1f), style = t.titleMedium)
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.onSurfaceVariant)
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp).testTag("tools").clickable(enabled = !busy) { returnOffset = scroll.value; tools = true }
                 .heightIn(min = 64.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -473,9 +501,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                     Action.RESTART -> Text(localized(R.string.editor_your_phone_will_reconnect_the_calling, "Телефон заново подключит службу звонков для этой SIM. Настройки останутся прежними."))
                     Action.APPLY -> {
                         val added = draft and mask.inv()
-                        // Changing 5G modes replaces the same carrier setting.
-                        val removed = mask and draft.inv() and
-                            (if (draft and NR_MODE_MASK != 0) NR_MODE_MASK.inv() else -1)
+                        // Replacing a setting does not return it to the carrier.
+                        val removed = removedChoices(mask, draft)
                         if (added != 0) Text(localized(R.string.editor_enable, "Включить — ") + titles(added), color = c.primary)
                         if (removed != 0) Text(localized(R.string.editor_let_the_carrier_decide, "Вернуть выбор оператору — ") + titles(removed))
                         if (removed and 3 != 0) Text(localized(R.string.editor_this_will_not_turn_off_calls, "Эта операция не выключает звонки в настройках Android."))
@@ -532,19 +559,47 @@ private fun NetworkLabel(draft: Int, initial: Int, enabled: Boolean, change: (In
     val choices = mapOf(0 to localized(R.string.editor_carrier_default, "По умолчанию у оператора"),
         Option.FOUR_G.bit to "4G", Option.FOUR_LTE.bit to "4G LTE")
     val title = localized(R.string.network_label, "Значок сети LTE")
-    val selected = draft and labelMask
-    val changed = (draft xor initial) and labelMask != 0
+    ChoiceRow(draft, initial, enabled, labelMask, "networkLabel", title, choices,
+        Option.FOUR_G.explanation + "\n\n" + Option.FOUR_LTE.explanation, Option.FOUR_G.explanation) {
+        change(networkLabel(draft, it))
+    }
+}
+
+private val plusTitle get() = localized(R.string.plus_title, "Значок LTE+")
+private val wifiTitle get() = localized(R.string.display_wifi_title, "Имя оператора при VoWiFi")
+internal val displayAlternatives = setOf(Option.HIDE_LTE_PLUS, Option.WIFI_SHORT, Option.WIFI_CALLING)
+
+internal fun removedChoices(mask: Int, draft: Int): Int =
+    listOf(NR_MODE_MASK, labelMask, WIFI_LABEL_MASK, LTE_PLUS_MASK).fold(mask and draft.inv()) { removed, group ->
+        if (draft and group != 0) removed and group.inv() else removed
+    }
+
+@Composable
+private fun DisplaySelection(draft: Int, initial: Int, enabled: Boolean, group: Int, tag: String,
+                             title: String, help: String, options: List<Option>, change: (Int) -> Unit) {
+    val choices = mapOf(0 to localized(R.string.editor_carrier_default, "По умолчанию у оператора")) +
+        options.associate { it.bit to it.title }
+    ChoiceRow(draft, initial, enabled, group, tag, title, choices, help, help) {
+        change((draft and group.inv()) or it)
+    }
+}
+
+@Composable
+private fun ChoiceRow(draft: Int, initial: Int, enabled: Boolean, group: Int, tag: String, title: String,
+                      choices: Map<Int, String>, help: String, hint: String, change: (Int) -> Unit) {
+    val selected = draft and group
+    val changed = (draft xor initial) and group != 0
     var open by remember(enabled) { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
-    Row(Modifier.fillMaxWidth().testTag("networkLabel").clickable(enabled = enabled) { open = true }
+    Row(Modifier.fillMaxWidth().testTag(tag).clickable(enabled = enabled) { open = true }
         .padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 10.dp)) {
             Text(title, style = t.titleMedium, color = if (changed) c.primary else c.onSurface)
             Text(choices.getValue(selected) + if (changed) localized(R.string.toggle_not_applied, ", не применено") else "",
                 style = t.bodyMedium, color = c.onSurfaceVariant)
         }
-        HelpButton(title, Option.FOUR_G.explanation + "\n\n" + Option.FOUR_LTE.explanation)
+        HelpButton(title, help)
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.onSurfaceVariant)
     }
     if (open) AlertDialog(
@@ -552,11 +607,11 @@ private fun NetworkLabel(draft: Int, initial: Int, enabled: Boolean, change: (In
         title = { Text(title) },
         text = {
             Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
-                Text(Option.FOUR_G.explanation, style = t.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                Text(hint, style = t.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
                 for ((value, label) in choices) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
                         .selectable(selected == value, role = Role.RadioButton, onClick = {
-                            change(networkLabel(draft, value))
+                            change(value)
                             open = false
                         }), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected == value, onClick = null)

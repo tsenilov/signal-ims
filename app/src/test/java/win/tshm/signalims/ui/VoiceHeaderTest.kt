@@ -34,7 +34,7 @@ internal class VoiceHeaderTest {
         assertEquals("Выкл.",rows[Option.WIFI])
         assertEquals("Выкл.",rows[Option.ROAM])
         assertEquals("Нет данных",rows[Option.NR])
-        assertEquals("Формат 4",rows[Option.WIFI_NAME])
+        assertEquals("Оператор Wi-Fi",rows[Option.WIFI_NAME])
         assertEquals("Вкл.",rows[Option.FOUR_G])
     }
 

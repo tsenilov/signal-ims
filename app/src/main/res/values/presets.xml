@@ -1,0 +1,21 @@
+<resources>
+    <string name="route_title">Call preference</string>
+    <string name="route_wifi_only">Wi-Fi only</string>
+    <string name="route_mobile">Prefer mobile</string>
+    <string name="route_wifi">Prefer Wi-Fi</string>
+    <string name="route_home">Home network</string>
+    <string name="route_roaming">Roaming</string>
+    <string name="route_note">Check the SIM in Android. Your carrier may restrict the choice. After changing it, check again here.</string>
+    <string name="route_choose">Choose in Android</string>
+    <string name="preset_title">My presets</string>
+    <string name="preset_info">Presets stay on this phone. Loading replaces your draft for the selected SIM. Review it and tap Apply. Automatic restore stays separate.</string>
+    <string name="preset_current">Current selection</string>
+    <string name="preset_name">Preset name</string>
+    <string name="preset_save">Save selection</string>
+    <string name="preset_load">Load</string>
+    <string name="preset_delete">Delete</string>
+    <string name="preset_duplicate">Choose another name.</string>
+    <string name="preset_error">Could not read or save presets.</string>
+    <string name="preset_empty">Select at least one option to save a preset.</string>
+    <string name="preset_full">To save another preset, delete one of the 12 saved presets.</string>
+</resources>

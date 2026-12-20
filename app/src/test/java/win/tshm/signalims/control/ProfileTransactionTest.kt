@@ -58,6 +58,29 @@ internal class ProfileTransactionTest : CarrierPort, ProfileStore {
         assertNull(file)
         assertEquals(pristine,state)
     }
+    @Test fun plusUpgradeRequiresTheExactDisplayBaselineOnBootThenRollsBack() {
+        val old = Plan.session(Option.NR_SA.bit)
+        apply(old)
+        val second = requireNotNull(file)
+        val target = Plan.session(old.mask or Option.HIDE_LTE_PLUS.bit or Option.WIFI_CALLING.bit)
+        extra += ":" + "f".repeat(64)
+        tx.apply(old, target, base, initial)
+        val third = requireNotNull(file)
+        assertEquals(second.copy(applied = target, extension = extra), third)
+        state = pristine
+        extra = extra.dropLast(1) + "0"
+        assertThrows(ControlError::class.java) { tx.restore(true) }
+        assertEquals(3, writes)
+        extra = requireNotNull(third.extension)
+        assertTrue(tx.restore(true))
+        assertEquals(third, file)
+        tx.apply(target, old, base, initial)
+        assertEquals(second, file)
+        extra = extra.substringBefore(':')
+        assertTrue(tx.rollback(second))
+        assertNull(file)
+    }
+
     @Test fun diskFailurePreventsAnyWrite() {
         reject = true
         assertThrows(ControlError::class.java) { apply() }

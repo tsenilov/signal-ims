@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_carrier">Operadora</string>
+    <string name="display_wifi_title">Nome da operadora no VoWiFi</string>
+    <string name="display_wifi_help">Os exemplos mostram o nome da operadora em chamadas por Wi-Fi. O texto depende do Android. O rótulo não altera a rota das chamadas.</string>
+    <string name="plus_title">Ícone de LTE+</string>
+    <string name="plus_show">Mostrar LTE+ quando disponível</string>
+    <string name="plus_hide">Ocultar LTE+</string>
+    <string name="plus_help">Só o ícone muda. O Android decide quando mostrar o sinal de mais. Este ajuste não ativa a agregação de portadoras nem altera a velocidade.</string>
+</resources>

@@ -1,0 +1,21 @@
+<resources>
+    <string name="route_title">Préférence des appels</string>
+    <string name="route_wifi_only">Wi-Fi uniquement</string>
+    <string name="route_mobile">Privilégier le réseau mobile</string>
+    <string name="route_wifi">Privilégier le Wi-Fi</string>
+    <string name="route_home">Réseau national</string>
+    <string name="route_roaming">En itinérance</string>
+    <string name="route_note">Vérifiez la SIM dans les paramètres Android. Votre opérateur peut limiter le choix. Après modification, vérifiez de nouveau ici.</string>
+    <string name="route_choose">Choisir dans Android</string>
+    <string name="preset_title">Mes préréglages</string>
+    <string name="preset_info">Les préréglages sont conservés sur ce téléphone. Le chargement remplace le brouillon de la SIM sélectionnée. Vérifiez-le, puis appuyez sur Appliquer. La restauration automatique se configure séparément.</string>
+    <string name="preset_current">Sélection actuelle</string>
+    <string name="preset_name">Nom du préréglage</string>
+    <string name="preset_save">Enregistrer la sélection</string>
+    <string name="preset_load">Charger</string>
+    <string name="preset_delete">Supprimer</string>
+    <string name="preset_duplicate">Choisissez un autre nom.</string>
+    <string name="preset_error">Impossible de lire ou d’enregistrer les préréglages.</string>
+    <string name="preset_empty">Sélectionnez au moins une option pour enregistrer un préréglage.</string>
+    <string name="preset_full">Pour enregistrer un nouveau préréglage, supprimez l’un des 12 préréglages enregistrés.</string>
+</resources>

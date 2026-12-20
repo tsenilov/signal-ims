@@ -1,0 +1,10 @@
+<resources>
+    <string name="cap_yes">Ya</string>
+    <string name="cap_no">Tidak</string>
+    <string name="cap_title">Status IMS saat ini</string>
+    <string name="cap_route">Apakah SIM ini menggunakan data seluler dari SIM lain untuk mendaftar ke IMS.</string>
+    <string name="cap_video">Panggilan video (VT)</string>
+    <string name="cap_video_help">Apakah Android melaporkan bahwa panggilan video melalui IMS tersedia di jaringan saat ini.</string>
+    <string name="cap_sms">SMS melalui IMS</string>
+    <string name="cap_sms_help">Apakah Android melaporkan bahwa SMS melalui IMS tersedia. Pengiriman pesan tidak diuji.</string>
+</resources>

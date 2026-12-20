@@ -21,7 +21,7 @@ internal class ProfileRequest(val id: Identity, val record: ProfileRecord, val p
         if (remove) return layers.matches(record.token, plan) &&
             canRemoveForReplacement(plan, record.next, record.extension, value)
         return layers.matches(record.token, null) && value(STAMP) == null && fingerprint(value) == record.base &&
-            (record.extension == null || extensionFingerprint(value) == record.extension)
+            (record.extension == null || record.extension.matchesBaseline(value))
     }
 
     fun expected() = if (remove) Check(null, record.base) else Check(plan)
@@ -31,7 +31,9 @@ internal class ProfileRequest(val id: Identity, val record: ProfileRecord, val p
 // against the writer's own snapshot before removing that working overlay.
 internal fun canRemoveForReplacement(current: Plan, next: Plan?, extension: String?,
                                      value: (String) -> String?): Boolean =
-    current.extended || next?.extended != true || extensionFingerprint(value) == extension
+    next?.extended != true || if (current.extended) {
+        !next.hasPlus || current.hasPlus || plusFingerprint(value) == extension?.substringAfter(':')
+    } else extension?.matchesBaseline(value) == true
 
 // Claiming permits read-only preflight. Authorize the mutation separately at
 // the call site so a disconnected caller can still revoke a slow preflight.

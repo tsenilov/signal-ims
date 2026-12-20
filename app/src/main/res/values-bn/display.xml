@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_carrier">অপারেটর</string>
+    <string name="display_wifi_title">VoWiFi-তে অপারেটরের নাম</string>
+    <string name="display_wifi_help">উদাহরণগুলোতে Wi-Fi কলে অপারেটরের নাম দেখানো হয়েছে। Android অনুযায়ী লেখা আলাদা হতে পারে। নাম বদলালে কলের পথ বদলায় না।</string>
+    <string name="plus_title">LTE+ আইকন</string>
+    <string name="plus_show">পাওয়া গেলে LTE+ দেখান</string>
+    <string name="plus_hide">LTE+ লুকান</string>
+    <string name="plus_help">শুধু আইকন বদলায়। কখন প্লাস চিহ্ন দেখা যাবে তা Android ঠিক করে। এই সেটিং ক্যারিয়ার অ্যাগ্রিগেশন চালু করে না বা গতি বদলায় না।</string>
+</resources>

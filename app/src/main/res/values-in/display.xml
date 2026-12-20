@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_carrier">Operator</string>
+    <string name="display_wifi_title">Nama operator di VoWiFi</string>
+    <string name="display_wifi_help">Contoh menunjukkan nama operator saat panggilan Wi-Fi. Teks bergantung pada Android. Label tidak mengubah jalur panggilan.</string>
+    <string name="plus_title">Ikon LTE+</string>
+    <string name="plus_show">Tampilkan LTE+ jika tersedia</string>
+    <string name="plus_hide">Sembunyikan LTE+</string>
+    <string name="plus_help">Hanya ikon yang berubah. Android menentukan kapan tanda plus muncul. Setelan ini tidak mengaktifkan agregasi operator atau mengubah kecepatan.</string>
+</resources>

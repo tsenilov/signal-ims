@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_carrier">Аператар</string>
+    <string name="display_wifi_title">Назва аператара пры VoWiFi</string>
+    <string name="display_wifi_help">Прыклады паказваюць назву аператара падчас выклікаў праз Wi-Fi. Тэкст залежыць ад Android. Подпіс не змяняе спосаб выкліку.</string>
+    <string name="plus_title">Значок LTE+</string>
+    <string name="plus_show">Паказваць LTE+, калі даступна</string>
+    <string name="plus_hide">Хаваць LTE+</string>
+    <string name="plus_help">Змяняецца толькі значок. Android вырашае, калі паказваць плюс. Гэты параметр не ўключае агрэгацыю частот і не змяняе хуткасць.</string>
+</resources>

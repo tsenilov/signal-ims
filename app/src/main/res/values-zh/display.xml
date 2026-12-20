@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_carrier">运营商</string>
+    <string name="display_wifi_title">VoWiFi 运营商名称</string>
+    <string name="display_wifi_help">示例显示通过 Wi-Fi 通话时的运营商名称。实际文字取决于 Android。更改名称不会影响通话路由。</string>
+    <string name="plus_title">LTE+ 图标</string>
+    <string name="plus_show">可用时显示 LTE+</string>
+    <string name="plus_hide">隐藏 LTE+</string>
+    <string name="plus_help">只更改图标。Android 决定何时显示加号。此设置不会启用载波聚合，也不会改变网速。</string>
+</resources>

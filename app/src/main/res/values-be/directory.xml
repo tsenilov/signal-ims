@@ -1,0 +1,18 @@
+<resources>
+    <string name="directory_title">Даведнік аператараў</string>
+    <string name="directory_select">Выберыце краіну і аператара</string>
+    <string name="directory_scope">Удакладніце ў аператара ўмовы для вашага тарыфу і тэлефона. Даведнік не правярае паслугі на нумары.</string>
+    <string name="directory_date">Крыніцы правераны %1$s</string>
+    <string name="directory_mega">MegaFon прапануе VoLTE і VoWiFi. Удакладніце, ці падтрымліваецца ваша мадэль тэлефона.</string>
+    <string name="directory_mts">Для VoWiFi у Санкт-Пецярбургу і вобласці праверце ў «Мой МТС», ці падключаны інтэрнэт-званкі і мабільны інтэрнэт.</string>
+    <string name="directory_pixel">На Pixel надпіс MTS 5G можа з’яўляцца, нават калі інтэрнэт працуе праз 4G.</string>
+    <string name="directory_t2">Праверце VoLTE. Пасля некалькіх гадзін без мабільнай сеткі VoWiFi можа перастаць працаваць. Падключыцеся да мабільнай сеткі, выключыце і зноў уключыце Wi-Fi.</string>
+    <string name="directory_kz">Для VoWiFi за мяжой патрэбны актыўны роўмінг. Праверце, ці ёсць краіна паездкі ў спісе аператара.</string>
+    <string name="directory_kcell">Калі тэлефон не падтрымлівае 5G, уключыць 5G у наладах нельга.</string>
+    <string name="directory_uz">Падключыце VoWiFi у праграме hambi і ўключыце ў наладах тэлефона.</string>
+    <string name="directory_am">У 2023 годзе Viva паведамляла, што для VoWiFi не трэба падключаць роўмінг. Перад паездкай удакладніце ўмовы.</string>
+    <string name="directory_ua">Для VoWiFi патрэбны SIM з падтрымкай 4G і сумяшчальны тэлефон. Праверце мадэль у спісе аператара.</string>
+    <string name="directory_md">На тарыфах з абаненцкай платай VoLTE у роўмінгу даступны ў сетках асобных партнёраў. Праверце спіс перад паездкай.</string>
+    <string name="directory_ee">Для VoWiFi патрэбны актыўны VoLTE і сумяшчальны тэлефон з актуальным ПЗ. Без пакрыцця 4G пры страце Wi-Fi выклік перарвецца.</string>
+    <string name="directory_lv">Для VoWiFi патрэбны тарыф з галасавой сувяззю, сумяшчальны тэлефон і доступ да Wi-Fi.</string>
+</resources>

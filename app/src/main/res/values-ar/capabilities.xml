@@ -1,0 +1,10 @@
+<resources>
+    <string name="cap_yes">نعم</string>
+    <string name="cap_no">لا</string>
+    <string name="cap_title">حالة IMS الآن</string>
+    <string name="cap_route">هل تستخدم هذه الشريحة بيانات شريحة أخرى للتسجيل في IMS؟</string>
+    <string name="cap_video">مكالمات الفيديو (VT)</string>
+    <string name="cap_video_help">هل يفيد Android بتوفر مكالمات الفيديو عبر IMS على الشبكة الحالية؟</string>
+    <string name="cap_sms">رسائل SMS عبر IMS</string>
+    <string name="cap_sms_help">هل يفيد Android بتوفر رسائل SMS عبر IMS؟ لا يُختبر تسليم الرسائل.</string>
+</resources>

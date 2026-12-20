@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import win.tshm.signalims.R
 import win.tshm.signalims.control.*
@@ -107,13 +108,15 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
     LaunchedEffect(id, line?.voiceOrder, line?.registered, loading) {
         if (!loading) result = result?.withVoice(id, line)
     }
-    val shown = if (expired) null else result?.withVoice(id, line)
-    DiagnosisScreen(name, loading && !expired, shown, back, nr, isYandex) { attempt++ }
+    val event by ImsEvents.latest.collectAsStateWithLifecycle()
+    val shown = if (expired) null else result?.withVoice(id, line)?.withServices(id, event)
+    DiagnosisScreen(name, loading && !expired, shown, back, nr, isYandex, id.subId) { attempt++ }
 }
 
 @Composable
 internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
-                             back: () -> Unit, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false, refresh: () -> Unit) {
+                             back: () -> Unit, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false,
+                             subId: Int = -1, refresh: () -> Unit) {
     val again = localized(R.string.diagnosis_refresh, "Проверить заново")
     val checking = localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
     @Composable fun check() {
@@ -145,7 +148,7 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
             if (loading && result == null) Text(checking, Modifier.semantics {
                 liveRegion = LiveRegionMode.Polite
             })
-            if (result != null) DiagnosisResults(name, result, nr, loading, isYandex)
+            if (result != null) DiagnosisResults(name, result, nr, loading, isYandex, subId)
             else if (!loading) Text(localized(R.string.device_android_could_not_query_ims_refresh,
                 "Android не выполнил запрос IMS. Обновите состояние."))
         }
@@ -153,7 +156,7 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
 }
 
 @Composable
-private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, loading: Boolean, isYandex: Boolean) {
+private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, loading: Boolean, isYandex: Boolean, subId: Int) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val unknown = localized(R.string.editor_unknown, "Нет данных")
@@ -228,6 +231,22 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
         item("VoLTE", flag(report.volte), Option.LTE.explanation + "\n\n" + IMS_HELP)
         HorizontalDivider(color = c.outlineVariant)
         item("VoWiFi", flag(report.vowifi), Option.WIFI.explanation + "\n\n" + IMS_HELP)
+    }
+    if (subId >= 0) CallingPreference(subId, report.modes.home, report.modes.roaming)
+    fun answer(value: Boolean?) = when (value) {
+        true -> localized(R.string.cap_yes, "Да")
+        false -> localized(R.string.cap_no, "Нет")
+        null -> unknown
+    }
+    SettingsGroup(localized(R.string.cap_title, "IMS сейчас")) {
+        item("Cross-SIM", answer(report.services.crossSim), localized(R.string.cap_route,
+            "Использует ли эта SIM мобильный интернет другой SIM для регистрации IMS."))
+        HorizontalDivider(color = c.outlineVariant)
+        item(localized(R.string.cap_video, "Видеозвонки (VT)"), answer(report.services.video),
+            localized(R.string.cap_video_help, "Сообщает ли Android о доступности видеозвонков через IMS в текущей сети."))
+        HorizontalDivider(color = c.outlineVariant)
+        item(localized(R.string.cap_sms, "SMS через IMS"), answer(report.services.sms),
+            localized(R.string.cap_sms_help, "Сообщает ли Android о доступности SMS через IMS. Доставка сообщений не проверяется."))
     }
     NrPolicyGroup(report.nrMode ?: nr)
     SettingsGroup(localized(R.string.boot_after_restart, "После перезагрузки")) {

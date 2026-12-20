@@ -1,0 +1,10 @@
+<resources>
+    <string name="cap_yes">Да</string>
+    <string name="cap_no">Нет</string>
+    <string name="cap_title">IMS сейчас</string>
+    <string name="cap_route">Использует ли эта SIM мобильный интернет другой SIM для регистрации IMS.</string>
+    <string name="cap_video">Видеозвонки (VT)</string>
+    <string name="cap_video_help">Сообщает ли Android о доступности видеозвонков через IMS в текущей сети.</string>
+    <string name="cap_sms">SMS через IMS</string>
+    <string name="cap_sms_help">Сообщает ли Android о доступности SMS через IMS. Доставка сообщений не проверяется.</string>
+</resources>

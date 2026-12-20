@@ -1,0 +1,18 @@
+<resources>
+    <string name="directory_title">Guía de operadores</string>
+    <string name="directory_select">Elige país y operador</string>
+    <string name="directory_scope">Consulta con el operador las condiciones para tu plan y teléfono. Esta guía no verifica los servicios de tu línea.</string>
+    <string name="directory_date">Fuentes revisadas el %1$s</string>
+    <string name="directory_mega">MegaFon ofrece VoLTE y VoWiFi. Comprueba si admite tu modelo de teléfono.</string>
+    <string name="directory_mts">Para usar VoWiFi en San Petersburgo y su región, comprueba en «Мой МТС» que tienes activos los servicios de llamadas por internet e internet móvil.</string>
+    <string name="directory_pixel">En Pixel puede aparecer MTS 5G aunque los datos usen 4G.</string>
+    <string name="directory_t2">Comprueba VoLTE. Tras varias horas sin red móvil, VoWiFi puede dejar de funcionar. Vuelve a conectarte a la red móvil y desactiva y activa el Wi-Fi.</string>
+    <string name="directory_kz">Para usar VoWiFi en el extranjero necesitas itinerancia activa y un país admitido.</string>
+    <string name="directory_kcell">Los ajustes no pueden añadir 5G a un teléfono incompatible.</string>
+    <string name="directory_uz">Activa VoWiFi en hambi y en los ajustes del teléfono.</string>
+    <string name="directory_am">En 2023, Viva indicó que VoWiFi funcionaba sin activar la itinerancia. Consulta las condiciones antes de viajar.</string>
+    <string name="directory_ua">VoWiFi requiere una SIM 4G y un teléfono compatible. Consulta la lista del operador.</string>
+    <string name="directory_md">Con un plan de contrato puedes usar VoLTE en itinerancia en determinadas redes asociadas. Consulta la lista antes de viajar.</string>
+    <string name="directory_ee">VoWiFi requiere VoLTE activo y un teléfono compatible actualizado. Sin cobertura 4G, la llamada se corta si pierdes el Wi-Fi.</string>
+    <string name="directory_lv">VoWiFi requiere un plan de voz, un teléfono compatible y acceso a Wi-Fi.</string>
+</resources>

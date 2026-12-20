@@ -19,8 +19,7 @@ object ProfileTool {
             val mode = args[6].toInt() // 0 inspect, 1 install on clean, 2 remove exact match
             val wanted = Plan.decode(args[7].toInt())
             val extension = args.getOrNull(8)
-            require(extension == null || hashPattern.matches(extension))
-            require(extension != null || listOfNotNull(first, second, wanted).none { it.extended })
+            require(validExtension(extension, first, second, wanted))
             require(sub in 0 until Int.MAX_VALUE && slot >= 0 && tokenPattern.matches(token))
             require(hashPattern.matches(base) && mode in 0..2)
             require(mode == 0 || android.os.Build.VERSION.SDK_INT < 34)
@@ -32,7 +31,8 @@ object ProfileTool {
                 if (layers.matches(token, null) && config.carrierValue(STAMP) == null) {
                     val original = fingerprint(config::carrierValue)
                     if (extension != null) {
-                        val now = extensionFingerprint(config::carrierValue)
+                        val now = if (extension.hasPlusBase()) snapshotFingerprint(config::carrierValue)
+                            else extensionFingerprint(config::carrierValue)
                         if (now != extension) return "CHANGED $original $now"
                     }
                     return "0 $original"

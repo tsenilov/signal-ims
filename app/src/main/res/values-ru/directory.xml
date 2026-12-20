@@ -1,0 +1,18 @@
+<resources>
+    <string name="directory_title">Справочник операторов</string>
+    <string name="directory_select">Выберите страну и оператора</string>
+    <string name="directory_scope">Уточните у оператора условия для вашего тарифа и телефона. Справочник не проверяет услуги на номере.</string>
+    <string name="directory_date">Источники проверены %1$s</string>
+    <string name="directory_mega">МегаФон предлагает VoLTE и VoWiFi. Уточните, поддерживает ли оператор вашу модель телефона.</string>
+    <string name="directory_mts">Для VoWiFi в Санкт-Петербурге и Ленобласти проверьте в «Мой МТС» две услуги — «Интернет-звонки. Технологическая метка» и «Мобильный интернет».</string>
+    <string name="directory_pixel">На Pixel надпись MTS 5G может отображаться, даже когда интернет работает через 4G.</string>
+    <string name="directory_t2">Проверьте VoLTE. Через несколько часов без мобильной сети VoWiFi может перестать работать. Вернитесь в зону покрытия и выключите и снова включите Wi-Fi.</string>
+    <string name="directory_kz">Для VoWiFi за рубежом нужен активный роуминг. Проверьте, входит ли страна поездки в список оператора.</string>
+    <string name="directory_kcell">Если телефон не поддерживает 5G, включить эту технологию в настройках нельзя.</string>
+    <string name="directory_uz">Подключите VoWiFi в приложении hambi и включите в настройках телефона.</string>
+    <string name="directory_am">В 2023 году Viva сообщала, что для VoWiFi не нужно подключать роуминг. Перед поездкой уточните текущие условия.</string>
+    <string name="directory_ua">Для VoWiFi нужны SIM с поддержкой 4G и совместимый телефон. Сверьте модель со списком оператора.</string>
+    <string name="directory_md">На тарифах с абонентской платой VoLTE в роуминге доступен в сетях отдельных партнёров. Проверьте список перед поездкой.</string>
+    <string name="directory_ee">Для VoWiFi нужны активный VoLTE и совместимый телефон с актуальным ПО. Без покрытия 4G при потере Wi-Fi звонок прервётся.</string>
+    <string name="directory_lv">Для VoWiFi нужны тариф с голосовой связью, совместимый телефон и доступ к Wi-Fi.</string>
+</resources>

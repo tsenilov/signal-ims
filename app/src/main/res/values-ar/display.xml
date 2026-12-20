@@ -1,0 +1,9 @@
+<resources>
+    <string name="display_carrier">المشغّل</string>
+    <string name="display_wifi_title">اسم المشغّل عند استخدام VoWiFi</string>
+    <string name="display_wifi_help">توضّح الأمثلة اسم المشغّل أثناء مكالمات Wi-Fi. قد يختلف النص حسب Android. لا يؤثر الاسم في توجيه المكالمات.</string>
+    <string name="plus_title">رمز LTE+</string>
+    <string name="plus_show">إظهار LTE+ عند توفره</string>
+    <string name="plus_hide">إخفاء LTE+</string>
+    <string name="plus_help">يتغيّر الرمز فقط. يحدّد Android متى تظهر علامة الجمع. لا يفعّل هذا الإعداد تجميع الترددات ولا يغيّر السرعة.</string>
+</resources>

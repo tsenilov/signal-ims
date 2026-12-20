@@ -1,0 +1,21 @@
+<resources>
+    <string name="route_title">Қоңыраулар басымдығы</string>
+    <string name="route_wifi_only">Тек Wi-Fi</string>
+    <string name="route_mobile">Алдымен мобильді желі</string>
+    <string name="route_wifi">Алдымен Wi-Fi</string>
+    <string name="route_home">Үй желісінде</string>
+    <string name="route_roaming">Роумингте</string>
+    <string name="route_note">Android параметрлерінен SIM картасын тексеріңіз. Оператор таңдауды шектеуі мүмкін. Өзгерткеннен кейін осы жерден қайта тексеріңіз.</string>
+    <string name="route_choose">Android жүйесінде таңдау</string>
+    <string name="preset_title">Менің жинақтарым</string>
+    <string name="preset_info">Жинақтар осы телефонда сақталады. Жүктеу таңдалған SIM картасының нобайын ауыстырады. Оны тексеріп, «Қолдану» түймесін басыңыз. Автоматты қалпына келтіру бөлек реттеледі.</string>
+    <string name="preset_current">Ағымдағы таңдау</string>
+    <string name="preset_name">Жинақтың атауы</string>
+    <string name="preset_save">Таңдауды сақтау</string>
+    <string name="preset_load">Жүктеу</string>
+    <string name="preset_delete">Жою</string>
+    <string name="preset_duplicate">Басқа атау таңдаңыз.</string>
+    <string name="preset_error">Жинақтарды оқу немесе сақтау мүмкін болмады.</string>
+    <string name="preset_empty">Жинақты сақтау үшін кемінде бір опцияны таңдаңыз.</string>
+    <string name="preset_full">Жаңа жинақты сақтау үшін сақталған 12 жинақтың бірін жойыңыз.</string>
+</resources>
