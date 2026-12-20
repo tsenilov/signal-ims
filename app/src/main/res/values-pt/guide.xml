@@ -1,0 +1,19 @@
+<resources>
+    <string name="nr_live_profile">"Perfil do SIM · %1$s"</string>
+    <string name="nr_choose">"Qual opção devo escolher?"</string>
+    <string name="nr_auto">"Se sua conexão funciona bem, mantenha os padrões da operadora. O telefone usará os modos permitidos para este SIM. Verifique o perfil novamente depois de remover uma alteração."</string>
+    <string name="nr_both_detail">"Permita os dois tipos de 5G onde a operadora oferecer suporte. Experimente esta opção se a operadora confirmar a cobertura 5G, mas o perfil permitir apenas um modo."</string>
+    <string name="nr_nsa_detail">"O telefone usa uma conexão 4G para acessar o 5G. As chamadas geralmente usam VoLTE. Você poderá perder o acesso ao 5G em áreas onde só houver 5G autônomo."</string>
+    <string name="nr_sa_detail">"O telefone pode usar 5G sem depender do 4G. As chamadas nessa rede exigem VoNR. Escolha este modo somente se a operadora confirmar o suporte a SA."</string>
+    <string name="nr_basics">"Escolha quais redes 5G deseja permitir. O 4G continua disponível. Um modo listado no perfil não significa que o telefone esteja conectado ao 5G neste momento."</string>
+    <string name="nr_profile_voice">"Este perfil permite apenas NSA no momento. As chamadas por 5G exigem SA. As chamadas por 4G e Wi-Fi ainda podem funcionar."</string>
+    <string name="nr_after_reset">"Após aplicar, verifique quais modos 5G a operadora restaurou."</string>
+    <string name="yandex_note">"De acordo com a seção 5.1.2 dos termos do Yandex SIM de 11 de outubro de 2026, a operadora não oferece VoLTE nem chamadas por Wi-Fi. As configurações do telefone, por si sós, não podem ativar esses serviços."</string>
+    <string name="yandex_terms">"Termos do Yandex SIM"</string>
+    <string name="update_auto_info">"O app verifica atualizações por Wi-Fi e baixa o APK. A instalação só começa quando você toca para instalar. Mesmo com os downloads automáticos desativados, é possível verificar atualizações manualmente."</string>
+    <string name="nr_bars_same">"O perfil já usa esta escala"</string>
+    <string name="nr_icon_same">"O perfil já usa esta regra de ícone"</string>
+    <string name="nr_bars_title">"Barras de sinal 5G"</string>
+    <string name="nr_icon_detail">"O Android pode mostrar 5G+ para determinadas conexões 5G de alta largura de banda. Você pode usar 5G sem alterar o ícone."</string>
+    <string name="nr_bars_detail">"Altera a forma como o Android converte a potência de sinal medida em barras. A quantidade de barras pode mudar mesmo que a recepção continue igual. Deixe esta opção desativada se a escala atual atender às suas necessidades."</string>
+</resources>

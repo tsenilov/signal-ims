@@ -215,7 +215,8 @@ class CarrierScreenTest {
                         NR_THRESHOLDS -> intArrayOf(-128, -118, -108, -98)
                         else -> if (key.endsWith("_int")) 4 else external
                     }
-                }, identifyOperator("MegaFon VoWifi", "250", "ru"), Identity(1,1,100,true), NrPolicy.Both)
+                }, identifyOperator("MegaFon VoWifi", "250", "ru"), Identity(1,1,100,true),
+                if (name == "network") NrPolicy.Nsa else NrPolicy.Both, setOf(Option.NR_SIGNAL))
             if (name == "restore") {
                 val plan = BootPlan(activity.application)
                 val id = checkNotNull(sim.identity)
@@ -276,7 +277,7 @@ class CarrierScreenTest {
                                     else -> report.copy(volte = null, vowifi = null, voice = null)
                                 }
                                 DiagnosisScreen(if (name == "diagnosisFailure") "Яндекс" else sim.name,
-                                    refreshingDiagnosis.value, result, {}, NrPolicy.Both) {
+                                    refreshingDiagnosis.value, result, {}, NrPolicy.Both, isYandex = name == "diagnosisFailure") {
                                     refreshingDiagnosis.value = true
                                 }
                             } else if (name == "operators") {
@@ -294,7 +295,7 @@ class CarrierScreenTest {
                                     }
                                 }
                             } else if (name.startsWith("update")) {
-                                val release = win.tshm.signalims.updates.Release.parse("signal-ims-v1 35 0.11.12 500 " + "a".repeat(64))
+                                val release = win.tshm.signalims.updates.Release.parse("signal-ims-v1 36 0.11.13 500 " + "a".repeat(64))
                                 Column {
                                     UpdateHeader(win.tshm.signalims.updates.UpdateState(ready = release),
                                         name != "updatePermission", { installs++ }, { details++ }, {})
@@ -333,7 +334,7 @@ class CarrierScreenTest {
                 assertTrue(button.boundsInRoot.right <= width && button.boundsInRoot.left >= 0)
                 val permitted = name != "updatePermission"
                 val words = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
-                assertEquals(permitted, "Обновить до 0.11.12" in words)
+                assertEquals(permitted, "Обновить до 0.11.13" in words)
                 assertFalse("Проверить сейчас" in words)
                 assertEquals(0, installs)
                 click(button)
@@ -442,6 +443,10 @@ class CarrierScreenTest {
                 val choices = listOf("carrier", "NR_BOTH", "NR_NSA", "NR_SA")
                 fun selected() = choices.filter { checkNotNull(tag("mode-$it")).config[SemanticsProperties.Selected] }
                 assertEquals(listOf("carrier"), selected())
+                assertNotNull(tag("nrEffective"))
+                assertNotNull(tag("nrAdvice"))
+                for (mode in nrModes) assertNotNull(tag("info-" + mode.title))
+                assertNotNull(tag("help-" + Option.NR_SIGNAL.title))
                 val optional = listOf(Option.NR_PLUS, Option.NR_SIGNAL, Option.VT)
                 fun toggle(option: Option) = nodes().single { node ->
                     node.config.contains(SemanticsProperties.ToggleableState) &&
@@ -579,6 +584,7 @@ class CarrierScreenTest {
                 assertEquals(name == "diagnosis", labels.any { it.text == "IMS зарегистрирован" })
                 assertEquals(name == "diagnosisLarge", labels.any { it.text == "Нет данных" })
                 assertEquals(name == "diagnosisFailure", tag("copySupport") != null)
+                assertEquals(name == "diagnosisFailure", tag("yandexTerms") != null)
                 if (name == "diagnosisFailure") {
                     assertTrue(labels.any { it.text == "Нет регистрации IMS" })
                     assertFalse(labels.any { it.text == "Голос не подтверждён" })

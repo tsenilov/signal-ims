@@ -46,16 +46,18 @@ class HandoverTest {
         val id = Identity(7, 0, -1, false)
         val second = Identity(8, 1, 21, true)
         val row = LineState(0, true, true, false, checkedAt = 1234L, voiceElapsed = 100L,
-            voiceOrder = 8, confirmedPolicy = 3, findings = NetworkFindings(true, lteAt = 1234L))
-        val other = row.copy(slot = 1, wifiVoice = true, registered = true)
+            voiceOrder = 8, confirmedPolicy = 3, nrMode = NrMode.Nsa, findings = NetworkFindings(true, lteAt = 1234L))
+        val other = row.copy(slot = 1, wifiVoice = true, registered = true, nrMode = NrMode.Unknown)
         val state = ControlState(connected = true, connectPort = 12345, lines = mapOf(7 to row, 8 to other))
         repeat(5) {
             val now = 60_000L * (it + 1)
             val first = requireNotNull(state.cachedDiagnosis(id, id, null, now))
+            assertEquals(NrMode.Nsa, first.nrMode)
             assertEquals(1234L, first.at)
             assertEquals(8L, first.order)
             assertTrue(first.network.noLteVoice)
             val success = requireNotNull(state.cachedDiagnosis(second, second, null, now))
+            assertEquals(NrMode.Unknown, success.nrMode)
             assertEquals(2, success.voice?.confirmedVoice)
             assertFalse(success.network.any)
         }

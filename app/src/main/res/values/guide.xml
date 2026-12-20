@@ -1,0 +1,19 @@
+<resources>
+    <string name="nr_live_profile">SIM profile · %1$s</string>
+    <string name="nr_choose">Which option should I choose?</string>
+    <string name="nr_auto">If your connection works well, keep the carrier default. Your phone will use the modes allowed for this SIM. Check the profile again after removing an override.</string>
+    <string name="nr_both_detail">Allow both types of 5G where your carrier supports them. Try this if your carrier confirms 5G coverage but the profile only allows one mode.</string>
+    <string name="nr_nsa_detail">Your phone uses a 4G connection to access 5G. Calls usually use VoLTE. You may lose access to 5G in areas with standalone 5G only.</string>
+    <string name="nr_sa_detail">Your phone can use 5G without relying on 4G. Calls over this network require VoNR. Choose this mode only if your carrier confirms SA support.</string>
+    <string name="nr_basics">Choose which 5G networks to allow. This keeps 4G available. A mode listed in the profile does not mean your phone is connected to 5G right now.</string>
+    <string name="nr_profile_voice">This profile currently allows only NSA. Calls over 5G require SA. Calls over 4G and Wi-Fi may still work.</string>
+    <string name="nr_after_reset">After applying, check which 5G modes the carrier restored.</string>
+    <string name="yandex_note">Under section 5.1.2 of the Yandex SIM terms dated 11 October 2026, the carrier does not offer VoLTE or Wi-Fi calling. Phone settings alone cannot activate these services.</string>
+    <string name="yandex_terms">Yandex SIM terms</string>
+    <string name="update_auto_info">The app checks for updates over Wi-Fi and downloads the APK. Installation starts only when you tap to install. If automatic downloads are off, you can still check manually.</string>
+    <string name="nr_bars_same">The profile already uses this scale</string>
+    <string name="nr_icon_same">The profile already uses this icon rule</string>
+    <string name="nr_bars_title">5G signal bars</string>
+    <string name="nr_icon_detail">Android can show 5G+ for certain high-bandwidth 5G connections. You can use 5G without changing the icon.</string>
+    <string name="nr_bars_detail">Changes how Android converts measured signal power to bars. The bar count can change even when reception stays the same. Leave this off if the scale works for you.</string>
+</resources>

@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -56,7 +57,11 @@ internal fun Diagnosis.advice(): String? = when {
 // Reuse the validated foreground sample. Do not copy draft settings, infer
 // voice from Wi-Fi or launch a full diagnostic read on each IMS callback.
 internal fun Diagnosis.withVoice(id: Identity, line: LineState?): Diagnosis {
-    if (line == null || line.slot != id.slot || line.voiceOrder <= order) return this
+    if (line == null || line.slot != id.slot || line.voiceOrder < order) return this
+    // A framework event first hides the old route. Its verified reading arrives
+    // with the same sequence number and may fill that gap exactly once.
+    if (line.voiceOrder == order && (order <= 0L || voice?.registered != null || line.registered == null))
+        return this
     return copy(voice = line.voiceSnapshot(), at = line.checkedAt ?: at, order = line.voiceOrder,
         network = if (line.registered == false && issue == null)
             line.findings.forCalls((allowed ?: 0) and Settings(volte == true, vowifi == true).bits)
@@ -65,7 +70,7 @@ internal fun Diagnosis.withVoice(id: Identity, line: LineState?): Diagnosis {
 
 @Composable
 internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController, online: Boolean,
-                          line: LineState?, nr: NrPolicy = NrPolicy.Unknown, back: () -> Unit) {
+                          line: LineState?, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false, back: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     var attempt by remember(id, online, owner) { mutableIntStateOf(0) }
     // Retain a previous read only within this SIM and network. A handover
@@ -99,16 +104,16 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
             expired = true
         }
     }
-    LaunchedEffect(id, line?.voiceOrder, loading) {
+    LaunchedEffect(id, line?.voiceOrder, line?.registered, loading) {
         if (!loading) result = result?.withVoice(id, line)
     }
     val shown = if (expired) null else result?.withVoice(id, line)
-    DiagnosisScreen(name, loading && !expired, shown, back, nr) { attempt++ }
+    DiagnosisScreen(name, loading && !expired, shown, back, nr, isYandex) { attempt++ }
 }
 
 @Composable
 internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
-                             back: () -> Unit, nr: NrPolicy = NrPolicy.Unknown, refresh: () -> Unit) {
+                             back: () -> Unit, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false, refresh: () -> Unit) {
     val again = localized(R.string.diagnosis_refresh, "Проверить заново")
     val checking = localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
     @Composable fun check() {
@@ -140,7 +145,7 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
             if (loading && result == null) Text(checking, Modifier.semantics {
                 liveRegion = LiveRegionMode.Polite
             })
-            if (result != null) DiagnosisResults(name, result, nr, loading)
+            if (result != null) DiagnosisResults(name, result, nr, loading, isYandex)
             else if (!loading) Text(localized(R.string.device_android_could_not_query_ims_refresh,
                 "Android не выполнил запрос IMS. Обновите состояние."))
         }
@@ -148,7 +153,7 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
 }
 
 @Composable
-private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, loading: Boolean) {
+private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, loading: Boolean, isYandex: Boolean) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val unknown = localized(R.string.editor_unknown, "Нет данных")
@@ -172,7 +177,15 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
                 localized(R.string.voice_unconfirmed, "Голос не подтверждён") else status, style = t.bodyMedium)
             if (report.canContactCarrier()) {
                 NetworkReasons(report.network)
-                report.advice()?.let { Text(it, style = t.bodyMedium) }
+                if (isYandex) {
+                    val uri = LocalUriHandler.current
+                    Text(localized(R.string.yandex_note, "См. условия Яндекс Сим, п. 5.1.2."), style = t.bodyMedium)
+                    TextButton(onClick = {
+                        runCatching { uri.openUri("https://yandex.ru/legal/sim_generalterms/ru/") }
+                    }, modifier = Modifier.testTag("yandexTerms")) {
+                        Text(localized(R.string.yandex_terms, "Условия Яндекс Сим"))
+                    }
+                } else report.advice()?.let { Text(it, style = t.bodyMedium) }
                 val context = LocalContext.current
                 var copied by remember(report) { mutableStateOf(false) }
                 LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(2400); copied = false } }
@@ -215,7 +228,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
         HorizontalDivider(color = c.outlineVariant)
         item("VoWiFi", flag(report.vowifi))
     }
-    NrPolicyGroup(nr)
+    NrPolicyGroup(report.nrMode ?: nr)
     SettingsGroup(localized(R.string.boot_after_restart, "После перезагрузки")) {
         item(localized(R.string.restore_apply_automatically, "Применять автоматически"), flag(report.restore))
     }

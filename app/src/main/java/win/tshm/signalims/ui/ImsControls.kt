@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SwitchDefaults
@@ -67,8 +68,10 @@ internal fun SettingRow(
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (changed) Box(Modifier.padding(end = 8.dp).size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                Text(name, style = MaterialTheme.typography.titleMedium,
+                Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
                     color = if (changed || active) c.primary else c.onSurface)
+                if (help != null) Icon(Icons.Outlined.Info, contentDescription = null,
+                    modifier = Modifier.padding(start = 6.dp).size(16.dp), tint = c.onSurfaceVariant.copy(alpha = 0.72f))
                 if (active) {
                     Icon(Icons.Rounded.CheckCircle, contentDescription = null,
                         modifier = Modifier.padding(start = 6.dp).size(17.dp).testTag("voice-$name"), tint = c.primary)

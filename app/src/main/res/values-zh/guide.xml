@@ -1,0 +1,19 @@
+<resources>
+    <string name="nr_live_profile">"SIM 配置 · %1$s"</string>
+    <string name="nr_choose">"应该选择哪一项？"</string>
+    <string name="nr_auto">"如果连接正常，请保留运营商默认设置。手机将使用此 SIM 允许的模式。取消自定义设置后，请重新检查配置。"</string>
+    <string name="nr_both_detail">"在运营商支持的区域允许使用两种 5G 模式。如果运营商确认有 5G 覆盖，但配置只允许一种模式，可以尝试此选项。"</string>
+    <string name="nr_nsa_detail">"手机通过 4G 连接接入 5G，通话通常使用 VoLTE。在仅有独立组网 5G 的区域，可能无法使用 5G。"</string>
+    <string name="nr_sa_detail">"手机无需依赖 4G 即可使用 5G。通过此网络通话需要 VoNR。仅在运营商确认支持 SA 模式时选择此项。"</string>
+    <string name="nr_basics">"选择允许使用的 5G 网络。4G 仍然可用。配置中列出某种模式，并不意味着手机当前已连接 5G。"</string>
+    <string name="nr_profile_voice">"当前配置仅允许 NSA。通过 5G 通话需要 SA。4G 和 Wi-Fi 通话仍有可能正常使用。"</string>
+    <string name="nr_after_reset">"应用后，检查运营商恢复了哪些 5G 模式。"</string>
+    <string name="yandex_note">"根据 Yandex SIM 于 2026 年 10 月 11 日发布的条款第 5.1.2 节，运营商不提供 VoLTE 或 Wi-Fi 通话。仅修改手机设置无法开通这些服务。"</string>
+    <string name="yandex_terms">"Yandex SIM 条款"</string>
+    <string name="update_auto_info">"应用通过 Wi-Fi 检查更新并下载 APK。只有在您点击安装后才会开始安装。关闭自动下载后，仍可手动检查更新。"</string>
+    <string name="nr_bars_same">"当前配置已使用此刻度"</string>
+    <string name="nr_icon_same">"当前配置已使用此图标规则"</string>
+    <string name="nr_bars_title">"5G 信号格数"</string>
+    <string name="nr_icon_detail">"Android 可以为某些高带宽的 5G 连接显示 5G+。无需更改图标即可使用 5G。"</string>
+    <string name="nr_bars_detail">"改变 Android 将实测信号功率转换为信号格数的方式。即使接收情况不变，格数也可能变化。如果当前刻度适合您，请保持此选项关闭。"</string>
+</resources>

@@ -110,5 +110,8 @@ internal fun readSummary(context: Context, subId: Int, slot: Int, carrier: Strin
     val profile = profileFlags(config != null) { key -> config?.get(key) as? Boolean }
     return SimSummary(subId, slot, carrier, embedded, profile, observedOptions { config?.get(it) },
         identifyOperator(carrier, mcc, country),
-        nr = nrPolicy(config?.getIntArray(CarrierConfigManager.KEY_CARRIER_NR_AVAILABILITIES_INT_ARRAY)))
+        nr = nrPolicy(config?.getIntArray(CarrierConfigManager.KEY_CARRIER_NR_AVAILABILITIES_INT_ARRAY)),
+        matchingDisplay = displayPolicies.keys.filterTo(mutableSetOf()) { option ->
+            observedDisplay(option) { config?.get(it) } == true
+        })
 }

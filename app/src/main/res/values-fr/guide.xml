@@ -1,0 +1,19 @@
+<resources>
+    <string name="nr_live_profile">"Profil SIM · %1$s"</string>
+    <string name="nr_choose">"Quelle option choisir ?"</string>
+    <string name="nr_auto">"Si la connexion fonctionne bien, conservez les réglages par défaut de votre opérateur. Le téléphone utilisera les modes autorisés pour cette SIM. Vérifiez à nouveau le profil après avoir annulé une modification."</string>
+    <string name="nr_both_detail">"Autorisez les deux types de 5G là où votre opérateur les prend en charge. Essayez cette option si votre opérateur confirme la couverture 5G mais que le profil ne permet qu'un seul mode."</string>
+    <string name="nr_nsa_detail">"Le téléphone utilise une connexion 4G pour accéder à la 5G. Les appels passent généralement par VoLTE. Vous risquez de perdre l'accès à la 5G dans les zones où seule la 5G autonome est disponible."</string>
+    <string name="nr_sa_detail">"Le téléphone peut utiliser la 5G indépendamment de la 4G. Les appels sur ce réseau nécessitent VoNR. Choisissez ce mode seulement si votre opérateur confirme la prise en charge du mode SA."</string>
+    <string name="nr_basics">"Choisissez les réseaux 5G à autoriser. La 4G reste disponible. La présence d'un mode dans le profil ne signifie pas que le téléphone est actuellement connecté à la 5G."</string>
+    <string name="nr_profile_voice">"Ce profil n'autorise actuellement que le mode NSA. Les appels en 5G nécessitent le mode SA. Les appels en 4G et en Wi-Fi peuvent néanmoins fonctionner."</string>
+    <string name="nr_after_reset">"Après application, vérifiez les modes 5G que l'opérateur a rétablis."</string>
+    <string name="yandex_note">"Selon l'article 5.1.2 des conditions de Yandex SIM du 11 octobre 2026, l'opérateur ne fournit ni VoLTE ni les appels Wi-Fi. Les réglages du téléphone seuls ne peuvent pas activer ces services."</string>
+    <string name="yandex_terms">"Conditions de Yandex SIM"</string>
+    <string name="update_auto_info">"L'application recherche les mises à jour en Wi-Fi et télécharge l'APK. L'installation démarre uniquement lorsque vous appuyez sur Installer. Si les téléchargements automatiques sont désactivés, vous pouvez toujours rechercher les mises à jour manuellement."</string>
+    <string name="nr_bars_same">"Le profil utilise déjà cette échelle"</string>
+    <string name="nr_icon_same">"Le profil utilise déjà cette règle d'icône"</string>
+    <string name="nr_bars_title">"Barres de signal 5G"</string>
+    <string name="nr_icon_detail">"Android peut afficher 5G+ pour certaines connexions 5G à large bande passante. Vous pouvez utiliser la 5G sans modifier l'icône."</string>
+    <string name="nr_bars_detail">"Modifie la façon dont Android convertit la puissance de signal mesurée en barres. Le nombre de barres peut varier même si la réception reste identique. Laissez cette option désactivée si l'échelle vous convient."</string>
+</resources>

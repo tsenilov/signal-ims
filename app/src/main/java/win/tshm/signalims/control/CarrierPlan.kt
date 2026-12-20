@@ -45,7 +45,7 @@ internal enum class Option(val bit: Int, private val titleText: () -> String, pr
         { localized(R.string.option_nr_sa_hint, "Автономная сеть 5G") }, NR_MODES),
     NR_PLUS(131072, { localized(R.string.option_nr_plus, "Значок 5G+") },
         { localized(R.string.option_nr_plus_hint, "Для расширенного 5G при подключении") }, NR_ICONS, NR_BANDWIDTH),
-    NR_SIGNAL(262144, { localized(R.string.option_nr_signal, "Пороги сигнала 5G") },
+    NR_SIGNAL(262144, { localized(R.string.nr_bars_title, "Деления сигнала 5G") },
         { localized(R.string.option_nr_signal_hint, "Изменить шкалу индикатора сети") }, NR_THRESHOLDS),
     VT(524288, { localized(R.string.option_vt, "Видеозвонки оператора") },
         { localized(R.string.option_vt_hint, "Видеосвязь через приложение «Телефон»") }, VIDEO_CALLS);

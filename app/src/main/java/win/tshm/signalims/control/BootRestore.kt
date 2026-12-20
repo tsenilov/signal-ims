@@ -135,6 +135,69 @@ internal fun Identity.readbackLine(active: List<Identity>?, unchanged: Boolean):
     else -> ReadbackLine.WAIT
 }
 
+internal data class BootBatch(
+    val ready: List<Identity>,
+    val waiting: Map<Identity, Notice>,
+    val missing: Set<String>,
+)
+
+// Give all selected SIMs the same startup window. Once it expires, an
+// unavailable carrier profile cannot veto another SIM's only write attempt.
+internal fun bootBatch(due: Set<String>, active: List<Identity>, finalAttempt: Boolean,
+                       loaded: (Identity) -> Boolean): BootBatch? {
+    val eligible = active.distinct().filter { it.fileName in due }
+    val missing = due - eligible.map { it.fileName }.toSet()
+    if (!finalAttempt && missing.isNotEmpty()) return null
+    val (ready, waiting) = eligible.partition(loaded)
+    if (!finalAttempt && waiting.isNotEmpty()) return null
+    return BootBatch(ready, waiting.associateWith { Notice(NoticeKind.LOADING) }, missing)
+}
+
+internal typealias BootReader = (Identity) -> Snapshot?
+
+// A pass owns at most one connection. The only operation exposed to the pass
+// is a snapshot read. A failed read or close cannot discard a successful peer.
+internal fun readBootPass(pending: Map<Identity, BootRecovery.Outcome>,
+                          messages: MutableMap<Identity, Notice>,
+                          status: (Identity, BootRecovery.Outcome) -> ReadbackLine,
+                          withReader: ((BootReader) -> Unit) -> Unit): Map<Identity, BootRecovery.Outcome> {
+    val retry = linkedMapOf<Identity, BootRecovery.Outcome>()
+    fun current(id: Identity, outcome: BootRecovery.Outcome): Boolean {
+        when (status(id, outcome)) {
+            ReadbackLine.CURRENT -> return true
+            ReadbackLine.WAIT -> {
+                messages[id] = messages[id].afterRead(Notice(NoticeKind.READBACK_MISSING))
+                retry[id] = outcome
+            }
+            ReadbackLine.CHANGED -> messages.remove(id)
+        }
+        return false
+    }
+    // Validate the next SIM only after finishing the previous one. Avoid even
+    // opening a connection if all candidates were removed or are still loading.
+    val candidates = pending.asSequence().filter { (id, outcome) -> current(id, outcome) }.iterator()
+    if (!candidates.hasNext()) return retry
+    fun sample(read: BootReader) {
+        for ((id, outcome) in candidates) {
+            val live = try { read(id) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { null }
+            if (!current(id, outcome)) continue
+            messages[id] = messages[id].afterRead(outcome.notice(live))
+            if (outcome.needsRecheck(live)) retry[id] = outcome
+        }
+    }
+    try {
+        withReader(::sample)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Connection failed to open or close. Only unread entries remain.
+        sample { null }
+    }
+    return retry
+}
+
 class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val app = applicationContext
     private val plan = BootPlan(app)
@@ -171,7 +234,7 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
         var started = false
         val verified = linkedMapOf<Identity, BootRecovery.Outcome>()
         val messages = linkedMapOf<Identity, Notice>()
-        var missing = false
+        var missing = emptySet<String>()
         try {
             val done = radioLock.withLock {
                 val wanted = plan.due(generation)
@@ -198,16 +261,15 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                 val due = plan.due(generation)
                 if (due.isEmpty()) return@withLock Result.success()
                 if (!app.idle()) return@withLock waitOrReport(Notice(NoticeKind.IN_CALL))
-                val eligible = app.activeLines().filter { it.fileName in due }
-                if (eligible.size != due.size && runAttemptCount < 5) return@withLock Result.retry()
-                if (eligible.isEmpty()) return@withLock waitOrReport(Notice(NoticeKind.NO_SIM))
-                missing = eligible.size != due.size
-                // The subscription list can arrive before CarrierConfig. Retry only
-                // this read-only phase, before any SIM is marked or written.
-                if (eligible.any { app.appliedConfig(it.subId, CarrierConfigManager.KEY_CARRIER_VOLTE_AVAILABLE_BOOL) == null })
-                    return@withLock waitOrReport(Notice(NoticeKind.LOADING))
-                withDevice(app, port) { adb ->
-                    eligible.forEach { id ->
+                val batch = bootBatch(due, app.activeLines(), finalAttempt = runAttemptCount >= 5) { id ->
+                    app.appliedConfig(id.subId, CarrierConfigManager.KEY_CARRIER_VOLTE_AVAILABLE_BOOL) != null
+                } ?: return@withLock Result.retry()
+                if (batch.ready.isEmpty() && batch.waiting.isEmpty())
+                    return@withLock waitOrReport(Notice(NoticeKind.NO_SIM))
+                missing = batch.missing
+                messages.putAll(batch.waiting)
+                if (batch.ready.isNotEmpty()) withDevice(app, port) { adb ->
+                    batch.ready.forEach { id ->
                         started = true
                         attempted.add(id.fileName)
                         // Record the attempt before IPC. A lost response must not trigger another write.
@@ -235,8 +297,11 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             // has not edited the line or disabled recovery in the meantime.
             if (verified.values.any { it.restart }) delay(20_000)
             fun status(id: Identity, outcome: BootRecovery.Outcome): ReadbackLine {
-                val unchanged = plan.enabled(id) && ProfileFile(app, id).load() == outcome.profile &&
-                    RecoveryStore(app, id).load() == outcome.switches
+                val unchanged = try {
+                    plan.enabled(id) && ProfileFile(app, id).load() == outcome.profile &&
+                        RecoveryStore(app, id).load() == outcome.switches
+                } catch (e: CancellationException) { throw e }
+                  catch (_: Exception) { return ReadbackLine.WAIT }
                 val lines = if (!unchanged) null else try { app.activeLines() }
                     catch (_: ControlError) { null }
                     catch (_: SecurityException) { null }
@@ -248,46 +313,31 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             for (pass in 0..1) {
                 if (pending.isEmpty()) break
                 if (pass == 1) delay(10_000)
-                val retry = linkedMapOf<Identity, BootRecovery.Outcome>()
-                radioLock.withLock {
+                pending = radioLock.withLock {
                     if (plan.boot() != generation) return@withContext Result.success()
-                    for ((id, outcome) in pending) {
-                        fun skipUnavailable(): Boolean {
-                            when (status(id, outcome)) {
-                                ReadbackLine.CURRENT -> return false
-                                ReadbackLine.WAIT -> {
-                                    messages[id] = messages[id].afterRead(Notice(NoticeKind.READBACK_MISSING))
-                                    if (pass == 0) retry[id] = outcome
-                                }
-                                ReadbackLine.CHANGED -> messages.remove(id)
-                            }
-                            return true
-                        }
-                        if (skipUnavailable()) continue
-                        val live = try {
-                            withDevice(app, port) { adb -> Device(app, adb, id).snapshot() }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) { null }
-                        if (skipUnavailable()) continue
-                        val notice = outcome.notice(live)
-                        messages[id] = messages[id].afterRead(notice)
-                        if (pass == 0 && outcome.needsRecheck(live)) retry[id] = outcome
+                    readBootPass(pending, messages, ::status) { consume ->
+                        withDevice(app, port) { adb -> consume { id -> Device(app, adb, id).snapshot() } }
                     }
                 }
-                pending = retry
             }
             radioLock.withLock {
                 if (plan.boot() != generation) return@withLock Result.success()
+                val outstanding = plan.due(generation)
                 val results = messages.filterKeys { id ->
-                    verified[id]?.let { status(id, it) != ReadbackLine.CHANGED } ?: plan.enabled(id)
+                    verified[id]?.let { status(id, it) != ReadbackLine.CHANGED }
+                        ?: if (id.fileName in attempted) plan.enabled(id) else id.fileName in outstanding
                 }.map { (id, status) ->
                     plan.rememberResult(id.fileName, status)
                     status.copy(slot = id.slot + 1)
                 }.toMutableList()
-                if (missing) results += Notice(NoticeKind.MISSING_SIM)
-                if (results.isNotEmpty()) plan.report(*results.toTypedArray())
-                Result.success()
+                val absent = missing.intersect(outstanding)
+                if (absent.isNotEmpty()) {
+                    val notice = Notice(NoticeKind.MISSING_SIM)
+                    absent.forEach { plan.rememberResult(it, notice) }
+                    results += notice
+                }
+                if (results.isNotEmpty()) plan.report(*results.toTypedArray(), affected = emptySet())
+                if (started) Result.success() else Result.failure()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

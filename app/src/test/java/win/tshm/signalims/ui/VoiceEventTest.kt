@@ -23,6 +23,29 @@ class VoiceEventTest {
         assertEquals(0, lost.voice?.confirmedVoice)
     }
 
+    @Test fun pendingDiagnosisCanFinishAtTheSameEventOrderOnlyOnce() {
+        val report = Diagnosis(3, true, true, line.voiceSnapshot(), true, false, at = 1000L, order = 1L)
+        val pending = report.withVoice(id, line.withEvent(id, event, null))
+        assertEquals(event.order, pending.order)
+        assertNull(pending.voice?.registered)
+        assertEquals(1000L, pending.at)
+        assertSame(pending, pending.withVoice(id, line))
+        assertSame(pending, pending.withVoice(id.copy(slot = 0), line.withEvent(id, event, wifi)))
+        val complete = pending.withVoice(id, line.withEvent(id, event, wifi))
+        assertEquals(2, complete.voice?.confirmedVoice)
+        assertEquals(event.observedAt, complete.at)
+        assertSame(complete, complete.withVoice(id, line.withEvent(id, event, null)))
+        assertSame(complete, complete.withVoice(id, line.copy(voiceOrder = event.order, registered = false)))
+
+        val lost = event.copy(registered = false, bearer = null, voice = null, order = 3, observedAt = 47000L)
+        val confirmed = OfflineReading(id, lost.snapshot(0), lost.observedAt, lost.order)
+        val waiting = complete.withVoice(id, line.withEvent(id, lost, null))
+        val failure = waiting.withVoice(id, line.withEvent(id, lost, confirmed))
+        assertEquals(false, failure.voice?.registered)
+        assertEquals(lost.observedAt, failure.at)
+        assertSame(failure, failure.withVoice(id, line.withEvent(id, event, wifi)))
+    }
+
     @Test fun diagnosisReturnsDifferentHintsForPartialReads() {
         val report = Diagnosis(null, null, null, null, false, false)
         val hints = DiagnosticIssue.entries.map { report.copy(issue = it).advice() }

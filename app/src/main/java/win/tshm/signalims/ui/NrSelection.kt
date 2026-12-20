@@ -30,15 +30,25 @@ internal val nrLimit get() = localized(R.string.network_nr_limit,
 internal val nrVoiceWarning get() = localized(R.string.network_nr_nsa_voice,
     "Для VoNR нужен 5G SA. Если выбрать только NSA, звонки могут идти через 4G.")
 
-// Choosing the operator removes our override. The effective carrier policy is
-// shown separately in diagnostics and must never preselect a custom mode.
+internal fun nrAdvice(draft: Int, initial: Int, policy: NrPolicy): String? = when {
+    warnNsaVoice(draft) -> nrVoiceWarning
+    draft and NR_MODE_MASK != 0 -> null
+    initial and NR_MODE_MASK != 0 -> localized(R.string.nr_after_reset, "После применения проверьте профиль оператора.")
+    policy == NrPolicy.Nsa && draft and Option.NR.bit != 0 ->
+        localized(R.string.nr_profile_voice, "Для VoNR нужен 5G SA.")
+    else -> null
+}
+
+// The effective policy is independent of the draft and must never preselect a custom mode.
 @Composable
-internal fun NrSelection(draft: Int, initial: Int, enabled: Boolean, change: (Int) -> Unit) {
+internal fun NrSelection(draft: Int, initial: Int, enabled: Boolean, policy: NrPolicy, submitting: Boolean, change: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val selected = draft and NR_MODE_MASK
     val changed = (draft xor initial) and NR_MODE_MASK != 0
     Column(Modifier.fillMaxWidth().selectableGroup().testTag("nrModes").padding(vertical = 4.dp)) {
+        Text(policy.summary, Modifier.testTag("nrEffective").padding(horizontal = 18.dp, vertical = 10.dp),
+            color = c.primary, style = t.labelLarge)
         for (mode in listOf<Option?>(null) + nrModes) {
             val current = selected == (mode?.bit ?: 0)
             val label = mode?.title ?: localized(R.string.editor_carrier_default, "По умолчанию у оператора")
@@ -48,15 +58,18 @@ internal fun NrSelection(draft: Int, initial: Int, enabled: Boolean, change: (In
                     onClick = { change(selectNrMode(draft, mode)) })
                 .padding(horizontal = 18.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    val suffix = if (current && changed) localized(R.string.toggle_not_applied, ", не применено") else ""
+                    val suffix = if (current && changed && !submitting) localized(R.string.toggle_not_applied, ", не применено") else ""
                     Text(label + suffix, style = t.titleMedium, color = if (current && enabled) c.primary else c.onSurface)
                     if (mode != null) Text(mode.hint, style = t.bodyMedium, color = c.onSurfaceVariant)
                 }
+                HelpButton(label, mode?.explanation ?: nrAutoHelp)
                 RadioButton(selected = current, enabled = enabled, onClick = null,
                     modifier = Modifier.width(52.dp))
             }
         }
-        if (warnNsaVoice(draft)) Text(nrVoiceWarning, Modifier.testTag("nsaVoiceWarning")
-            .padding(start = 18.dp, end = 18.dp, bottom = 10.dp), style = t.bodyMedium, color = c.primary)
+        if (!submitting) nrAdvice(draft, initial, policy)?.let { advice ->
+            Text(advice, Modifier.testTag(if (warnNsaVoice(draft)) "nsaVoiceWarning" else "nrAdvice")
+                .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 12.dp), style = t.bodyMedium, color = c.primary)
+        }
     }
 }

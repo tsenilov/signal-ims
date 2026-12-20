@@ -2,6 +2,7 @@ package win.tshm.signalims.control
 
 import android.os.Parcel
 import android.os.PersistableBundle
+import android.telephony.CarrierConfigManager
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,6 +15,40 @@ import win.tshm.signalims.ui.quickMask
 @Config(sdk = [35])
 @ConscryptMode(ConscryptMode.Mode.OFF)
 internal class ProfileBundleTest {
+    @Test fun diagnosticsReadVoiceAndCurrentNrModesInOneRequestEvenIfNrIsUnavailable() {
+        val lte = CarrierConfigManager.KEY_CARRIER_VOLTE_AVAILABLE_BOOL
+        val wifi = CarrierConfigManager.KEY_CARRIER_WFC_IMS_AVAILABLE_BOOL
+        val nr = CarrierConfigManager.KEY_CARRIER_NR_AVAILABILITIES_INT_ARRAY
+        for (extended in listOf(false, true)) {
+            for ((modes, expected) in listOf(
+                intArrayOf(1) to NrMode.Nsa, intArrayOf(2) to NrMode.Sa,
+                intArrayOf(1, 2) to NrMode.Both, intArrayOf() to NrMode.Disabled,
+                null to NrMode.Unknown, intArrayOf(42) to NrMode.Unknown
+            )) {
+                var reads = 0
+                val result = readVoicePolicy(extended) { keys ->
+                    reads++
+                    assertEquals(1, keys.count { it == nr })
+                    assertTrue(lte in keys && wifi in keys)
+                    if (!extended) assertEquals(3, keys.size)
+                    PersistableBundle().apply {
+                        putBoolean(lte, true)
+                        putBoolean(wifi, false)
+                        if (modes != null) putIntArray(nr, modes)
+                    }
+                }
+                assertEquals(1, reads)
+                assertEquals(1, result.confirmed)
+                assertEquals(expected, result.nrMode)
+            }
+        }
+        var reads = 0
+        val unavailable = readVoicePolicy(false) { reads++; null }
+        assertEquals(1, reads)
+        assertNull(unavailable.confirmed)
+        assertEquals(NrMode.Unknown, unavailable.nrMode)
+    }
+
     private val token = "b".repeat(32)
     private fun roundTrip(bundle: PersistableBundle): PersistableBundle {
         val parcel = Parcel.obtain()

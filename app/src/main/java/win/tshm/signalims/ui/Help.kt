@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -21,9 +22,11 @@ internal val Option.explanation: String get() = when (this) {
     Option.LTE -> localized(R.string.help_make_calls_over_4g_without_dropping, "Телефон сможет звонить по сети 4G. Это полезно, если при звонке пропадает быстрый интернет или телефон уходит в 2G.\n\nПри применении signal-ims откроет VoLTE в профиле и включит звонки по 4G для этой SIM. Оператор должен разрешить услугу на вашем номере.")
     Option.WIFI -> localized(R.string.help_make_and_receive_calls_over_wi, "Позволяет принимать и совершать обычные звонки через Wi-Fi там, где плохо ловит мобильная сеть. Номер остаётся прежним.\n\nПри применении включатся звонки по Wi-Fi. Проверьте условия и завершите настройку услуги у оператора. В роуминге действует отдельная настройка.")
     Option.NR -> localized(R.string.help_call_over_a_standalone_5g_network, "Позволяет звонить через автономную сеть 5G (SA). Без поддержки VoNR у оператора телефон может использовать VoLTE. Если у вас только 4G, оставьте этот пункт выключенным.")
-    Option.NR_BOTH, Option.NR_NSA, Option.NR_SA -> hint + ". " + nrLimit
-    Option.NR_PLUS -> localized(R.string.network_nr_plus_help, "Меняет значок расширенного 5G в строке состояния. Android решает, когда его показать. Скорость и покрытие останутся прежними.")
-    Option.NR_SIGNAL -> localized(R.string.network_nr_signal_help, "Меняет пороги, по которым Android показывает деления индикатора 5G. Мощность сигнала остаётся прежней.")
+    Option.NR_BOTH -> localized(R.string.nr_both_detail, hint + ". " + nrLimit)
+    Option.NR_NSA -> localized(R.string.nr_nsa_detail, hint + ". " + nrLimit)
+    Option.NR_SA -> localized(R.string.nr_sa_detail, hint + ". " + nrLimit)
+    Option.NR_PLUS -> localized(R.string.nr_icon_detail, "Меняется только значок 5G+.")
+    Option.NR_SIGNAL -> localized(R.string.nr_bars_detail, "Меняется только шкала индикатора 5G.")
     Option.VT -> localized(R.string.network_vt_help, "Разрешает видеозвонки оператора (VT) в приложении «Телефон». Услуга нужна обоим абонентам. Возможна дополнительная плата.")
     Option.ROAM -> localized(R.string.help_allow_wi_fi_calling_by_default, "Позволяет Android по умолчанию использовать звонки через Wi-Fi в роуминге. Понадобится работающий VoWiFi.\n\nОператор может тарифицировать такие звонки отдельно. Проверьте тариф перед поездкой.")
     Option.UT -> localized(R.string.help_manage_call_waiting_and_forwarding_via, "Позволяет телефону управлять услугами оператора через IMS, например ожиданием вызова или переадресацией. Само переключение не перенаправляет ваши звонки.")
@@ -75,13 +78,31 @@ internal fun GroupHelp(title: String, options: List<Option>, readOnly: Boolean =
     }
 }
 
+internal val nrAutoHelp get() = localized(R.string.nr_auto, "Оставьте выбор оператору, если связь работает.")
+internal val NrPolicy.summary get() = localized(R.string.nr_live_profile, "В профиле SIM · $label", label)
+
+@Composable
+internal fun NrGuide(title: String, policy: NrPolicy) = Explanation(title) {
+    val t = MaterialTheme.typography
+    val accent = MaterialTheme.colorScheme.primary
+    Text(policy.summary, style = t.titleMedium, color = accent)
+    Text(localized(R.string.nr_basics, "Разрешённые режимы не подтверждают подключение к 5G."), Modifier.padding(top = 8.dp))
+    Text(localized(R.string.nr_choose, "Что выбрать"), Modifier.padding(top = 16.dp), style = t.titleMedium, color = accent)
+    Text(nrAutoHelp, Modifier.padding(top = 4.dp))
+    for (mode in nrModes + listOf(Option.NR_PLUS, Option.NR_SIGNAL)) {
+        Text(mode.title, Modifier.padding(top = 16.dp), style = t.titleMedium, color = accent)
+        Text(mode.explanation, Modifier.padding(top = 4.dp))
+    }
+    Text(nrLimit, Modifier.padding(top = 16.dp), style = t.bodyMedium)
+}
+
 @Composable
 internal fun HelpButton(title: String, help: String) = Explanation(title) { Text(help) }
 
 @Composable
 private fun Explanation(title: String, content: @Composable ColumnScope.() -> Unit) {
     var show by remember(title) { mutableStateOf(false) }
-    IconButton(onClick = { show = true }) {
+    IconButton(onClick = { show = true }, modifier = Modifier.testTag("info-$title")) {
         Icon(Icons.Outlined.Info, localized(R.string.help_about_1, "Пояснение · $title", title), Modifier.size(20.dp),
             tint = LocalContentColor.current.copy(alpha = 0.72f))
     }

@@ -137,7 +137,9 @@ internal fun UpdatePanel(about: () -> Unit) {
                 }) { Text(localized(R.string.update_release_notes, "Что нового")) }
                 HorizontalDivider()
                 SettingRow(localized(R.string.update_download_over_wi_fi, "Автозагрузка по Wi-Fi"),localized(R.string.update_github_source, "Установка после подтверждения"),
-                    state.automatic, idle, inset = false) { Updater.preferences(context,it) }
+                    state.automatic, idle, inset = false, help = {
+                        localized(R.string.update_auto_info, "Загрузка по Wi-Fi. Установка после подтверждения.")
+                    }) { Updater.preferences(context,it) }
                 if (state.automatic) {
                     FlowRow(Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {

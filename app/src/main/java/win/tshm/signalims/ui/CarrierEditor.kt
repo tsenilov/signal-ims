@@ -107,6 +107,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                           reconnecting: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
+    val policy = line.nrMode ?: sim.nr
+    val simMessage = state.messageFor(sim.subId)
     val busy = state.busy || checking || reconnecting
     val hasReading = !checking && (line.blocked != NO_WIFI || line.offlineLive)
     val activeVoice = line.activeVoiceMask(checking)
@@ -175,7 +177,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     }
     if (disabling) DisableRestoreDialog(controller) { disabling = false }
     if (diagnose && sim.identity != null) {
-        DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !reconnecting, line, nr = sim.nr) { diagnose = false }
+        DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !reconnecting, line, nr = policy, isYandex = sim.yandexSim) { diagnose = false }
         return
     }
     if (tools) {
@@ -265,7 +267,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                     }
                 }
             } else if (!line.externalProfile && line.lastFailure != null && !line.cleanStart() &&
-                state.message == null && line.blocked != NO_WIFI) {
+                simMessage == null && line.blocked != NO_WIFI) {
                 Text(localized(R.string.editor_last_attempt, "Последняя попытка · ") + line.lastFailure,
                     Modifier.padding(top = 8.dp), color = c.error, style = t.bodyMedium)
             }
@@ -273,8 +275,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                 Text(localized(R.string.restore_paused, "Автоприменение приостановлено. Проверьте профиль и включите его снова в разделе «После перезагрузки»."),
                     Modifier.padding(top = 8.dp), color = c.error, style = t.bodyMedium)
             }
-            if (hasReading && line.blocked != NO_WIFI && state.message != null) {
-                Text(state.message, Modifier.padding(start = 4.dp, top = 8.dp), style = t.bodyMedium, color = c.onSurfaceVariant)
+            if (hasReading && line.blocked != NO_WIFI && simMessage != null) {
+                Text(simMessage, Modifier.padding(start = 4.dp, top = 8.dp), style = t.bodyMedium, color = c.onSurfaceVariant)
             }
             val language = win.tshm.signalims.appLanguage()
             val separateCheck = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f ||
@@ -309,8 +311,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                             enabled = !busy && !waiting) {
                             Text(localized(R.string.self_check, "Самодиагностика"), style = t.labelLarge)
                         }
-                    } else if (Option.NR_BOTH in options) HelpButton(title, nrLimit + "\n\n" +
-                        localized(R.string.nr_help, "NSA использует 4G, SA работает самостоятельно. Доступные режимы профиля не подтверждают подключение к 5G или работу VoNR."))
+                    } else if (Option.NR_BOTH in options) NrGuide(title, policy)
                     else if (line.externalProfile) GroupHelp(title, options, readOnly)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -338,6 +339,10 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                             option == Option.RADIO -> localized(R.string.editor_show_when_connected_to_wi_fi, "Показывать при подключении к Wi-Fi")
                             option == Option.CROSS -> localized(R.string.editor_use_its_mobile_data, "Через её мобильный интернет")
                             option == Option.UT -> localized(R.string.editor_call_forwarding_and_waiting, "Переадресация и ожидание вызова")
+                            !on && !pending && option in sim.matchingDisplay && option == Option.NR_SIGNAL ->
+                                localized(R.string.nr_bars_same, "В профиле уже такая шкала")
+                            !on && !pending && option in sim.matchingDisplay && option == Option.NR_PLUS ->
+                                localized(R.string.nr_icon_same, "В профиле уже такое правило для значка")
                             option in extraSwitches -> option.hint
                             option == Option.APN -> localized(R.string.editor_allow_new_access_points, "Разрешить добавлять точки доступа")
                             else -> ""
@@ -355,21 +360,18 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                                 if (line.externalProfile) {
                                     val modes = option == Option.NR_BOTH
                                     val label = if (modes) localized(R.string.nr_in_profile, "Режимы 5G в профиле SIM") else option.title
-                                    val value = if (modes) sim.nr.label else sim.options[option] ?: localized(R.string.editor_unknown, "Нет данных")
+                                    val value = if (modes) policy.label else sim.options[option] ?: localized(R.string.editor_unknown, "Нет данных")
                                     val row = Modifier.fillMaxWidth().heightIn(min = 60.dp)
                                         .semantics(mergeDescendants = true) {}.padding(horizontal = 18.dp, vertical = 10.dp)
-                                    if (modes || option == Option.NR_PLUS || option == Option.NR_SIGNAL) {
-                                        // Comparisons and mode lists need the full line at large text sizes.
-                                        Column(row, verticalArrangement = Arrangement.Center) {
+                                    Row(row, verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                                             Text(label, style = t.titleMedium)
                                             Text(value, style = t.bodyMedium, color = c.onSurfaceVariant)
                                         }
-                                    } else Row(row, verticalAlignment = Alignment.CenterVertically) {
-                                        Text(label, Modifier.weight(1f).padding(end = 8.dp), style = t.titleMedium)
-                                        Text(value, Modifier.widthIn(max = 144.dp), style = t.labelLarge, color = c.primary)
+                                        if (modes) NrGuide(label, policy) else HelpButton(label, option.explanation)
                                     }
                                 } else if (option == Option.NR_BOTH) {
-                                    NrSelection(draft, initial, edit && !denied) { draft = it }
+                                    NrSelection(draft, initial, edit && !denied, policy, submitted && busy) { draft = it }
                                 } else if (option == Option.FOUR_G) {
                                     NetworkLabel(draft, initial, edit) { draft = it }
                                 } else SettingRow(option.title, subtitle, on,
@@ -542,6 +544,7 @@ private fun NetworkLabel(draft: Int, initial: Int, enabled: Boolean, change: (In
             Text(choices.getValue(selected) + if (changed) localized(R.string.toggle_not_applied, ", не применено") else "",
                 style = t.bodyMedium, color = c.onSurfaceVariant)
         }
+        HelpButton(title, Option.FOUR_G.explanation + "\n\n" + Option.FOUR_LTE.explanation)
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.onSurfaceVariant)
     }
     if (open) AlertDialog(

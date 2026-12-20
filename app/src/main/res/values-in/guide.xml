@@ -1,0 +1,19 @@
+<resources>
+    <string name="nr_live_profile">"Profil SIM · %1$s"</string>
+    <string name="nr_choose">"Opsi mana yang harus dipilih?"</string>
+    <string name="nr_auto">"Jika koneksi berfungsi dengan baik, pertahankan pengaturan bawaan operator. Ponsel akan menggunakan mode yang diizinkan untuk SIM ini. Periksa kembali profil setelah menghapus perubahan pengaturan."</string>
+    <string name="nr_both_detail">"Izinkan kedua jenis 5G di tempat yang didukung oleh operator. Coba opsi ini jika operator mengonfirmasi adanya cakupan 5G, tetapi profil hanya mengizinkan satu mode."</string>
+    <string name="nr_nsa_detail">"Ponsel menggunakan koneksi 4G untuk mengakses 5G. Panggilan biasanya menggunakan VoLTE. Akses ke 5G mungkin hilang di wilayah yang hanya memiliki jaringan 5G mandiri."</string>
+    <string name="nr_sa_detail">"Ponsel dapat menggunakan 5G tanpa bergantung pada 4G. Panggilan di jaringan ini memerlukan VoNR. Pilih mode ini hanya jika operator mengonfirmasi dukungan SA."</string>
+    <string name="nr_basics">"Pilih jaringan 5G yang ingin diizinkan. 4G tetap tersedia. Mode yang tercantum di profil tidak berarti ponsel sedang terhubung ke 5G."</string>
+    <string name="nr_profile_voice">"Profil ini saat ini hanya mengizinkan NSA. Panggilan melalui 5G memerlukan SA. Panggilan melalui 4G dan Wi-Fi mungkin tetap berfungsi."</string>
+    <string name="nr_after_reset">"Setelah menerapkan perubahan, periksa mode 5G yang telah dipulihkan oleh operator."</string>
+    <string name="yandex_note">"Menurut bagian 5.1.2 ketentuan Yandex SIM tertanggal 11 Oktober 2026, operator tidak menyediakan VoLTE atau panggilan Wi-Fi. Pengaturan ponsel saja tidak dapat mengaktifkan layanan ini."</string>
+    <string name="yandex_terms">"Ketentuan Yandex SIM"</string>
+    <string name="update_auto_info">"Aplikasi memeriksa pembaruan melalui Wi-Fi dan mengunduh APK. Instalasi dimulai hanya saat Anda mengetuk tombol instal. Jika unduhan otomatis dinonaktifkan, pembaruan tetap dapat diperiksa secara manual."</string>
+    <string name="nr_bars_same">"Profil sudah menggunakan skala ini"</string>
+    <string name="nr_icon_same">"Profil sudah menggunakan aturan ikon ini"</string>
+    <string name="nr_bars_title">"Batang sinyal 5G"</string>
+    <string name="nr_icon_detail">"Android dapat menampilkan 5G+ untuk koneksi 5G tertentu dengan bandwidth tinggi. Anda dapat menggunakan 5G tanpa mengubah ikon."</string>
+    <string name="nr_bars_detail">"Mengubah cara Android mengonversi kekuatan sinyal terukur menjadi batang indikator. Jumlah batang dapat berubah meskipun penerimaan sinyal tetap sama. Biarkan opsi ini nonaktif jika skala saat ini sudah sesuai."</string>
+</resources>

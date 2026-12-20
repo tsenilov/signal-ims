@@ -60,7 +60,8 @@ internal suspend fun Context.verifyResume(network: Network, gapMs: Long, known: 
         val event = events.getValue(id)
         val type = if (event.bearer == Bearer.CELL)
             phone?.createForSubscriptionId(subId)?.voiceNetworkType ?: 0 else 0
-        row.confirmResume(id, event, type, voicePolicy(subId).confirmed) ?: return null
+        val policy = voicePolicy(subId)
+        row.confirmResume(id, event, type, policy.confirmed)?.copy(nrMode = policy.nrMode) ?: return null
     }
     if (!sameWifi(network) || !mayResume(gapMs, System.currentTimeMillis(), known, activeLines(), rows) ||
         !ImsEvents.confirmContinuity(events, boundary)) return null

@@ -87,7 +87,9 @@ internal data class SimSummary(
     val operator: Operator? = null,
     val identity: Identity? = null,
     val nr: NrPolicy = NrPolicy.Unknown,
+    val matchingDisplay: Set<win.tshm.signalims.control.Option> = emptySet(),
 ) {
+    val yandexSim get() = operator?.international == "Yandex"
     val name get() = operator?.let {
         if (win.tshm.signalims.appLanguage() == "ru") it.russian else it.international
     } ?: carrier.ifBlank { localized(R.string.sim_unknown_carrier, "Оператор неизвестен") }
@@ -448,7 +450,7 @@ internal fun MySims(
             val status = LineState(sim.slot, null, null, null)
             val live = if (wifi == WifiPhase.ONLINE) status.withEvent(identity, event, reading)
                 else status.offline(local ?: cell)
-            DiagnosisPage(sim.name, identity, controller, wifi == WifiPhase.ONLINE, live, nr = sim.nr) { diagnose = false }
+            DiagnosisPage(sim.name, identity, controller, wifi == WifiPhase.ONLINE, live, nr = sim.nr, isYandex = sim.yandexSim) { diagnose = false }
             return
         }
     }
