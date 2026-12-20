@@ -49,9 +49,11 @@ internal fun UpdatePanel(about: () -> Unit) {
     LifecycleResumeEffect(context) {
         notices = notificationsEnabled()
         permitted = context.packageManager.canRequestPackageInstalls()
+        val reconciliation = scope.launch { Updater.reconcile(context) }
         val detach = Updater.attach { context.openSettings(it) }
         onPauseOrDispose {
             detach()
+            reconciliation.cancel()
             // Never queue an installation for a later visit to the app.
             task?.cancel()
         }
@@ -72,7 +74,9 @@ internal fun UpdatePanel(about: () -> Unit) {
     }
     fun details() {
         expanded = true
-        if (state.checkOnOpen(System.currentTimeMillis())) {
+        if (installing) {
+            scope.launch { Updater.reconcile(context) }
+        } else if (state.checkOnOpen(System.currentTimeMillis())) {
             scope.launch { Updater.check(context, manual = true, onOpen = true) }
         }
     }
@@ -91,7 +95,7 @@ internal fun UpdatePanel(about: () -> Unit) {
                 if (ready != null && (!permitted || preparing) && !installing) {
                     Text(localized(R.string.update_new_version_1, "Новая версия · ${ready.version}", ready.version), color = MaterialTheme.colorScheme.primary)
                 }
-                if (!idle) {
+                if (!idle && !state.recovered) {
                     val progress = state.progress
                     if (progress != null) {
                         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
@@ -110,6 +114,15 @@ internal fun UpdatePanel(about: () -> Unit) {
                 } else if (ready != null && idle) {
                     Button(onClick = ::install, modifier = Modifier.fillMaxWidth()) {
                         Text(localized(R.string.update_install_1, "Обновить до ${ready.version}", ready.version))
+                    }
+                }
+                if (installing && state.recovered) {
+                    OutlinedButton(onClick = { scope.launch { Updater.reconcile(context) } },
+                        modifier = Modifier.fillMaxWidth()) { Text(localized(R.string.refresh, "Обновить")) }
+                    TextButton(onClick = {
+                        state.session?.let { id -> scope.launch { Updater.reconcile(context, cancelId = id) } }
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(localized(R.string.update_cancel_install, "Отменить установку"), color = MaterialTheme.colorScheme.error)
                     }
                 }
                 if (preparing || installing) return@Column
@@ -170,6 +183,7 @@ internal fun UpdateHeader(
     val ready = state.ready
     val available = ready != null && state.session == null && !state.busy
     val label = when {
+        state.session != null && state.recovered -> localized(R.string.update_update, "Обновление")
         state.session != null -> localized(R.string.update_installing, "Установка…")
         state.progress != null -> "${state.progress}%"
         available && permitted -> localized(R.string.update_install_1, "Обновить до ${ready.version}", ready.version)

@@ -4,4 +4,6 @@
     <string name="diagnosis_last_wifi">Penolakan VoWiFi terakhir</string>
     <string name="diagnosis_show_codes">Tampilkan kode jaringan</string>
     <string name="diagnosis_hide_codes">Sembunyikan kode jaringan</string>
+    <string name="diagnosis_just_now">baru saja</string>
+    <string name="diagnosis_refresh">Periksa lagi</string>
 </resources>

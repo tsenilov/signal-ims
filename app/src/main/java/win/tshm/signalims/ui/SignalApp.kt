@@ -5,7 +5,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -33,7 +32,6 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -58,15 +56,6 @@ import win.tshm.signalims.control.ImsController
 fun SignalApp() {
     val context = LocalContext.current
     val controller = viewModel<ImsController>()
-    var lastRefresh by rememberSaveable { mutableLongStateOf(-10_000L) }
-    val refresh: (Boolean) -> Unit = { manual ->
-        val now = SystemClock.elapsedRealtime()
-        val state = controller.state.value
-        if (state.connected && !state.busy && (manual || now - lastRefresh >= 10_000L)) {
-            lastRefresh = now
-            controller.refresh()
-        }
-    }
     val scheme = if (isSystemInDarkTheme()) {
         dynamicDarkColorScheme(context)
     } else {
@@ -90,7 +79,6 @@ fun SignalApp() {
                     HomeScreen(
                         modifier = page,
                         controller = controller,
-                        onRefresh = refresh,
                         simsRequested = simsRequested,
                         onRequestFinished = { simsRequested = true },
                         onDemo = { demo = true },
@@ -105,7 +93,6 @@ fun SignalApp() {
 private fun HomeScreen(
     modifier: Modifier,
     controller: ImsController,
-    onRefresh: (manual: Boolean) -> Unit,
     simsRequested: Boolean,
     onRequestFinished: () -> Unit,
     onDemo: () -> Unit,
@@ -118,7 +105,6 @@ private fun HomeScreen(
         UpdatePanel { about = true }
         MySims(
             controller = controller,
-            onRefresh = onRefresh,
             requested = simsRequested,
             onRequestFinished = onRequestFinished,
             onPermissionSettings = {

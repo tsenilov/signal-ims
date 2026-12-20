@@ -89,3 +89,13 @@ internal suspend fun awaitRadio(
         if (acquired) mutex.unlock()
     }
 }
+
+// The active predicate must match the recorded id, installer and target.
+// Never infer that Android has finished just because abandonSession returned.
+internal fun reconcileSession(id: Int, cancelId: Int?,
+                              active: (Int) -> Boolean, abandon: (Int) -> Unit): Boolean {
+    if (id < 0 || !active(id)) return false
+    if (cancelId != id) return true
+    abandon(id)
+    return active(id)
+}

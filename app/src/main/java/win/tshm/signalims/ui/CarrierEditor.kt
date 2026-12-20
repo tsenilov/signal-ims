@@ -171,7 +171,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     }
     if (disabling) DisableRestoreDialog(controller) { disabling = false }
     if (diagnose && sim.identity != null) {
-        DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !reconnecting, line) { diagnose = false }
+        DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !reconnecting, line, nr = sim.nr) { diagnose = false }
         return
     }
     if (tools) {
@@ -384,14 +384,11 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         // A separate layout slot keeps even the last switch clear of the action and gesture area.
         val narrow = !direct && available != 0
         val clear = target == null && current != null
-        val details = sim.identity != null && issue == null && line.registered == false && (nativeAlreadyOn ||
-            (!changed && !canApply && current != null))
         val next = when {
             busy || line.externalProfile || settingsOnly -> null
             narrow && edit -> localized(R.string.editor_enable_only, "Включить только ") + titles(available)
             clear && ready -> localized(R.string.editor_restore_carrier_settings, "Вернуть настройки оператора")
             canApply -> localized(R.string.editor_apply, "Применить")
-            details && canReset -> localized(R.string.more_ims, "Подробнее")
             else -> null
         }
         val undo = draft != initial || (current == null && keep != defaultKeep)
@@ -414,10 +411,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                         } else Button(onClick = {
                             val live = controller.state.value
                             if (live.busy || !live.connected || live.lines[sim.subId]?.editBasis() != basis) return@Button
-                            if (details && !narrow && !clear && !canApply) {
-                                returnOffset = scroll.value
-                                diagnose = true
-                            } else if (narrow) {
+                            if (narrow) {
                                 submitted = true
                                 controller.unlock(sim.subId, line, Plan.session(available), keep, true)
                             } else if (quick && canApply) {

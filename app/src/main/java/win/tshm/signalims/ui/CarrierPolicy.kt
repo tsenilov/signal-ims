@@ -63,7 +63,7 @@ internal fun observedOptions(value: (String) -> Any?): Map<Option, String> = Opt
 // Read flags and labels from the same CarrierConfig snapshot for each SIM.
 private val visibleKeys = (ProfileFlag.entries.map { it.key } + Option.entries.map { option ->
     if (option == Option.ROAM) "carrier_default_wfc_ims_roaming_enabled_bool" else option.keys.first()
-}).distinct().toTypedArray()
+} + CarrierConfigManager.KEY_CARRIER_NR_AVAILABILITIES_INT_ARRAY).distinct().toTypedArray()
 
 @Suppress("DEPRECATION")
 internal fun readSummary(context: Context, subId: Int, slot: Int, carrier: String, embedded: Boolean,
@@ -71,5 +71,6 @@ internal fun readSummary(context: Context, subId: Int, slot: Int, carrier: Strin
     val config = context.appliedConfig(subId, *visibleKeys)
     val profile = profileFlags(config != null) { key -> config?.get(key) as? Boolean }
     return SimSummary(subId, slot, carrier, embedded, profile, observedOptions { config?.get(it) },
-        identifyOperator(carrier, mcc, country))
+        identifyOperator(carrier, mcc, country),
+        nr = nrPolicy(config?.getIntArray(CarrierConfigManager.KEY_CARRIER_NR_AVAILABILITIES_INT_ARRAY)))
 }

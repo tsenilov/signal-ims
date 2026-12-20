@@ -453,4 +453,9 @@
     <string name="copy_ims">"نسخ الرسالة للمشغّل"</string>
     <string name="copied_ims">"تم النسخ"</string>
     <string name="request_ims">"مرحبًا، هل يمكنكم التحقق من تفعيل IMS وVoLTE وVoWiFi لرقمي؟ يتعذر على هاتفي التسجيل في IMS."</string>
+    <string name="nr_in_profile">"أوضاع 5G في ملف SIM"</string>
+    <string name="nr_help">"يستخدم NSA شبكة 5G مع 4G، بينما يعتمد SA على 5G فقط. يعرض ملف Android الأوضاع المسموح بها. تعتمد التغطية ومكالمات VoNR على الشبكة والباقـة."</string>
+    <string name="update_resume_help">"يتولى Android التحديث. راجع الإشعارات. إذا تعذر التأكيد، ألغِ التثبيت وحاول مجددًا."</string>
+    <string name="update_cannot_confirm">"تعذر التحقق من التثبيت. حدّث الحالة."</string>
+    <string name="update_cancel_install">"إلغاء التثبيت"</string>
 </resources>

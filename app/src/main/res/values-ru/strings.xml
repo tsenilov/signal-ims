@@ -453,4 +453,9 @@
     <string name="copy_ims">"Скопировать обращение оператору"</string>
     <string name="copied_ims">"Скопировано"</string>
     <string name="request_ims">"Здравствуйте! Проверьте, пожалуйста, подключены ли IMS, VoLTE и VoWiFi на моём номере. Телефон не регистрируется в IMS."</string>
+    <string name="nr_in_profile">"Режимы 5G в профиле SIM"</string>
+    <string name="nr_help">"В режиме NSA телефон использует 5G вместе с 4G. В режиме SA достаточно сети 5G. Здесь показаны разрешённые в Android режимы. Покрытие и звонки VoNR зависят от сети и тарифа."</string>
+    <string name="update_resume_help">"Установка уже передана Android. Проверьте уведомления. Если подтвердить установку не получается, отмените её и попробуйте снова."</string>
+    <string name="update_cannot_confirm">"Не удалось проверить установку. Обновите статус."</string>
+    <string name="update_cancel_install">"Отменить установку"</string>
 </resources>

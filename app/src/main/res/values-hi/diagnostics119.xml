@@ -4,4 +4,6 @@
     <string name="diagnosis_last_wifi">VoWiFi कनेक्शन पिछली बार अस्वीकार हुआ</string>
     <string name="diagnosis_show_codes">नेटवर्क कोड दिखाएँ</string>
     <string name="diagnosis_hide_codes">नेटवर्क कोड छिपाएँ</string>
+    <string name="diagnosis_just_now">अभी</string>
+    <string name="diagnosis_refresh">फिर जाँचें</string>
 </resources>

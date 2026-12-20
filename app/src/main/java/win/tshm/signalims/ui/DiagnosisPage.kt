@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
@@ -64,13 +65,15 @@ internal fun Diagnosis.withVoice(id: Identity, line: LineState?): Diagnosis {
 
 @Composable
 internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController, online: Boolean,
-                          line: LineState?, back: () -> Unit) {
+                          line: LineState?, nr: NrPolicy = NrPolicy.Unknown, back: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     var attempt by remember(id, online, owner) { mutableIntStateOf(0) }
-    var result by remember(id, online, owner, attempt) {
-        mutableStateOf(if (online && attempt == 0) controller.cachedDiagnosis(id) else null)
+    // Retain a previous read only within this SIM and network. A handover
+    // transitions through offline/checking and discards the previous route.
+    var result by remember(id, online, owner) {
+        mutableStateOf(if (online) controller.cachedDiagnosis(id) else null)
     }
-    var loading by remember(id, online, owner, attempt) { mutableStateOf(result == null) }
+    var loading by remember(id, online, owner, attempt) { mutableStateOf(attempt > 0 || result == null) }
     LaunchedEffect(owner, id, online, attempt) {
         // Refresh is an explicit one-shot request. Resuming the screen later
         // must never replay it or show readings for a previously selected SIM.
@@ -78,8 +81,8 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val allowRecent = !force
             force = false
-            result = if (online && allowRecent) controller.cachedDiagnosis(id) else null
-            loading = result == null
+            if (allowRecent) result = if (online) controller.cachedDiagnosis(id) else null
+            loading = !allowRecent || result == null
             if (loading) {
                 result = kotlinx.coroutines.withTimeoutOrNull(12_000) {
                     controller.diagnose(id, online, allowRecent = allowRecent)
@@ -99,29 +102,46 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
     LaunchedEffect(id, line?.voiceOrder, loading) {
         if (!loading) result = result?.withVoice(id, line)
     }
-    DiagnosisScreen(name, loading && !expired, result?.withVoice(id, line), back) { attempt++ }
+    val shown = if (expired) null else result?.withVoice(id, line)
+    DiagnosisScreen(name, loading && !expired, shown, back, nr) { attempt++ }
 }
 
 @Composable
 internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
-                             back: () -> Unit, refresh: () -> Unit) {
-    DetailPage(title, back, action = {
-        IconButton(onClick = refresh, enabled = !loading, modifier = Modifier.testTag("repeatCheck")) {
-            Icon(Icons.Rounded.Refresh, localized(R.string.refresh, "Обновить"))
+                             back: () -> Unit, nr: NrPolicy = NrPolicy.Unknown, refresh: () -> Unit) {
+    val again = localized(R.string.diagnosis_refresh, "Проверить заново")
+    val checking = localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
+    @Composable fun check() {
+        TextButton(onClick = refresh, enabled = !loading,
+            modifier = Modifier.testTag("repeatCheck").semantics {
+                if (loading) stateDescription = checking
+            }) {
+            if (loading) CircularProgressIndicator(Modifier.size(18.dp).testTag("checkingDiagnosis"),
+                strokeWidth = 2.dp)
+            else Icon(Icons.Rounded.Refresh, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(again)
         }
-    }) {
-        if (loading) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(localized(R.string.voice_checking_registration, "Проверяем регистрацию…"))
-        } else {
-            if (result != null) DiagnosisResults(name, result)
-            else Text(localized(R.string.device_android_could_not_query_ims_refresh, "Android не выполнил запрос IMS. Обновите состояние."))
+    }
+    // Keep both the title and action readable at large font sizes and in
+    // languages where these labels cannot share one line.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val width = maxWidth.value / androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val inline = width >= 400 && title.length <= 16 && again.length <= 17
+        DetailPage(title, back, action = { if (inline) check() }) {
+            if (!inline) Box(Modifier.align(Alignment.End)) { check() }
+            if (loading && result == null) Text(checking, Modifier.semantics {
+                liveRegion = LiveRegionMode.Polite
+            })
+            if (result != null) DiagnosisResults(name, result, nr, loading)
+            else if (!loading) Text(localized(R.string.device_android_could_not_query_ims_refresh,
+                "Android не выполнил запрос IMS. Обновите состояние."))
         }
     }
 }
 
 @Composable
-private fun DiagnosisResults(name: String, report: Diagnosis) {
+private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, loading: Boolean) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val unknown = localized(R.string.editor_unknown, "Нет данных")
@@ -136,7 +156,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis) {
         color = if (active.isEmpty()) c.surfaceContainerHigh else c.primaryContainer,
         contentColor = if (active.isEmpty()) c.onSurface else c.onPrimaryContainer) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(name + " · " + sampleTime(report.at), style = t.labelLarge)
+            CheckTime(report.at, name)
             Text(active.ifEmpty { status }, Modifier.semantics {
                 heading()
                 liveRegion = LiveRegionMode.Polite
@@ -156,7 +176,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis) {
                         putBoolean("android.content.extra.IS_SENSITIVE", true)
                     }
                     copied = runCatching { requireNotNull(clipboard).setPrimaryClip(clip) }.isSuccess
-                }, modifier = Modifier.fillMaxWidth().testTag("copySupport")) {
+                }, enabled = !loading, modifier = Modifier.fillMaxWidth().testTag("copySupport")) {
                     Text(if (copied) localized(R.string.copied_ims, "Скопировано")
                         else localized(R.string.copy_ims, "Скопировать обращение оператору"),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -188,6 +208,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis) {
         HorizontalDivider(color = c.outlineVariant)
         item("VoWiFi", flag(report.vowifi))
     }
+    NrPolicyGroup(nr)
     SettingsGroup(localized(R.string.boot_after_restart, "После перезагрузки")) {
         item(localized(R.string.restore_apply_automatically, "Применять автоматически"), flag(report.restore))
     }

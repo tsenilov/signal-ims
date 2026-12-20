@@ -121,7 +121,7 @@ class CarrierScreenTest {
     @Test fun permissionRequiredDoesNotInstall() = render("updatePermission", false, false, 1f)
 
     @Test fun partialDiagnosisLargeText() = render("diagnosisLarge", false, true, 1.4f, 340)
-    @Test fun rejectedProfileOffersDetailsWithoutRestart() = render("rejected", false, false, 1f)
+    @Test fun rejectedProfileKeepsOneDiagnosticEntryWithoutFooter() = render("rejected", false, false, 1f)
     @Test fun dualFailureAtLargeText() = render("diagnosisFailure", false, false, 1.25f, 360)
     @Test fun oneTapDiagnosisResults() = render("diagnosis", false, false, 1f)
     @Test fun diagnosticsGroupsAndBackNavigation() = render("tools", false, false, 1f)
@@ -248,6 +248,8 @@ class CarrierScreenTest {
                     append(Transition(Route.VoLTE, Route.VoWiFi, 1736158664000L + i * 240000, 22100L + i * 200, 3100L))
                 }
             }
+            val refreshingDiagnosis = androidx.compose.runtime.mutableStateOf(false)
+            val checkedAt = System.currentTimeMillis() - 3_000
             var installs = 0
             var details = 0
             activity.setContent(parent = recomposer) {
@@ -256,15 +258,17 @@ class CarrierScreenTest {
                         Surface(Modifier.fillMaxSize()) {
                             if (name.startsWith("diagnosis")) {
                                 val report = Diagnosis(3, true, true, Snapshot(true, true, true, wifiVoice = true),
-                                    true, false, 1736158544000L)
+                                    true, false, checkedAt)
                                 val result = when (name) {
                                     "diagnosis" -> report
                                     "diagnosisFailure" -> report.copy(voice = Snapshot.parse("SIGNAL2 110000"),
-                                        network = NetworkFindings(true, true, 1736158544000L, 1736158444000L))
+                                        network = NetworkFindings(true, true, checkedAt, checkedAt - 1_200_000L))
                                     else -> report.copy(volte = null, vowifi = null, voice = null)
                                 }
                                 DiagnosisScreen(if (name == "diagnosisFailure") "Яндекс" else sim.name,
-                                    false, result, {}, {})
+                                    refreshingDiagnosis.value, result, {}, NrPolicy.Both) {
+                                    refreshingDiagnosis.value = true
+                                }
                             } else if (name == "operators") {
                                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                                     operators.values.distinct().filter { it.logo != null }.chunked(5).forEach { group ->
@@ -280,7 +284,7 @@ class CarrierScreenTest {
                                     }
                                 }
                             } else if (name.startsWith("update")) {
-                                val release = win.tshm.signalims.updates.Release.parse("signal-ims-v1 33 0.11.10 500 " + "a".repeat(64))
+                                val release = win.tshm.signalims.updates.Release.parse("signal-ims-v1 34 0.11.11 500 " + "a".repeat(64))
                                 Column {
                                     UpdateHeader(win.tshm.signalims.updates.UpdateState(ready = release),
                                         name != "updatePermission", { installs++ }, { details++ }, {})
@@ -319,7 +323,7 @@ class CarrierScreenTest {
                 assertTrue(button.boundsInRoot.right <= width && button.boundsInRoot.left >= 0)
                 val permitted = name != "updatePermission"
                 val words = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
-                assertEquals(permitted, "Обновить до 0.11.10" in words)
+                assertEquals(permitted, "Обновить до 0.11.11" in words)
                 assertFalse("Проверить сейчас" in words)
                 assertEquals(0, installs)
                 click(button)
@@ -354,7 +358,11 @@ class CarrierScreenTest {
             }
             if (name == "rejected") {
                 val words = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
-                assertTrue("Подробнее" in words)
+                assertFalse("Подробнее" in words)
+                assertNull(tag("actions"))
+                assertNotNull(tag("quickDiagnosis"))
+                assertNotNull(tag("checkTime"))
+                assertEquals(1, words.count { it == "Самодиагностика" })
                 assertFalse("Перезапустить IMS" in words)
                 assertTrue(words.any { "Нет свежих данных" in it })
             }
@@ -430,7 +438,7 @@ class CarrierScreenTest {
                 val last = checkNotNull(tag("tools")).boundsInRoot
                 assertTrue("Last row=$last, action=$before", last.height >= 48 && last.bottom <= before.top)
             }
-            if (!external && (!active || name == "edited") && name != "operators" && !name.startsWith("diagnosis") && !name.startsWith("history")) {
+            if (!external && (!active || name == "edited") && name != "operators" && name != "rejected" && !name.startsWith("diagnosis") && !name.startsWith("history")) {
                 val button = checkNotNull(tag("apply")).boundsInRoot
                 assertTrue("Button bounds $button", button.top > height / 2f && button.bottom <= height && button.height >= 48)
             }
@@ -484,7 +492,7 @@ class CarrierScreenTest {
                 click(checkNotNull(tag("undoHistory")))
                 assertEquals(beforeClear.prepend(arrived), VoiceJournal(activity, id).entries)
             }
-            if (name == "day" || name == "cell") {
+            if (name == "day" || name == "cell" || name == "rejected") {
                 val quick = checkNotNull(tag("quickDiagnosis"))
                 assertTrue(quick.boundsInRoot.bottom in 1f..450f)
                 click(quick)
@@ -505,6 +513,9 @@ class CarrierScreenTest {
                 assertNotNull(tag("diagnosisResult"))
                 assertNotNull(tag("repeatCheck"))
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                assertTrue(labels.any { it.text == "Проверить заново" })
+                assertTrue(labels.any { it.text == "5G NSA + SA" })
+                assertTrue(labels.any { "только что" in it.text })
                 assertEquals(name == "diagnosis", labels.any { it.text == "IMS зарегистрирован" })
                 assertEquals(name == "diagnosisLarge", labels.any { it.text == "Нет данных" })
                 assertEquals(name == "diagnosisFailure", tag("copySupport") != null)
@@ -521,6 +532,12 @@ class CarrierScreenTest {
                     click(checkNotNull(tag("networkCodes")))
                     assertTrue(visibleCodes().isEmpty())
                 } else assertNull(tag("networkCodes"))
+                val stamp = checkNotNull(tag("checkTime")).config[SemanticsProperties.Text]
+                click(checkNotNull(tag("repeatCheck")))
+                assertNotNull(tag("diagnosisResult"))
+                assertEquals(stamp, checkNotNull(tag("checkTime")).config[SemanticsProperties.Text])
+                assertNotNull(tag("checkingDiagnosis"))
+                assertTrue(checkNotNull(tag("repeatCheck")).config.contains(SemanticsProperties.Disabled))
                 assertNull(tag("apply"))
             }
             if (name == "arabic") {

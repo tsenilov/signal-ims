@@ -333,10 +333,49 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
 
     fun refresh() = execute(null)
 
+    @Volatile private var resumeCheck: Job? = null
+
+    // Called only for a foreground return on the previous Wi-Fi. A real network
+    // switch is owned by wifiReturned(). A manual refresh never takes this path.
+    internal fun resumeOnWifi(network: android.net.Network, gapMs: Long) {
+        val before = data.value
+        if (!before.connected || before.busy || before.watching != null || before.searching ||
+            wifiPowerOff || !ImsEvents.visible) return
+        val known = identities
+        data.value = before.copy(busy = true)
+        resumeCheck = viewModelScope.launch {
+            val fallback: Boolean
+            try {
+                val verified = withContext(Dispatchers.IO) {
+                    try {
+                        app.verifyResume(network, gapMs, known, before.lines)
+                    } catch (e: CancellationException) { throw e }
+                      catch (_: Exception) { null }
+                }
+                if (!ImsEvents.visible || wifiPowerOff || known != identities ||
+                    !withContext(Dispatchers.IO) { runCatching { app.sameWifi(network) }.getOrDefault(false) })
+                    return@launch
+                fallback = verified == null || data.value.lines != before.lines
+                if (verified != null && !fallback) data.update { it.copy(lines = verified) }
+            } finally {
+                data.update { it.copy(busy = false) }
+            }
+            if (fallback) refresh()
+        }
+    }
+
+    internal fun pauseResumeCheck() {
+        resumeCheck?.cancel()
+    }
+
     // One foreground request on the selected line. Never initiate pairing,
     // modify the profile or replace editor state with a diagnostic result.
     internal suspend fun diagnose(id: Identity, online: Boolean, allowRecent: Boolean = false): Diagnosis? = withContext(Dispatchers.IO) {
         try {
+            if (online && allowRecent) {
+                resumeCheck?.join()
+                data.first { !it.busy }
+            }
             radioLock.withLock {
                 if (!id.stillActive { app.activeLines() }) return@withLock null
                 val state = data.value
@@ -441,6 +480,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     }
 
     internal fun stopObserving() {
+        pauseResumeCheck()
         ImsEvents.stop()
         poll?.cancel()
         ImsEvents.releaseListeners()
@@ -671,7 +711,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) != true)
             throw ControlError(localized(R.string.offline_read_only, "Для изменений нужен Wi-Fi"))
         val id = identities[subId]
-        if (id == null || id.slot != slot || id !in app.activeLines()) {
+        if (id == null || id.slot != slot || !sameSubscriptions(identities, app.activeLines())) {
             throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
         }
         return id

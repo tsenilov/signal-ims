@@ -453,4 +453,9 @@
     <string name="copy_ims">"Copiar mensaje para el operador"</string>
     <string name="copied_ims">"Copiado"</string>
     <string name="request_ims">"Hola, ¿pueden verificar si mi línea tiene activos IMS, VoLTE y VoWiFi? El teléfono no consigue registrarse en IMS."</string>
+    <string name="nr_in_profile">"Modos 5G del perfil SIM"</string>
+    <string name="nr_help">"NSA usa 5G junto con 4G. SA solo necesita 5G. El perfil de Android muestra los modos permitidos. La cobertura y VoNR dependen de la red y de tu tarifa."</string>
+    <string name="update_resume_help">"Android gestiona la actualización. Revisa las notificaciones. Si no puedes confirmar, cancela la instalación e inténtalo de nuevo."</string>
+    <string name="update_cannot_confirm">"No se pudo comprobar la instalación. Actualiza el estado."</string>
+    <string name="update_cancel_install">"Cancelar instalación"</string>
 </resources>

@@ -4,4 +4,6 @@
     <string name="diagnosis_last_wifi">آخر رفض لاتصال VoWiFi</string>
     <string name="diagnosis_show_codes">عرض رموز الشبكة</string>
     <string name="diagnosis_hide_codes">إخفاء رموز الشبكة</string>
+    <string name="diagnosis_just_now">الآن</string>
+    <string name="diagnosis_refresh">إعادة الفحص</string>
 </resources>

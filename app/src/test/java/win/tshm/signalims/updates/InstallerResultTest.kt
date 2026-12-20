@@ -66,4 +66,23 @@ class InstallerResultTest {
         finish()
         assertFalse(notices.activeNotifications.any { it.id == 406 })
     }
+
+    @Test fun staleIdAfterProcessRestartCannotBlockOrRepeatAnInstall() {
+        val prefs = app.getSharedPreferences("updates-v1", Context.MODE_PRIVATE)
+        prefs.edit().putInt("session", 750).commit()
+        Updater.init(app)
+        assertEquals(750, Updater.state.value.session)
+        kotlinx.coroutines.runBlocking { Updater.reconcile(app) }
+        assertNull(Updater.state.value.session)
+        assertFalse(prefs.contains("session"))
+        assertTrue(app.packageManager.packageInstaller.mySessions.isEmpty())
+    }
+
+    @Test fun staleCancellationCannotAffectReplacementSession() {
+        start()
+        request()
+        kotlinx.coroutines.runBlocking { Updater.reconcile(app, cancelId = 118) }
+        assertEquals(119, Updater.state.value.session)
+        finish()
+    }
 }

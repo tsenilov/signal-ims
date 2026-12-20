@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import win.tshm.signalims.BuildConfig
 import win.tshm.signalims.MainActivity
 import win.tshm.signalims.R
@@ -50,6 +51,7 @@ internal data class UpdateState(
     val automatic: Boolean = true,
     val hours: Long = 6L,
     val session: Int? = null,
+    val recovered: Boolean = false,
     val ready: Release? = null,
     val busy: Boolean = false,
     val progress: Int? = null,
@@ -71,7 +73,7 @@ internal object Updater {
 
     private var deferredConfirmation: Intent? = null
 
-    fun attach(host: (Intent) -> Boolean): () -> Unit {
+    @Synchronized fun attach(host: (Intent) -> Boolean): () -> Unit {
         confirmationHost = host
         deferredConfirmation?.let { action ->
             deferredConfirmation = null
@@ -94,7 +96,10 @@ internal object Updater {
         }
         cleanUpdates(java.io.File(app.cacheDir, "updates"), release?.filename)
         val failure = CheckResult.entries.firstOrNull { it.name == prefs.getString("failure", null) }
-        data.value = UpdateState(attempted = prefs.getLong("attempted", 0), failure = failure,
+        // Until PackageInstaller has been queried, a saved id blocks a
+        // second install. It is not by itself permission to cancel anything.
+        val savedId = prefs.getInt("session", -1).takeIf { it >= 0 }
+        data.value = UpdateState(session = savedId, attempted = prefs.getLong("attempted", 0), failure = failure,
             message = failure?.let { explanation(it) }, automatic = prefs.getBoolean("auto",true),
             hours = intervalHours(prefs.getLong("hours", 6L)),
             ready = release, last = prefs.getLong("githubLast",0))
@@ -185,6 +190,7 @@ internal object Updater {
         init(app)
         if (!lock.tryLock()) return@withContext CheckResult.BUSY
         try {
+            reconcileLocked(app)
             val settings = data.value
             if (onOpen && !settings.checkOnOpen(System.currentTimeMillis())) return@withContext CheckResult.OK
             if (!manual && !settings.due(System.currentTimeMillis()) &&
@@ -247,10 +253,58 @@ internal object Updater {
     // Never start a second installation from the same button while that session exists.
     internal fun pendingInstall(app: Context): Boolean {
         val id = app.options().getInt("session", -1)
-        if (id < 0) return false
+        return id >= 0 && activeSession(app, id)
+    }
+
+    private fun activeSession(app: Context, id: Int): Boolean {
         val session = app.packageManager.packageInstaller.getSessionInfo(id) ?: return false
         return matchingInstall(id, session.sessionId, session.installerPackageName, session.appPackageName,
             session.isCommitted)
+    }
+
+    // Serialize reconciliation with downloads and commits, including the
+    // short interval where the new id is durable but not yet committed.
+    suspend fun reconcile(context: Context, cancelId: Int? = null) = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        init(app)
+        lock.withLock { reconcileLocked(app, cancelId) }
+    }
+
+    private fun reconcileLocked(app: Context, cancelId: Int? = null) {
+        val prefs = app.options()
+        val id = prefs.getInt("session", -1)
+        if (id < 0 || (cancelId != null &&
+            (cancelId != id || data.value.session != id || !data.value.recovered))) return
+        try {
+            val pending = reconcileSession(id, cancelId,
+                active = { activeSession(app, it) },
+                abandon = { app.packageManager.packageInstaller.abandonSession(it) })
+            synchronized(this) {
+                if (prefs.getInt("session", -1) != id) return
+                if (pending) {
+                    data.update { it.copy(session = id, recovered = true,
+                        message = localized(R.string.update_resume_help,
+                            "Установка уже передана Android. Проверьте уведомления. Если подтверждение недоступно, отмените установку и повторите попытку.")) }
+                } else {
+                    // Android no longer has this committed installation.
+                    // Keep the verified APK available for a new explicit tap.
+                    prefs.edit().remove("session").apply()
+                    deferredConfirmation = null
+                    app.getSystemService(NotificationManager::class.java)?.cancel(NOTICE)
+                    data.update { it.copy(session = null, recovered = false, message =
+                        if (cancelId != null) localized(R.string.installer_installation_cancelled, "Установка отменена.")
+                        else null) }
+                }
+            }
+        } catch (_: RuntimeException) {
+            // An IPC failure is not proof of completion or cancellation.
+            synchronized(this) {
+                if (prefs.getInt("session", -1) == id) data.update {
+                    it.copy(session = id, recovered = true,
+                        message = localized(R.string.update_cannot_confirm, "Не удалось проверить установку. Проверьте ещё раз."))
+                }
+            }
+        }
     }
 
     // Only UI button handlers call this. A worker cannot install a downloaded release.
@@ -323,7 +377,7 @@ internal object Updater {
         }
     }
 
-    fun result(app: Context, id: Int, status: Int, action: Intent?) {
+    @Synchronized fun result(app: Context, id: Int, status: Int, action: Intent?) {
         init(app)
         if (id < 0 || app.options().getInt("session", -1) != id) return
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION && action != null) {
@@ -346,7 +400,7 @@ internal object Updater {
             PackageInstaller.STATUS_FAILURE_STORAGE -> localized(R.string.installer_not_enough_space_to_update, "Для обновления не хватает места.")
             else -> localized(R.string.installer_android_did_not_finish_installing_check, "Android не завершил установку. Проверьте обновления.")
         }
-        data.update { it.copy(session = null, message = message) }
+        data.update { it.copy(session = null, recovered = false, message = message) }
     }
 
     private suspend fun commit(app: Context, release: Release) {
@@ -370,12 +424,12 @@ internal object Updater {
                 check(app.options().edit().putInt("session", id).commit())
                 app.getSystemService(NotificationManager::class.java)?.cancel(NOTICE)
                 job.ensureActive()
-                data.update { it.copy(session = id, message = localized(R.string.installer_installing_1, "Установка ${release.version}…", release.version)) }
+                data.update { it.copy(session = id, recovered = false, message = localized(R.string.installer_installing_1, "Установка ${release.version}…", release.version)) }
                 job.ensureActive()
                 session.commit(result.intentSender)
             }
         } catch (e: Exception) {
-            data.update { it.copy(session = null) }
+            data.update { it.copy(session = null, recovered = false) }
             app.options().edit().remove("session").apply()
             runCatching { installer.abandonSession(id) }
             throw e

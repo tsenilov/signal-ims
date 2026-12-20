@@ -86,6 +86,7 @@ internal data class SimSummary(
     val options: Map<win.tshm.signalims.control.Option, String> = emptyMap(),
     val operator: Operator? = null,
     val identity: Identity? = null,
+    val nr: NrPolicy = NrPolicy.Unknown,
 ) {
     val name get() = operator?.let {
         if (win.tshm.signalims.appLanguage() == "ru") it.russian else it.international
@@ -158,7 +159,6 @@ private fun ConnectivityManager.wifiChanges() = callbackFlow<Network?> {
 @Composable
 internal fun MySims(
     controller: ImsController,
-    onRefresh: (manual: Boolean) -> Unit,
     requested: Boolean,
     onRequestFinished: () -> Unit,
     onPermissionSettings: () -> Unit,
@@ -166,9 +166,10 @@ internal fun MySims(
 ) {
     val context = LocalContext.current
     val control by controller.state.collectAsStateWithLifecycle()
-    val refresh by rememberUpdatedState(onRefresh)
-    var reattach by remember { mutableStateOf(false) }
-    var refreshedAt by remember { mutableStateOf<Long?>(null) }
+    var wifi by remember { mutableStateOf<WifiPhase?>(null) }
+    var previousWifi by remember { mutableStateOf<Network?>(null) }
+    var pausedAt by remember { mutableStateOf<Long?>(null) }
+    val accessRequested by rememberUpdatedState(requested)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var visible by remember(lifecycle) { mutableStateOf(false) }
     var resumed by remember(lifecycle) { mutableStateOf(false) }
@@ -188,16 +189,22 @@ internal fun MySims(
                 }
                 Lifecycle.Event.ON_STOP -> {
                     visible = false
-                    reattach = true
                     controller.stopObserving()
                 }
                 Lifecycle.Event.ON_RESUME -> {
+                    val since = pausedAt
+                    val network = previousWifi
+                    pausedAt = null
+                    if (accessRequested && network != null && since != null && wifi == WifiPhase.ONLINE)
+                        controller.resumeOnWifi(network, android.os.SystemClock.elapsedRealtime() - since)
                     foregroundSince = monotonicMs()
                     resumed = true
                     // Pause and resume may occur between two Compose frames.
                     revision++
                 }
                 Lifecycle.Event.ON_PAUSE -> {
+                    pausedAt = android.os.SystemClock.elapsedRealtime()
+                    controller.pauseResumeCheck()
                     session = null
                     resumed = false
                 }
@@ -210,8 +217,6 @@ internal fun MySims(
             if (visible) controller.stopObserving()
         }
     }
-    var wifi by remember { mutableStateOf<WifiPhase?>(null) }
-    var previousWifi by remember { mutableStateOf<Network?>(null) }
     var powerOff by remember { mutableStateOf(false) }
     // A default-network callback can arrive seconds after Wi-Fi starts turning off.
     // The broadcast can only lock editing. Unlocking still requires a real network.
@@ -371,12 +376,13 @@ internal fun MySims(
     }
 
     val currentSim by rememberUpdatedState(sim)
-    LaunchedEffect(resumed, requested, controller, powerOff) {
+    LaunchedEffect(resumed, requested, controller, powerOff, foregroundSince) {
         if (!resumed || !requested || powerOff) return@LaunchedEffect
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return@LaunchedEffect
         cm.wifiChanges().onEach { network ->
             // Lock the screen before waiting for a previous shell read to finish.
             if (network == null) {
+                controller.pauseResumeCheck()
                 session?.network(WifiPhase.OFFLINE, monotonicMs())
                 previousWifi = null
                 wifi = WifiPhase.OFFLINE
@@ -386,23 +392,23 @@ internal fun MySims(
             }
         }.collectLatest { network ->
             if (network == null || controller.wifiPowerOff) return@collectLatest
+            val initial = previousWifi == null && wifi == null
             val returned = wifi == WifiPhase.OFFLINE || wifi == WifiPhase.CHECKING ||
                 (previousWifi != null && previousWifi != network)
             previousWifi = network
             if (returned) {
+                controller.pauseResumeCheck()
                 wifi = WifiPhase.CHECKING
                 delay(1200)
                 controller.wifiReturned()
-            } else if (refreshedAt != foregroundSince) refresh(reattach)
-            reattach = false
-            refreshedAt = foregroundSince
+            } else if (initial && controller.state.value.connected) controller.refresh()
             if (controller.wifiPowerOff) return@collectLatest
             session?.network(WifiPhase.ONLINE, monotonicMs())
             wifi = WifiPhase.ONLINE
             if (returned) currentSim?.let { controller.followWifi(it.subId, true) }
         }
     }
-    val reload = { revision++; if (wifi != WifiPhase.OFFLINE) refresh(true) }
+    val reload = { revision++; if (wifi != WifiPhase.OFFLINE) controller.refresh() }
     val local = reading?.takeIf { it.id == identity && wifi == WifiPhase.OFFLINE }
 
     // Give the modem a chance to register on LTE before suggesting Wi-Fi.
@@ -441,7 +447,7 @@ internal fun MySims(
             val status = LineState(sim.slot, null, null, null)
             val live = if (wifi == WifiPhase.ONLINE) status.withEvent(identity, event, reading)
                 else status.offline(local ?: cell)
-            DiagnosisPage(sim.name, identity, controller, wifi == WifiPhase.ONLINE, live) { diagnose = false }
+            DiagnosisPage(sim.name, identity, controller, wifi == WifiPhase.ONLINE, live, nr = sim.nr) { diagnose = false }
             return
         }
     }

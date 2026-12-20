@@ -4,4 +4,6 @@
     <string name="diagnosis_last_wifi">VoWiFi қосылымының соңғы қабылданбауы</string>
     <string name="diagnosis_show_codes">Желі кодтарын көрсету</string>
     <string name="diagnosis_hide_codes">Желі кодтарын жасыру</string>
+    <string name="diagnosis_just_now">жаңа ғана</string>
+    <string name="diagnosis_refresh">Қайта тексеру</string>
 </resources>

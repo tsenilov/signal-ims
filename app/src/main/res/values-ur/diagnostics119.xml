@@ -4,4 +4,6 @@
     <string name="diagnosis_last_wifi">VoWiFi کنکشن آخری بار مسترد ہوا</string>
     <string name="diagnosis_show_codes">نیٹ ورک کے کوڈ دکھائیں</string>
     <string name="diagnosis_hide_codes">نیٹ ورک کے کوڈ چھپائیں</string>
+    <string name="diagnosis_just_now">ابھی</string>
+    <string name="diagnosis_refresh">دوبارہ چیک کریں</string>
 </resources>

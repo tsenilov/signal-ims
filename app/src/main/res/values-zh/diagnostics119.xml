@@ -4,4 +4,6 @@
     <string name="diagnosis_last_wifi">上次 VoWiFi 连接被拒绝</string>
     <string name="diagnosis_show_codes">显示网络代码</string>
     <string name="diagnosis_hide_codes">隐藏网络代码</string>
+    <string name="diagnosis_just_now">刚刚</string>
+    <string name="diagnosis_refresh">重新检查</string>
 </resources>

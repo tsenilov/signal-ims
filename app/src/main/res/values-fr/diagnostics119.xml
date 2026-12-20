@@ -4,4 +4,6 @@
     <string name="diagnosis_last_wifi">Dernier refus VoWiFi</string>
     <string name="diagnosis_show_codes">Afficher les codes réseau</string>
     <string name="diagnosis_hide_codes">Masquer les codes réseau</string>
+    <string name="diagnosis_just_now">à l’instant</string>
+    <string name="diagnosis_refresh">Revérifier</string>
 </resources>

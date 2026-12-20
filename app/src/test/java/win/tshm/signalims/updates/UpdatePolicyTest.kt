@@ -145,4 +145,21 @@ class UpdatePolicyTest {
             assertEquals(keep.toSet(), dir.list()!!.toSet())
         } finally { dir.deleteRecursively() }
     }
+
+    @Test fun resumeNeverCancelsOrStartsAnInstallation() {
+        assertTrue(reconcileSession(33, null, { it == 33 }) { fail() })
+        assertTrue(reconcileSession(33, 32, { it == 33 }) { fail() })
+        assertFalse(reconcileSession(33, 33, { false }) { fail() })
+        assertFalse(reconcileSession(-1, -1, { fail(); false }) { fail() })
+    }
+
+    @Test fun explicitCancellationAwaitsActualRemoval() {
+        val abandoned = mutableListOf<Int>()
+        assertTrue(reconcileSession(33, 33, { true }) { abandoned.add(it) })
+        assertFalse(reconcileSession(34, 34, { it !in abandoned }) { abandoned.add(it) })
+        assertEquals(listOf(33, 34), abandoned)
+        assertThrows(SecurityException::class.java) {
+            reconcileSession(34, 34, { throw SecurityException() }) { fail() }
+        }
+    }
 }

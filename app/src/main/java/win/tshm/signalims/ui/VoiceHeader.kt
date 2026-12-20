@@ -28,8 +28,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import win.tshm.signalims.control.LineState
 import win.tshm.signalims.control.NO_WIFI
@@ -109,7 +107,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
     val t = MaterialTheme.typography
     val voice = line.voiceSnapshot()
     val paused = line.blocked == NO_WIFI && !line.offlineLive
-    val time = line.checkedAt?.let { sampleTime(it) }
+    val checkedAt = line.checkedAt
     val ready = !checking && !paused && voice.confirmedVoice != 0
     // Keep stale routes masked even when Android never finishes a transition.
     val progress = checking || resolving || refreshing || watching
@@ -164,8 +162,9 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                 Text(title, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = t.titleMedium)
                 val detail = when {
                     expired && (checking || resolving) -> localized(R.string.device_android_could_not_query_ims_refresh, "Android не выполнил запрос IMS. Обновите состояние.")
-                    checking -> if (time == null) localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
-                        else localized(R.string.update_last_check, "Последняя проверка ") + time
+                    (checking || paused || line.registered == null) && checkedAt != null ->
+                        localized(R.string.update_last_check, "Последняя проверка ").trimEnd()
+                    checking -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
                     paused -> localized(R.string.offline_no_ims, "Нет данных IMS. Сначала откройте приложение с Wi-Fi.")
                     resolving -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
                     ready -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
@@ -185,20 +184,8 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     line.availableVoice == 0 && sim.profile.bothVoiceBlocked() -> localized(R.string.voice_calls_blocked_by_profile, "Звонки отключены в профиле")
                     else -> localized(R.string.voice_check_service_availability, "Проверьте доступность услуг")
                 }
-                val caption = when {
-                    checking || resolving || time == null || watching -> detail
-                    paused || line.registered == null -> localized(R.string.update_last_check, "Последняя проверка ") + time
-                    findings.any -> detail
-                    compact -> "$detail\n$time"
-                    else -> "$detail · $time"
-                }
-                val timeStyle = SpanStyle(color = LocalContentColor.current.copy(alpha = .78f),
-                    fontSize = t.bodySmall.fontSize)
-                Text(buildAnnotatedString {
-                    append(caption)
-                    if (time != null && caption.endsWith(time))
-                        addStyle(timeStyle, caption.length - time.length, caption.length)
-                }, style = t.bodyMedium)
+                Text(detail, style = t.bodyMedium)
+                if (checkedAt != null) CheckTime(checkedAt)
             }
             val help = if (paused) localized(R.string.offline_no_ims,
                 "Нет данных IMS. Сначала откройте приложение с Wi-Fi.") + "\n\n" + IMS_HELP else IMS_HELP

@@ -453,4 +453,9 @@
     <string name="copy_ims">"Скапіяваць зварот да аператара"</string>
     <string name="copied_ims">"Скапіявана"</string>
     <string name="request_ims">"Добры дзень! Праверце, калі ласка, ці падключаны IMS, VoLTE і VoWiFi для майго нумара. Тэлефон не рэгіструецца ў IMS."</string>
+    <string name="nr_in_profile">"Рэжымы 5G у профілі SIM"</string>
+    <string name="nr_help">"NSA выкарыстоўвае 5G разам з 4G. Для SA дастаткова 5G. У профілі Android паказаны дазволеныя рэжымы. Пакрыццё і VoNR залежаць ад сеткі і тарыфу."</string>
+    <string name="update_resume_help">"Android ужо ўсталёўвае абнаўленне. Праверце апавяшчэнні. Калі пацвердзіць не атрымліваецца, скасуйце ўсталяванне і паўтарыце спробу."</string>
+    <string name="update_cannot_confirm">"Не ўдалося праверыць усталяванне. Абнавіце стан."</string>
+    <string name="update_cancel_install">"Скасаваць усталяванне"</string>
 </resources>

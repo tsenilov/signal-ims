@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
@@ -80,6 +81,7 @@ internal fun eventCommand(key: String): String {
 // only selects an existing stream. No shell is opened by select() or stop().
 internal object ImsEvents {
     private val data = MutableStateFlow<LiveIms?>(null)
+    private val revision = MutableStateFlow(0L)
     val latest = data.asStateFlow()
     private val listeners = mutableMapOf<Identity, Listener>()
     private val retired = mutableListOf<Listener>()
@@ -121,10 +123,31 @@ internal object ImsEvents {
     fun selected(id: Identity) = visible && selected == id
     fun accepts(id: Identity?) = id != null && visible
 
+    // Observe all subscriptions without selecting another tab or polling a modem.
+    // A listener kept during a very fast stop/start needs a post-stop event too.
+    @Synchronized fun current(ids: Set<Identity>): Map<Identity, LiveIms>? {
+        if (!visible || ids.isEmpty() || listeners.keys != ids) return null
+        val result = mutableMapOf<Identity, LiveIms>()
+        for (id in ids) {
+            val listener = listeners[id]?.takeIf { it.enabled } ?: return null
+            val event = listener.last?.takeIf { it.order > stoppedAt } ?: return null
+            if (event.registered == null || (event.registered && event.voice == null)) return null
+            result[id] = event
+        }
+        return result
+    }
+
+    suspend fun currentOrAwait(ids: Set<Identity>): Map<Identity, LiveIms>? =
+        kotlinx.coroutines.withTimeoutOrNull(900L) {
+            revision.first { current(ids) != null }
+            current(ids)
+        }
+
     @Synchronized private fun publish(source: Listener) {
         if (!visible || listeners[source.id] !== source || !source.enabled) return
         val stamp = VoiceStamp()
         source.last = LiveIms(source.id, source.registered, source.bearer, source.voice, stamp.at, stamp.order)
+        revision.value = stamp.order
         if (selected == source.id) data.value = source.last
     }
 

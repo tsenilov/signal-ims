@@ -453,4 +453,9 @@
     <string name="copy_ims">"آپریٹر کے لیے پیغام کاپی کریں"</string>
     <string name="copied_ims">"کاپی ہو گیا"</string>
     <string name="request_ims">"سلام، براہ کرم دیکھیں کہ میرے نمبر پر IMS، VoLTE اور VoWiFi فعال ہیں یا نہیں۔ میرا فون IMS پر رجسٹر نہیں ہو رہا۔"</string>
+    <string name="nr_in_profile">"سم پروفائل میں 5G موڈ"</string>
+    <string name="nr_help">"NSA میں 5G کے ساتھ 4G استعمال ہوتا ہے۔ SA کے لیے صرف 5G چاہیے۔ Android پروفائل میں اجازت یافتہ موڈ دکھائے جاتے ہیں۔ کوریج اور VoNR کا انحصار نیٹ ورک اور پیکیج پر ہے۔"</string>
+    <string name="update_resume_help">"Android اپ ڈیٹ انسٹال کر رہا ہے۔ اطلاعات دیکھیں۔ اگر تصدیق نہیں کر سکتے تو انسٹالیشن منسوخ کر کے دوبارہ کوشش کریں۔"</string>
+    <string name="update_cannot_confirm">"انسٹالیشن کی تصدیق نہ ہو سکی۔ حالت ریفریش کریں۔"</string>
+    <string name="update_cancel_install">"انسٹالیشن منسوخ کریں"</string>
 </resources>

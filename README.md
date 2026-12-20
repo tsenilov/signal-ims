@@ -6,7 +6,7 @@
 
 <p align="center">Check IMS registration and manage voice calling on each SIM.<br>Built for Android in Kotlin and Jetpack Compose. No root or Shizuku required.</p>
 
-<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.9</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
+<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.10</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
 
 <p align="center">Tested on Google Pixel 11 Pro XL and Google Pixel 10 Pro XL.</p>
 
@@ -39,7 +39,7 @@ Tap **Run diagnostics** below the IMS card to check SIM policy, Android calling 
 
 If IMS does not register, signal-ims can show when the current LTE network reports no voice support or a recent Wi-Fi calling attempt returned `IWLAN_USER_UNKNOWN`. It filters Android diagnostics on the phone for the selected SIM. These hints are temporary. They do not prove that the SIM needs replacing. Ask your carrier to check both services for your number.
 
-Diagnostics can immediately reuse a complete result from the last 10 minutes for the same SIM when there are no newer IMS events. The original timestamp stays visible. Tap refresh for a new check. Network codes are available on demand. Details shows the LTE check time and the last known Wi-Fi calling rejection within 24 hours when Android still has the event. Samples are marked stale after 10 minutes. Copy message for carrier puts a message on the clipboard without phone numbers or SIM identifiers. Nothing is sent. Restart IMS remains under Connection and diagnostics.
+Diagnostics can immediately reuse a complete result from the last 10 minutes for the same SIM when there are no newer IMS events. The original timestamp stays visible. The card shows how old the result is. Tap **Check again** to refresh. The previous result stays visible while checking the same SIM on the same network. Network codes are available on demand. Diagnostics shows the LTE check time and the last known Wi-Fi calling rejection within 24 hours when Android still has the event. Samples are marked stale after 10 minutes. Copy message for carrier puts a message on the clipboard without phone numbers or SIM identifiers. Nothing is sent. Restart IMS remains under Connection and diagnostics.
 
 Tap the **IMS card** to see the last ten switches for this SIM, even offline. While the app is open, it can record confirmed switches without debugging if Android continues to deliver IMS events. Bars show measured time, split into Wi-Fi connection and voice confirmation when both are known. The mean, minimum and maximum for each direction cover only voice confirmation and exclude unknown times (—). You can undo a clear for eight seconds.
 
@@ -63,11 +63,17 @@ In **Updates**, choose 6, 12 or 24 hours between automatic Wi-Fi checks. Disable
 - **Limit access.** Wireless debugging gives the paired client elevated shell access. Use a trusted network. To revoke access, forget the pairing in Android and turn off wireless debugging. This also prevents unattended reapplication.
 - **Keep data local.** The app discovers debugging services on the local network and connects to the phone itself. It stores the pairing identity and recovery state locally. There is no analytics SDK. Update checks contact GitHub Releases and its download service over HTTPS. They send no SIM details or pairing credentials.
 
+## 5G modes and returning to the app
+
+Open diagnostics to see **5G modes in the SIM profile**. Android can allow NSA (uses 4G alongside 5G), SA (standalone 5G), both or neither. Unknown means the policy could not be determined. This check is read-only. Actual coverage and VoNR depend on your device, network and plan.
+
+When you return within 30 seconds on the same Wi-Fi network, the app checks active SIMs, service availability and IMS status. If Android confirms readings for every SIM and the results are at most two minutes old, the app can skip reconnecting to ADB. Otherwise it runs a full check.
+
 ## Updates
 
 Download the APK from [GitHub Releases](https://github.com/tsenilov/signal-ims/releases/latest). In **⋮ → Updates**, choose automatic downloads or tap **Check now** over Wi-Fi. The default schedule is every six hours on unmetered connections. Checks can also run on launch when due. **What’s new** opens the release notes.
 
-The app checks the size, SHA-256, package, version and signing certificate. With automatic downloads enabled, opening Updates checks unmetered Wi-Fi if no check has run in the last minute and no file is ready. Once the file is ready, tap **Update to …** on the home screen. Installation waits up to 15 seconds for a SIM operation. Cancel or leave the app to stop preparation before Android takes over. The app checks GitHub again and stops if the release has changed or been withdrawn. Android may ask for permission or confirmation. No GitHub account is required.
+The app checks the size, SHA-256, package, version and signing certificate. With automatic downloads enabled, opening Updates checks unmetered Wi-Fi if no check has run in the last minute and no file is ready. Once the file is ready, tap **Update to …** on the home screen. Installation waits up to 15 seconds for a SIM operation. Cancel or leave the app to stop preparation before Android takes over. The app checks GitHub again and stops if the release has changed or been withdrawn. Android may ask for permission or confirmation. If Android is still installing after the app restarts, open Updates to check the status. If confirmation is unavailable, you can cancel the pending installation and retry. No GitHub account is required.
 
 ## Build
 

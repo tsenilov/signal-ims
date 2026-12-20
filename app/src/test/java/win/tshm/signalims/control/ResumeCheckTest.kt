@@ -1,0 +1,56 @@
+package win.tshm.signalims.control
+
+import android.telephony.TelephonyManager
+import org.junit.Assert.*
+import org.junit.Test
+
+class ResumeCheckTest {
+    private val first = Identity(7, 0, 100, false)
+    private val second = Identity(8, 1, 200, true)
+    private val active = listOf(first, second)
+    private val known = active.associateBy { it.subId }
+    private val rejected = LineState(0, true, true, false, availableVoice = 3, confirmedPolicy = 3,
+        checkedAt = 1_000L, voiceElapsed = 900L, voiceOrder = 8, findings = NetworkFindings(true))
+    private val accepted = rejected.copy(slot = 1, registered = true, wifiVoice = true,
+        findings = NetworkFindings(), voiceOrder = 9)
+    private val lines = mapOf(7 to rejected, 8 to accepted)
+    private val wifi = LiveIms(second, true, Bearer.WIFI, true, 2500L, 10)
+
+    @Test fun requiresTheWholeSameSetOfSubscriptions() {
+        assertTrue(mayResume(30_000L, 121_000L, known, active.reversed(), lines))
+        for (ids in listOf(emptyList(), listOf(first), listOf(first, first),
+            listOf(first, second.copy(embedded = false)), listOf(first, second.copy(carrier = 42)),
+            listOf(first, second.copy(subId = 9)), listOf(first, second.copy(slot = 0))))
+            assertFalse(mayResume(1L, 2000L, known, ids, lines))
+        assertFalse(mayResume(1L, 2000L, known, active, lines - 8))
+    }
+
+    @Test fun bothReadingsMustBeFreshAndComplete() {
+        assertFalse(mayResume(-1L, 2000L, known, active, lines))
+        assertFalse(mayResume(30_001L, 2000L, known, active, lines))
+        assertFalse(mayResume(0L, 121_001L, known, active, lines))
+        assertFalse(mayResume(0L, 999L, known, active, lines))
+        for (bad in listOf(accepted.copy(registered = null), accepted.copy(volte = null),
+            accepted.copy(confirmedPolicy = null), accepted.copy(confirmedPolicy = 1),
+            accepted.copy(profilePending = true), accepted.copy(blocked = NO_WIFI),
+            accepted.copy(conflict = true), accepted.copy(pending = true)))
+            assertFalse(mayResume(1L, 2000L, known, active, lines + (8 to bad)))
+    }
+
+    @Test fun onlyMatchingRegistrationAndTransportCanConfirmASample() {
+        val confirmed = requireNotNull(accepted.confirmResume(second, wifi, 0, 3))
+        assertEquals(accepted.copy(voiceOrder = 10L), confirmed)
+        assertNull(accepted.confirmResume(second, wifi, 0, null))
+        assertNull(accepted.confirmResume(second, wifi, 0, 1))
+        assertNull(accepted.confirmResume(second, wifi.copy(identity = first), 0, 3))
+        assertNull(accepted.confirmResume(second, wifi.copy(registered = false), 0, 3))
+        assertNull(accepted.confirmResume(second, wifi.copy(voice = null), 0, 3))
+        val mobile = wifi.copy(bearer = Bearer.CELL)
+        val lte = accepted.copy(lteVoice = true, wifiVoice = false)
+        assertNull(lte.confirmResume(second, mobile, 0, 3))
+        assertNull(lte.confirmResume(second, mobile, TelephonyManager.NETWORK_TYPE_NR, 3))
+        assertNotNull(lte.confirmResume(second, mobile, TelephonyManager.NETWORK_TYPE_LTE, 3))
+        val refusal = LiveIms(first, false, null, null, 2000L, 11)
+        assertEquals(rejected.copy(voiceOrder = 11L), rejected.confirmResume(first, refusal, 0, 3))
+    }
+}

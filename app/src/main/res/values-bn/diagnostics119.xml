@@ -4,4 +4,6 @@
     <string name="diagnosis_last_wifi">সর্বশেষ VoWiFi সংযোগ প্রত্যাখ্যান</string>
     <string name="diagnosis_show_codes">নেটওয়ার্ক কোড দেখান</string>
     <string name="diagnosis_hide_codes">নেটওয়ার্ক কোড লুকান</string>
+    <string name="diagnosis_just_now">এইমাত্র</string>
+    <string name="diagnosis_refresh">আবার যাচাই করুন</string>
 </resources>

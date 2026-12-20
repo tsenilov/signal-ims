@@ -4,4 +4,6 @@
     <string name="diagnosis_last_wifi">Апошняя адмова VoWiFi</string>
     <string name="diagnosis_show_codes">Паказаць коды сеткі</string>
     <string name="diagnosis_hide_codes">Схаваць коды сеткі</string>
+    <string name="diagnosis_just_now">толькі што</string>
+    <string name="diagnosis_refresh">Праверыць зноў</string>
 </resources>

@@ -4,4 +4,6 @@
     <string name="diagnosis_last_wifi">Last VoWiFi rejection</string>
     <string name="diagnosis_show_codes">Show network codes</string>
     <string name="diagnosis_hide_codes">Hide network codes</string>
+    <string name="diagnosis_just_now">just now</string>
+    <string name="diagnosis_refresh">Check again</string>
 </resources>

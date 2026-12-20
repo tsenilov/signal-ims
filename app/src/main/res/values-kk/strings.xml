@@ -453,4 +453,9 @@
     <string name="copy_ims">"Операторға өтінішті көшіру"</string>
     <string name="copied_ims">"Көшірілді"</string>
     <string name="request_ims">"Сәлеметсіз бе! Нөміріме IMS, VoLTE және VoWiFi қосылғанын тексеріп беріңізші. Телефон IMS желісіне тіркелмейді."</string>
+    <string name="nr_in_profile">"SIM профиліндегі 5G режимдері"</string>
+    <string name="nr_help">"NSA режимінде 5G және 4G бірге қолданылады. SA режиміне тек 5G қажет. Android профилі рұқсат етілген режимдерді көрсетеді. Қамту аймағы мен VoNR желіге және тарифке байланысты."</string>
+    <string name="update_resume_help">"Жаңартуды Android орнатып жатыр. Хабарландыруларды тексеріңіз. Растау мүмкін болмаса, орнатудан бас тартып, әрекетті қайталаңыз."</string>
+    <string name="update_cannot_confirm">"Орнатуды тексеру мүмкін болмады. Күйді жаңартыңыз."</string>
+    <string name="update_cancel_install">"Орнатудан бас тарту"</string>
 </resources>
