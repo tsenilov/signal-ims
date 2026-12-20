@@ -6,7 +6,7 @@
 
 <p align="center">Check IMS registration and manage voice calling on each SIM.<br>Built for Android in Kotlin and Jetpack Compose. No root or Shizuku required.</p>
 
-<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.6</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
+<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.7</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
 
 <p align="center">
   <img src="docs/media/wifi-en.png" width="31%" alt="Wi-Fi calling available with the VoWiFi row highlighted">

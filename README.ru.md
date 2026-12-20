@@ -6,7 +6,7 @@
 
 <p align="center">Смотрите статус IMS и настраивайте звонки для каждой SIM.<br>Приложение для Android на Kotlin и Jetpack Compose. Работает без root и Shizuku.</p>
 
-<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Скачать 0.11.6</strong></a>　·　Android 12+　·　13 языков　·　<a href="#сборка">Сборка из исходников</a></p>
+<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Скачать 0.11.7</strong></a>　·　Android 12+　·　13 языков　·　<a href="#сборка">Сборка из исходников</a></p>
 
 <p align="center">
   <img src="docs/media/wifi-ru.png" width="31%" alt="Звонки по Wi-Fi доступны, строка VoWiFi выделена">
