@@ -416,7 +416,10 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                         else -> localized(R.string.editor_do_not_reapply, "Не применять повторно")
                     }, keep && !settingsOnly, edit && !settingsOnly, help = { PERSIST_HELP }) { keep = it }
                 } else AutoRestore(sim, line, busy || line.blocked == NO_WIFI, controller)
-                if (line.autoRestore) sim.identity?.let { LastRestore(it) }
+                if (line.autoRestore) {
+                    RestoreNotifications()
+                    sim.identity?.let { LastRestore(it) }
+                }
             }
             if (!line.externalProfile) Row(Modifier.fillMaxWidth().testTag("presets")
                 .clickable(enabled = !busy && !waiting) { returnOffset = scroll.value; presets = true }

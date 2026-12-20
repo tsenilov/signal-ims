@@ -7,4 +7,6 @@
     <string name="cap_video_help">Apakah Android melaporkan bahwa panggilan video melalui IMS tersedia di jaringan saat ini.</string>
     <string name="cap_sms">SMS melalui IMS</string>
     <string name="cap_sms_help">Apakah Android melaporkan bahwa SMS melalui IMS tersedia. Pengiriman pesan tidak diuji.</string>
+    <string name="carrier_voice_limit">Ketentuan operator tidak mencakup VoLTE dan VoWiFi. Lihat diagnostik untuk detailnya.</string>
+    <string name="restore_silent">Notifikasi nonaktif. Hasil pemulihan akan muncul di sini.</string>
 </resources>

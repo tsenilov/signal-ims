@@ -57,15 +57,28 @@ internal class BootPlan(private val app: Context) {
     }
     fun set(id: Identity, enable: Boolean, paused: Boolean = false) {
         val updated = if (enable) members() + id.fileName else members() - id.fileName
-        val editor = prefs.edit().putStringSet("members", updated).remove("result")
+        val editor = prefs.edit().putStringSet("members", updated).remove("result").remove("system_" + id.fileName)
         if (paused) editor.putBoolean("paused_" + id.fileName, true) else editor.remove("paused_" + id.fileName)
         // A new manual decision takes precedence over delayed work for this boot.
         if (enable) editor.putInt(id.fileName, boot()) else editor.remove(id.fileName)
         if (!editor.commit()) throw ControlError(localized(R.string.boot_could_not_save_your_restore_preference, "Не удалось сохранить выбор автоприменения."))
     }
     fun due(boot: Int) = members().filter { prefs.getInt(it, -1) != boot }.toSet()
-    fun mark(id: Identity, boot: Int) {
-        check(prefs.edit().putInt(id.fileName, boot).commit())
+    // Commit the attempt and its provisional outcome together. Death during IPC
+    // must neither expose a previous boot's success nor permit another write.
+    fun mark(id: Identity, boot: Int, notice: Notice = Notice(NoticeKind.UNVERIFIED)) {
+        check(prefs.edit().putInt(id.fileName, boot)
+            .putInt("system_" + id.fileName, if (notice.kind == NoticeKind.SYSTEM_RESTORED) boot else -1)
+            .putString("history_" + id.fileName, "${System.currentTimeMillis()}|${notice.encode()}").commit())
+    }
+
+    fun confirmSystemProfiles(generation: Int, active: List<Identity>, restored: (Identity) -> Boolean): List<Notice> {
+        val wanted = due(generation)
+        return active.distinct().filter { it.fileName in wanted && restored(it) }.map { id ->
+            val notice = Notice(NoticeKind.SYSTEM_RESTORED)
+            mark(id, generation, notice)
+            notice.copy(slot = id.slot + 1)
+        }
     }
     fun lastResult() = prefs.getString("result", null)?.takeIf { prefs.getInt("resultBoot", -1) == boot() }
         ?.lines()?.mapNotNull { Notice.decode(it)?.render() }?.takeIf { it.isNotEmpty() }?.joinToString("\n")
@@ -94,8 +107,19 @@ internal class BootPlan(private val app: Context) {
         notices.singleOrNull()?.takeIf { it.slot == null }?.let { notice ->
             affected.forEach { rememberResult(it, notice) }
         }
-        val text = notices.joinToString("\n") { it.render() }
-        prefs.edit().putString("result", notices.joinToString("\n") { it.encode() }).putInt("resultBoot", boot()).apply()
+        // Limit a shared failure to the SIMs that still need work. Include
+        // successes that Android supplied on an earlier retry of this boot.
+        val current = runCatching { app.activeLines() }.getOrDefault(emptyList())
+        val scope = current.filter { it.fileName in affected }
+        val lines = if (notices.size == 1 && notices.first().slot == null && scope.size == affected.size &&
+            scope.isNotEmpty() && members().size > 1) scope.map { notices.first().copy(slot = it.slot + 1) }
+            else notices.toList()
+        val previous = current.filter { enabled(it) && prefs.getInt("system_" + it.fileName, -1) == boot() &&
+            lines.none { report -> report.slot == it.slot + 1 } }
+        val summary = (lines + previous.map { Notice(NoticeKind.SYSTEM_RESTORED, it.slot + 1) })
+            .sortedBy { it.slot ?: Int.MAX_VALUE }
+        val text = summary.joinToString("\n") { it.render() }
+        prefs.edit().putString("result", summary.joinToString("\n") { it.encode() }).putInt("resultBoot", boot()).apply()
         if (Build.VERSION.SDK_INT >= 33 &&
             app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = app.getSystemService(NotificationManager::class.java) ?: return
@@ -238,11 +262,12 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
         try {
             val done = radioLock.withLock {
                 val wanted = plan.due(generation)
-                val lines = app.activeLines().filter { it.fileName in wanted }
-                if (wanted.isNotEmpty() && lines.size == wanted.size &&
-                    lines.all { runCatching { alreadyRestored(it) }.getOrDefault(false) }) {
-                    lines.forEach { plan.mark(it, generation) }
-                    plan.report(Notice(NoticeKind.SYSTEM_RESTORED), affected = wanted)
+                if (wanted.isEmpty()) return@withLock true
+                val restored = plan.confirmSystemProfiles(generation, app.activeLines()) {
+                    runCatching { alreadyRestored(it) }.getOrDefault(false)
+                }
+                if (plan.due(generation).isEmpty()) {
+                    plan.report(*restored.toTypedArray(), affected = emptySet())
                     true
                 } else false
             }
@@ -295,7 +320,7 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             if (early != null) return@withContext early
             // Release the radio lock while the modem settles. Recheck that the user
             // has not edited the line or disabled recovery in the meantime.
-            if (verified.values.any { it.restart }) delay(20_000)
+            if (verified.values.any { it.restart }) delay(30_000)
             fun status(id: Identity, outcome: BootRecovery.Outcome): ReadbackLine {
                 val unchanged = try {
                     plan.enabled(id) && ProfileFile(app, id).load() == outcome.profile &&
@@ -312,7 +337,7 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             var pending = verified.toMap()
             for (pass in 0..1) {
                 if (pending.isEmpty()) break
-                if (pass == 1) delay(10_000)
+                if (pass == 1) delay(5_000)
                 pending = radioLock.withLock {
                     if (plan.boot() != generation) return@withContext Result.success()
                     readBootPass(pending, messages, ::status) { consume ->
@@ -343,7 +368,9 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             throw cancelled
         } catch (_: Exception) {
             if (started) {
-                plan.report(Notice(NoticeKind.INTERRUPTED), affected = attempted)
+                val unresolved = attempted - messages.keys.map { it.fileName }.toSet()
+                messages.forEach { (id, notice) -> plan.rememberResult(id.fileName, notice) }
+                plan.report(Notice(NoticeKind.INTERRUPTED), affected = unresolved)
                 Result.failure()
             } else waitOrReport(Notice(NoticeKind.NO_ADB))
         }

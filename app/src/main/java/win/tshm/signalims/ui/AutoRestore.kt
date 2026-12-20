@@ -3,6 +3,10 @@ package win.tshm.signalims.ui
 import win.tshm.signalims.R
 import win.tshm.signalims.localized
 import android.Manifest
+import android.app.NotificationManager
+import android.content.Intent
+import android.provider.Settings
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -119,5 +123,35 @@ internal fun LastRestore(id: Identity) {
         Text(localized(R.string.restore_result, "Последнее автоприменение") + " · " + stamp,
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         Text(latest.notice.render(), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+// Covers both quick apply and explicit enrollment. The result remains available
+// locally even when the owner chooses to keep notifications disabled.
+@Composable
+internal fun RestoreNotifications() {
+    val context = LocalContext.current
+    val manager = remember(context) { context.getSystemService(NotificationManager::class.java) } ?: return
+    var blocked by remember(context) { mutableStateOf(false) }
+    var channel by remember(context) { mutableStateOf(false) }
+    LifecycleResumeEffect(context) {
+        channel = manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel("ims_boot")?.importance == NotificationManager.IMPORTANCE_NONE
+        blocked = channel || !manager.areNotificationsEnabled()
+        onPauseOrDispose { }
+    }
+    if (!blocked) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        Text(localized(R.string.restore_silent, "Уведомления отключены. Результат восстановления появится здесь."),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = {
+            val app = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            if (channel) {
+                val specific = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, "ims_boot")
+                context.openSettings(specific, app)
+            } else context.openSettings(app)
+        }) { Text(localized(R.string.update_enable_notifications, "Включить уведомления")) }
     }
 }

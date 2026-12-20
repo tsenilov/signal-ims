@@ -7,4 +7,6 @@
     <string name="cap_video_help">Сообщает ли Android о доступности видеозвонков через IMS в текущей сети.</string>
     <string name="cap_sms">SMS через IMS</string>
     <string name="cap_sms_help">Сообщает ли Android о доступности SMS через IMS. Доставка сообщений не проверяется.</string>
+    <string name="carrier_voice_limit">По условиям оператора VoLTE и VoWiFi недоступны. Подробнее в самодиагностике.</string>
+    <string name="restore_silent">Уведомления отключены. Результат восстановления появится здесь.</string>
 </resources>

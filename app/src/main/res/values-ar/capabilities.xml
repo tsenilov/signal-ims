@@ -7,4 +7,6 @@
     <string name="cap_video_help">هل يفيد Android بتوفر مكالمات الفيديو عبر IMS على الشبكة الحالية؟</string>
     <string name="cap_sms">رسائل SMS عبر IMS</string>
     <string name="cap_sms_help">هل يفيد Android بتوفر رسائل SMS عبر IMS؟ لا يُختبر تسليم الرسائل.</string>
+    <string name="carrier_voice_limit">لا تشمل شروط المشغّل VoLTE وVoWiFi. راجع التشخيص للتفاصيل.</string>
+    <string name="restore_silent">الإشعارات متوقفة. ستظهر نتيجة الاستعادة هنا.</string>
 </resources>

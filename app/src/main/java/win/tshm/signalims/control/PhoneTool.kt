@@ -2,6 +2,7 @@ package win.tshm.signalims.control
 
 import android.os.IBinder
 import android.os.Process
+import android.telephony.ims.feature.MmTelFeature.MmTelCapabilities
 
 /**
  * Runs once as Android shell via the phone's own authorized wireless debugging connection.
@@ -40,10 +41,10 @@ object PhoneTool {
                     setting("isAdvancedCallingSettingEnabled"),
                     setting("isVoWiFiSettingEnabled"),
                     setting("isImsRegistered"),
-                    if (args.size == 2 || details) phone.voiceAvailable(sub, 0) else null,
-                    if (args.size == 2 || details) phone.voiceAvailable(sub, 1) else null,
+                    if (args.size == 2 || details) phone.available(sub, 0) else null,
+                    if (args.size == 2 || details) phone.available(sub, 1) else null,
                     // ImsRegistrationImplBase.REGISTRATION_TECH_NR (2 is cross-SIM).
-                    if (args.size == 2 || details) phone.voiceAvailable(sub, 3) else null,
+                    if (args.size == 2 || details) phone.available(sub, 3) else null,
                 )
                 checkSlot()
                 return snapshot
@@ -61,6 +62,16 @@ object PhoneTool {
                     }
                     val home = mode("getVoWiFiModeSetting")
                     val roaming = mode("getVoWiFiRoamingModeSetting")
+                    // Read optional services on the same connection and only on a
+                    // single confirmed transport. Discard readings across a handover.
+                    val tech = initial.serviceTech()
+                    if (tech != null) {
+                        val video = phone.available(sub, tech, MmTelCapabilities.CAPABILITY_TYPE_VIDEO)
+                        val sms = phone.available(sub, tech, MmTelCapabilities.CAPABILITY_TYPE_SMS)
+                        val stable = setting("isImsRegistered") == true && phone.available(sub, tech) == true
+                        fun bit(value: Boolean?) = when (value) { true -> "1"; false -> "0"; null -> "?" }
+                        if (stable) println("CAP1 " + tech + bit(video) + bit(sms))
+                    }
                     checkSlot()
                     println("WFC1 $home$roaming")
                 }
@@ -108,9 +119,9 @@ object PhoneTool {
 
         // ITelephony.isAvailable: MMTEL voice = 1, registration tech LTE = 0, IWLAN = 1.
         // Devices can deny this optional read. Never infer service from a preference.
-        fun voiceAvailable(sub: Int, technology: Int): Boolean? = try {
+        fun available(sub: Int, technology: Int, capability: Int = MmTelCapabilities.CAPABILITY_TYPE_VOICE): Boolean? = try {
             type.getMethod("isAvailable", Integer.TYPE, Integer.TYPE, Integer.TYPE)
-                .invoke(api, sub, 1, technology) as? Boolean
+                .invoke(api, sub, capability, technology) as? Boolean
         } catch (_: ReflectiveOperationException) {
             null
         } catch (_: SecurityException) {

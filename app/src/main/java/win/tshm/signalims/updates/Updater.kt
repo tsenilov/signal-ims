@@ -66,6 +66,7 @@ internal object Updater {
     private val data = MutableStateFlow(UpdateState())
     val state = data.asStateFlow()
     private var initialized = false
+    private var cleaned = false
 
     // Registered only while the host is resumed. Installer results are
     // delivered on the main thread. A background worker only checks presence.
@@ -94,7 +95,6 @@ internal object Updater {
             prefs.edit().remove("ready").apply()
             app.getSystemService(NotificationManager::class.java)?.cancel(NOTICE)
         }
-        cleanUpdates(java.io.File(app.cacheDir, "updates"), release?.filename)
         val failure = CheckResult.entries.firstOrNull { it.name == prefs.getString("failure", null) }
         // Until PackageInstaller has been queried, a saved id blocks a
         // second install. It is not by itself permission to cancel anything.
@@ -267,7 +267,14 @@ internal object Updater {
     suspend fun reconcile(context: Context, cancelId: Int? = null) = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         init(app)
-        lock.withLock { reconcileLocked(app, cancelId) }
+        lock.withLock {
+            // Cache traversal belongs on IO, serialized with downloads and commits.
+            if (!cleaned) {
+                cleanUpdates(java.io.File(app.cacheDir, "updates"), data.value.ready?.filename)
+                cleaned = true
+            }
+            reconcileLocked(app, cancelId)
+        }
     }
 
     private fun reconcileLocked(app: Context, cancelId: Int? = null) {

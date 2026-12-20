@@ -54,6 +54,22 @@ class ResumeCheckTest {
         assertEquals(rejected.copy(voiceOrder = 11L), rejected.confirmResume(first, refusal, 0, 3))
     }
 
+    @Test fun onlyVerifiedEventsAndIdenticalHiddenRepeatsCanBeReused() {
+        assertFalse(wifi.usableAfter(11, 9))
+        assertTrue(wifi.usableAfter(11, 11))
+        assertFalse(wifi.usableAfter(12, 11))
+        assertTrue(wifi.sameRegistration(true, Bearer.WIFI))
+        assertFalse(wifi.sameRegistration(true, Bearer.CELL))
+        assertFalse(wifi.sameRegistration(null, null))
+        assertFalse(wifi.sameRegistration(false, null))
+        assertFalse(wifi.sameCapabilities(true, false, false))
+        val full = wifi.copy(video = false, sms = true)
+        assertTrue(full.sameCapabilities(true, false, true))
+        assertFalse(full.sameCapabilities(true, false, false))
+        assertFalse(full.sameCapabilities(false, false, true))
+        assertFalse(full.sameCapabilities(true, true, true))
+    }
+
     @Test fun hiddenChangesInvalidateEveryRetainedSample() {
         assertTrue(uninterrupted(9, 10, 10, false))
         assertFalse(uninterrupted(9, 10, 10, true))

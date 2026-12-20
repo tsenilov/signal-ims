@@ -7,4 +7,6 @@
     <string name="cap_video_help">Android 是否报告当前网络支持 IMS 视频通话。</string>
     <string name="cap_sms">IMS 短信</string>
     <string name="cap_sms_help">Android 是否报告可通过 IMS 收发短信。不测试短信是否送达。</string>
+    <string name="carrier_voice_limit">根据运营商条款，VoLTE 和 VoWiFi 不可用。详情请查看诊断结果。</string>
+    <string name="restore_silent">通知已关闭。恢复结果将显示在这里。</string>
 </resources>

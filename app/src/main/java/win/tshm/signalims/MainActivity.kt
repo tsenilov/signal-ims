@@ -21,6 +21,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import win.tshm.signalims.control.ImsController
 import win.tshm.signalims.ui.SignalApp
@@ -53,7 +55,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        Updater.schedule(this)
+        lifecycleScope.launch(Dispatchers.IO) { Updater.schedule(applicationContext) }
     }
 
     fun preparePairingNotification() {

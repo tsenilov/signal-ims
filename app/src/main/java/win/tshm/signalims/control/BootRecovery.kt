@@ -32,7 +32,9 @@ internal class BootRecovery(
         fun needsRecheck(live: Snapshot?): Boolean = when (checkSwitches(live)) {
             NoticeKind.READBACK_MISSING -> true
             NoticeKind.MISMATCH -> false
-            else -> restart && expected != 0 && (live?.confirmedVoice ?: 0) == 0
+            // The shared check already allowed 30 seconds for registration.
+            // A definite negative is a result, not a reason to reconnect.
+            else -> restart && expected != 0 && live?.registered != false && (live?.confirmedVoice ?: 0) == 0
         }
 
         fun notice(live: Snapshot?): Notice {

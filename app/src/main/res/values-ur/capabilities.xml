@@ -7,4 +7,6 @@
     <string name="cap_video_help">کیا Android کے مطابق موجودہ نیٹ ورک پر IMS ویڈیو کالز دستیاب ہیں؟</string>
     <string name="cap_sms">IMS کے ذریعے SMS</string>
     <string name="cap_sms_help">کیا Android کے مطابق IMS کے ذریعے SMS دستیاب ہے؟ پیغام کی ترسیل کی جانچ نہیں ہوتی۔</string>
+    <string name="carrier_voice_limit">آپریٹر کی شرائط کے تحت VoLTE اور VoWiFi دستیاب نہیں ہیں۔ تفصیلات کے لیے تشخیص دیکھیں۔</string>
+    <string name="restore_silent">اطلاعات بند ہیں۔ بحالی کا نتیجہ یہاں دکھائی دے گا۔</string>
 </resources>

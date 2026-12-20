@@ -7,4 +7,6 @@
     <string name="cap_video_help">Indique si Android signale que les appels vidéo via IMS sont disponibles sur le réseau actuel.</string>
     <string name="cap_sms">SMS via IMS</string>
     <string name="cap_sms_help">Indique si Android signale que les SMS via IMS sont disponibles. La réception des messages n’est pas vérifiée.</string>
+    <string name="carrier_voice_limit">Les conditions de l’opérateur excluent VoLTE et VoWiFi. Consultez le diagnostic.</string>
+    <string name="restore_silent">Les notifications sont désactivées. Le résultat de la restauration apparaîtra ici.</string>
 </resources>

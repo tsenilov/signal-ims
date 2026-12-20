@@ -7,4 +7,6 @@
     <string name="cap_video_help">Android ағымдағы желіде IMS арқылы бейнеқоңырау шалуға болатынын хабарлай ма?</string>
     <string name="cap_sms">IMS арқылы SMS</string>
     <string name="cap_sms_help">Android IMS арқылы SMS қолжетімді екенін хабарлай ма? Хабарлардың жеткізілуі тексерілмейді.</string>
+    <string name="carrier_voice_limit">Оператор шарттары бойынша VoLTE мен VoWiFi қолжетімсіз. Толығырақ диагностикада.</string>
+    <string name="restore_silent">Хабарландырулар өшірулі. Қалпына келтіру нәтижесі осында көрсетіледі.</string>
 </resources>

@@ -41,7 +41,7 @@ internal class BootRestoreTest {
         // Simulate process death just after the marker, before a response.
         val reloaded = BootPlan(app)
         assertEquals(NoticeKind.LOADING, reloaded.lastFor(second)?.notice?.kind)
-        assertNull(reloaded.lastFor(first))
+        assertEquals(NoticeKind.UNVERIFIED, reloaded.lastFor(first)?.notice?.kind)
         val remaining = reloaded.due(generation)
         val again = requireNotNull(bootBatch(remaining, lines, true) { true })
         assertEquals(listOf(second), again.ready)
@@ -49,6 +49,31 @@ internal class BootRestoreTest {
         assertTrue(missing.ready.isEmpty())
         assertEquals(setOf(second.fileName), missing.missing)
         assertEquals(due, reloaded.due(generation + 1))
+    }
+
+    @Test fun systemRestoredLineSurvivesItsPeersWifiFailureInEitherOrder() {
+        for (active in listOf(lines, lines.reversed(), listOf(first))) {
+            val plan = BootPlan(RuntimeEnvironment.getApplication())
+            lines.forEach { plan.set(it, true) }
+            val generation = plan.boot() + 1
+            val restored = plan.confirmSystemProfiles(generation, active) { it == first }
+            assertEquals(listOf(Notice(NoticeKind.SYSTEM_RESTORED, 1)), restored)
+            assertEquals(setOf(second.fileName), plan.due(generation))
+            plan.due(generation).forEach { plan.rememberResult(it, Notice(NoticeKind.NEED_WIFI)) }
+            assertEquals(NoticeKind.SYSTEM_RESTORED, plan.lastFor(first)?.notice?.kind)
+            assertEquals(NoticeKind.NEED_WIFI, plan.lastFor(second)?.notice?.kind)
+            assertTrue(plan.confirmSystemProfiles(generation, active) { it == first }.isEmpty())
+        }
+    }
+
+    @Test fun interruptedAttemptReplacesOldSuccessAndIsNeverRepeated() {
+        val plan = BootPlan(RuntimeEnvironment.getApplication())
+        plan.set(first, true)
+        plan.rememberResult(first.fileName, Notice(NoticeKind.RESTORED))
+        plan.mark(first, plan.boot() + 1)
+        val reopened = BootPlan(RuntimeEnvironment.getApplication())
+        assertEquals(NoticeKind.UNVERIFIED, reopened.lastFor(first)?.notice?.kind)
+        assertFalse(first.fileName in reopened.due(plan.boot() + 1))
     }
 
     @Test fun partialReadFailureRetriesOnlyThatLineWithOneConnectionPerPass() {

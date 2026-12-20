@@ -7,4 +7,6 @@
     <string name="cap_video_help">क्या Android के अनुसार मौजूदा नेटवर्क पर IMS वीडियो कॉल उपलब्ध है।</string>
     <string name="cap_sms">IMS के ज़रिए SMS</string>
     <string name="cap_sms_help">क्या Android के अनुसार IMS के ज़रिए SMS उपलब्ध है। संदेश की डिलीवरी की जाँच नहीं होती।</string>
+    <string name="carrier_voice_limit">ऑपरेटर की शर्तों के अनुसार VoLTE और VoWiFi उपलब्ध नहीं हैं। जानकारी के लिए जाँच देखें।</string>
+    <string name="restore_silent">सूचनाएँ बंद हैं। सेटिंग बहाल करने का नतीजा यहाँ दिखेगा।</string>
 </resources>

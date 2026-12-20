@@ -43,7 +43,8 @@ internal data class Diagnosis(val allowed: Int?, val volte: Boolean?, val vowifi
                               val nrMode: NrMode? = null,
                               val modes: CallingModes = CallingModes(),
                               val services: ImsServices = ImsServices(),
-                              val offlineEventOrder: Long = 0L)
+                              val offlineEventOrder: Long = 0L,
+                              val serviceSample: ServiceSample? = null)
 
 internal data class CallingModes(val home: Int? = null, val roaming: Int? = null) {
     companion object {
@@ -104,9 +105,10 @@ internal class Device(private val context: Context, private val adb: Kadb, priva
     fun snapshot() = query()
 
     // Foreground read only. Keep the boot reader and mutation protocol unchanged.
-    fun details(): Pair<Snapshot, CallingModes> {
+    fun details(order: Long): Triple<Snapshot, CallingModes, ServiceSample?> {
         val output = command(" 2")
-        return Snapshot.parse(output) to CallingModes.parse(output)
+        val voice = Snapshot.parse(output)
+        return Triple(voice, CallingModes.parse(output), serviceSample(output, id, order, voice))
     }
 
     override fun read() = snapshot().settings ?: throw ControlError(localized(R.string.device_could_not_read_both_settings, "Не удалось прочитать обе настройки."))

@@ -49,6 +49,32 @@ internal class ImsServicesTest {
             assertEquals(CallingModes(), CallingModes.parse(bad))
     }
 
+    @Test fun directDetailsWorkWithoutCallbacksAndExpireWithTheirVoiceReading() {
+        val wifi = Snapshot.parse("SIGNAL2 111010")
+        val sample = requireNotNull(serviceSample("CAP1 101", id, 4L, wifi))
+        val read = report.copy(voice = wifi, serviceSample = sample)
+        assertEquals(ImsServices(false, false, true), read.withServices(id, null).services)
+        assertEquals(ImsServices(), read.copy(order = 5L).withServices(id, null).services)
+        assertEquals(ImsServices(), read.copy(issue = DiagnosticIssue.OFFLINE).withServices(id, null).services)
+        assertEquals(ImsServices(), read.copy(voice = wifi.copy(registered = false)).withServices(id, null).services)
+        assertEquals(ImsServices(), read.withServices(id.copy(subId = 99), null).services)
+        assertEquals(ImsServices(), read.withServices(id, event).services)
+        assertEquals(ImsServices(), read.withServices(id, event.copy(bearer = Bearer.WIFI, order = 5)).services)
+        val partial = serviceSample("CAP1 1?1", id, 4L, wifi)
+        assertEquals(ImsServices(false, null, true), read.copy(serviceSample = partial).withServices(id, null).services)
+    }
+
+    @Test fun ambiguousTransportAndMalformedCapabilitiesAreNotEvidence() {
+        val lte = Snapshot.parse("SIGNAL2 111100")
+        for (row in listOf("CAP1 101", "CAP1 001\nCAP1 001", "CAP1 201", "CAP1 02?", "CAP1 0", ""))
+            assertNull(serviceSample(row, id, 1, lte))
+        assertNull(serviceSample("CAP1 001", id, 1, lte.copy(wifiVoice = true)))
+        assertNull(serviceSample("CAP1 001", id, 1, lte.copy(registered = false)))
+        assertNull(serviceSample("CAP1 001", id, 0, lte))
+        assertEquals(0, lte.serviceTech())
+        assertEquals(3, Snapshot.parse("SIGNAL2 111001").serviceTech())
+    }
+
     @Test fun cachedModesBelongToTheirSubscription() {
         val line = LineState(id.slot, true, false, true, checkedAt = 50L, voiceOrder = 4L,
             voiceElapsed = 30L, homeMode = 0, roamingMode = 1)

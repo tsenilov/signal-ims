@@ -28,8 +28,28 @@ internal enum class Bearer { CELL, WIFI, CROSS_SIM, OTHER }
 
 internal data class ImsServices(val crossSim: Boolean? = null, val video: Boolean? = null, val sms: Boolean? = null)
 
-// A registration attribute identifies the route. Video and SMS come only from
-// MmTelCapabilities, independently of voice, user preferences and carrier flags.
+// This optional detail belongs to one foreground read. Never persist it in
+// the recovery journal or transfer it to a new route, line or observation.
+class ServiceSample internal constructor(internal val id: Identity, val order: Long,
+                                         val tech: Int, val video: Boolean?, val sms: Boolean?)
+
+internal fun Snapshot.serviceTech(): Int? = when (confirmedVoice) {
+    1 -> 0
+    2 -> 1
+    4 -> 3
+    else -> null
+}
+
+internal fun serviceSample(output: String, id: Identity, order: Long, voice: Snapshot): ServiceSample? {
+    val row = output.lineSequence().map { it.trim() }.filter { it.startsWith("CAP1 ") }.singleOrNull() ?: return null
+    if (order <= 0L || !Regex("CAP1 [013][01?]{2}").matches(row)) return null
+    val tech = voice.serviceTech()?.takeIf { it == row[5].digitToInt() } ?: return null
+    fun bit(i: Int) = when (row[i]) { '1' -> true; '0' -> false; else -> null }
+    return ServiceSample(id, order, tech, bit(6), bit(7))
+}
+
+// A verified callback can supply missing fields. A new or conflicting event
+// invalidates the entire previous reading until its own route is confirmed.
 internal fun Diagnosis.withServices(id: Identity, event: LiveIms?): Diagnosis {
     val route = voice?.confirmedVoice
     // A positive legacy IMS read has no bearer. It must not resurrect capabilities
@@ -43,8 +63,15 @@ internal fun Diagnosis.withServices(id: Identity, event: LiveIms?): Diagnosis {
             Bearer.CROSS_SIM -> route == 0
             else -> false
         }
-    return copy(services = if (current && event != null)
-        ImsServices(event.bearer == Bearer.CROSS_SIM, event.video, event.sms) else ImsServices())
+    val sample = serviceSample?.takeIf {
+        issue == null && it.id == id && it.order == order && it.tech == voice?.serviceTech() &&
+            (event == null || current)
+    }
+    return copy(services = when {
+        sample != null -> ImsServices(false, sample.video ?: event?.video, sample.sms ?: event?.sms)
+        current && event != null -> ImsServices(event.bearer == Bearer.CROSS_SIM, event.video, event.sms)
+        else -> ImsServices()
+    })
 }
 
 // Clock changes and same-millisecond events must not reorder modem samples.
@@ -116,6 +143,15 @@ internal fun uninterrupted(eventOrder: Long, stopped: Long, retained: Long, dirt
 internal fun keepListenerState(order: Long?, stop: Long, verified: Long): Boolean =
     order != null && (order > stop || (stop > 0L && verified == stop))
 
+internal fun LiveIms.usableAfter(stop: Long, verified: Long) =
+    keepListenerState(order, stop, verified)
+
+internal fun LiveIms.sameRegistration(active: Boolean?, route: Bearer?) =
+    registered != null && registered == active && bearer == route
+
+internal fun LiveIms.sameCapabilities(call: Boolean, vt: Boolean, text: Boolean) =
+    registered == true && voice == call && video == vt && sms == text
+
 internal object ImsEvents {
     private val data = MutableStateFlow<LiveIms?>(null)
     private val revision = MutableStateFlow(0L)
@@ -174,7 +210,8 @@ internal object ImsEvents {
     @Synchronized fun select(id: Identity?) {
         if (!visible) return
         selected = id
-        data.value = id?.let { listeners[it]?.last }?.takeIf { it.order > stoppedAt }
+        val listener = id?.let { listeners[it] }
+        data.value = listener?.last?.takeIf { it.usableAfter(stoppedAt, listener.verified) }
     }
 
     @Synchronized fun attached(id: Identity?): Boolean =
@@ -206,6 +243,8 @@ internal object ImsEvents {
     @Synchronized fun confirmContinuity(events: Map<Identity, LiveIms>, boundary: Long): Boolean {
         if (stoppedAt != boundary || current(events.keys) != events) return false
         for (listener in listeners.values) listener.verified = boundary
+        // Republish only the verified selected line, preserving its original timestamp.
+        data.value = selected?.let { events[it] }
         return true
     }
 
@@ -294,6 +333,9 @@ internal object ImsEvents {
         }
 
         private fun record(active: Boolean?, network: Bearer? = null) {
+            // Some modems repeat the exact same registration while hidden.
+            // Ignore duplicates only. A real transition still invalidates continuity.
+            if (!visible && last?.sameRegistration(active, network) == true) return
             if (!foregroundEvent()) return
             clearPreviousSession()
             // The capability may arrive before the first registration, but a
@@ -318,11 +360,15 @@ internal object ImsEvents {
         }
         val capability = object : ImsMmTelManager.CapabilityCallback() {
             override fun onCapabilitiesStatusChanged(capabilities: MmTelFeature.MmTelCapabilities) {
+                val call = capabilities.isCapable(MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_VOICE)
+                val vt = capabilities.isCapable(MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_VIDEO)
+                val text = capabilities.isCapable(MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_SMS)
+                if (!visible && last?.sameCapabilities(call, vt, text) == true) return
                 if (!foregroundEvent()) return
                 clearPreviousSession()
-                voice = capabilities.isCapable(MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_VOICE)
-                video = capabilities.isCapable(MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_VIDEO)
-                sms = capabilities.isCapable(MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_SMS)
+                voice = call
+                video = vt
+                sms = text
                 publish(this@Listener)
             }
         }

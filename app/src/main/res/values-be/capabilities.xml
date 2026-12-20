@@ -7,4 +7,6 @@
     <string name="cap_video_help">Ці паведамляе Android пра даступнасць відэавыклікаў праз IMS у цяперашняй сетцы.</string>
     <string name="cap_sms">SMS праз IMS</string>
     <string name="cap_sms_help">Ці паведамляе Android пра даступнасць SMS праз IMS. Дастаўка паведамленняў не правяраецца.</string>
+    <string name="carrier_voice_limit">Паводле ўмоў аператара VoLTE і VoWiFi недаступныя. Падрабязнасці ў самадыягностыцы.</string>
+    <string name="restore_silent">Апавяшчэнні выключаны. Вынік аднаўлення з’явіцца тут.</string>
 </resources>

@@ -169,6 +169,8 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     resolving -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
                     ready -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
                     watching && !expired -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
+                    line.registered == false && sim.yandexSim ->
+                        localized(R.string.carrier_voice_limit, "По условиям оператора VoLTE и VoWiFi недоступны. Подробнее в самодиагностике.")
                     line.registered == false && findings.any -> findings.summary(
                         staleFinding(findings.lteAt), staleFinding(findings.wifiAt))
                     line.registered == true && (line.lteVoice == null || line.wifiVoice == null) ->
