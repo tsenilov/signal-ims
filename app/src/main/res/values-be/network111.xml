@@ -1,0 +1,22 @@
+<resources>
+    <string name="option_nr_both">"5G NSA + SA"</string>
+    <string name="option_nr_nsa">"Толькі 5G NSA"</string>
+    <string name="option_nr_sa">"Толькі 5G SA"</string>
+    <string name="option_nr_plus">"Значок 5G+"</string>
+    <string name="option_nr_signal">"Парогі сігналу 5G"</string>
+    <string name="option_vt">"Відэавыклікі аператара"</string>
+    <string name="option_nr_both_hint">"Дазволіць абодва рэжымы 5G"</string>
+    <string name="option_nr_nsa_hint">"5G з апорай на сетку 4G"</string>
+    <string name="option_nr_sa_hint">"Аўтаномная сетка 5G"</string>
+    <string name="option_nr_plus_hint">"Паказваць значок пашыранага 5G пры падключэнні"</string>
+    <string name="option_nr_signal_hint">"Наладзіць шкалу індыкатара сігналу"</string>
+    <string name="option_vt_hint">"Відэавыклікі ў праграме «Тэлефон»"</string>
+    <string name="network_nr_title">"Сетка 5G"</string>
+    <string name="network_nr_limit">"Для 5G патрэбныя сумяшчальны тэлефон, адпаведны тарыф і пакрыццё. Пры выбары аднаго рэжыму 5G можа быць даступна радзей."</string>
+    <string name="network_nr_nsa_voice">"Для VoNR патрэбны 5G SA. Калі выбраць толькі NSA, выклікі могуць ісці праз 4G."</string>
+    <string name="network_nr_plus_help">"Змяняе значок пашыранага 5G у радку стану. Android вызначае, калі яго паказваць. Хуткасць і пакрыццё застаюцца ранейшымі."</string>
+    <string name="network_nr_signal_help">"Змяняе парогі, паводле якіх Android паказвае дзяленні індыкатара сігналу 5G. Фактычная магутнасць сігналу не змяняецца."</string>
+    <string name="network_vt_help">"Дазваляе відэавыклікі аператара (VT) у праграме «Тэлефон». Абодвум абанентам патрэбна сумяшчальная паслуга. Аператар можа спаганяць плату."</string>
+    <string name="network_display_match">"Як у signal-ims"</string>
+    <string name="network_display_other">"Іншыя значэнні"</string>
+</resources>

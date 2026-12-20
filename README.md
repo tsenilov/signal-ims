@@ -2,11 +2,11 @@
 
 ![signal-ims · VoLTE, VoWiFi, VoNR](docs/media/signal.svg)
 
-<h3 align="center">Which network can carry your next call?</h3>
+<h3 align="center">Which calling services are available on each SIM?</h3>
 
-<p align="center">Check IMS registration and manage voice calling on each SIM.<br>Built for Android in Kotlin and Jetpack Compose. No root or Shizuku required.</p>
+<p align="center">Check IMS registration and manage VoLTE, VoWiFi, VoNR and 5G on Android.<br>No root or Shizuku required.</p>
 
-<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.10</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
+<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.11</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
 
 <p align="center">Tested on Google Pixel 11 Pro XL and Google Pixel 10 Pro XL.</p>
 
@@ -20,60 +20,63 @@
 
 <p align="center"><a href="docs/media/tour-en.mp4">Watch the 13-second screencast · MP4</a>　·　<a href="docs/media/wifi-en.png">Wi-Fi</a>　·　<a href="docs/media/lte-en.png">LTE</a></p>
 
-*Recorded from the app’s Compose interface using a simulated SIM and network events. The last panel shows an edit being discarded.*
+*The screenshots and video use a simulated SIM. The current interface may look different.*
 
-## Read the status at a glance
+## Get started
 
-A switch shows what you selected for the SIM. A check mark shows which voice service Android currently reports as available. Both switches can be on while only one row has a check mark.
+To explore the controls without changing your phone, open **⋮ → About → Demo mode**.
 
-| What you see | What it means |
-| --- | --- |
-| **Voice over Wi-Fi** | Android reports IMS voice over Wi-Fi. |
-| **Voice over 4G** | Android reports IMS voice over LTE. |
-| **IMS registered** | The SIM is registered. There is no confirmation of a specific voice service yet. |
-| **Checks paused** | A fresh reading is unavailable. Reopen on Wi-Fi with wireless debugging enabled. |
-
-On supported devices the open app can follow the switch to LTE when Wi-Fi drops. If you start the app offline, Android may withhold IMS events. Editing requires a connection.
-
-Tap **Run diagnostics** below the IMS card to check SIM policy, Android calling switches, IMS registration and automatic restore without changing settings. The voice route updates as Android reports new data. Tap a service name for help and use its switch to change the selection.
-
-If IMS does not register, signal-ims can show when the current LTE network reports no voice support or a recent Wi-Fi calling attempt returned `IWLAN_USER_UNKNOWN`. It filters Android diagnostics on the phone for the selected SIM. These hints are temporary. They do not prove that the SIM needs replacing. Ask your carrier to check both services for your number.
-
-Diagnostics can immediately reuse a complete result from the last 10 minutes for the same SIM when there are no newer IMS events. The original timestamp stays visible. The card shows how old the result is. Tap **Check again** to refresh. The previous result stays visible while checking the same SIM on the same network. Network codes are available on demand. Diagnostics shows the LTE check time and the last known Wi-Fi calling rejection within 24 hours when Android still has the event. Samples are marked stale after 10 minutes. Copy message for carrier puts a message on the clipboard without phone numbers or SIM identifiers. Nothing is sent. Restart IMS remains under Connection and diagnostics.
-
-Tap the **IMS card** to see the last ten switches for this SIM, even offline. While the app is open, it can record confirmed switches without debugging if Android continues to deliver IMS events. Bars show measured time, split into Wi-Fi connection and voice confirmation when both are known. The mean, minimum and maximum for each direction cover only voice confirmation and exclude unknown times (—). You can undo a clear for eight seconds.
-
-In **Updates**, choose 6, 12 or 24 hours between automatic Wi-Fi checks. Disable automatic downloads for manual checks only.
-
-## Try it on your phone
-
-**Explore first.** Open **⋮ → About → Demo mode** to try the controls with sample SIMs. Demo mode leaves the phone’s calling settings untouched.
-
-1. **Pair once.** Grant phone access, connect to trusted Wi-Fi and open **Wireless debugging** in Android’s developer options. Choose pairing by code. Keep the dialog open and enter the six digits in the signal-ims notification.
-2. **Choose a SIM.** Review VoLTE, VoWiFi and VoNR. Roaming and calls using a second SIM are separate choices. Check your plan before enabling them.
-3. **Tap Apply.** Review the changes, confirm and wait for the registration card to refresh. Service may pause briefly. Avoid changing the profile during a call.
-4. **Choose what happens after restart.** With **Apply automatically** enabled, Android schedules a bounded restore task after the first unlock. Reapplying a profile requires Wi-Fi and paired wireless debugging. Check the last result under **After restart**.
+1. **Connect your phone.** Grant phone access and join a trusted Wi-Fi network. In signal-ims, tap **Open debugging settings**. In Android developer options, enable **Wireless debugging** and choose pairing by code.
+2. **Enter the six digits** in the signal-ims notification while the code dialog stays open. If notifications are disabled, use manual entry in split screen. You can reconnect without a new code while Android remembers the pairing.
+3. **Choose a SIM and services.** Tap a name for help. Review the switches on the right, tap **Apply** and wait for the IMS card to refresh. Service may pause briefly, so finish any active call first.
+4. **Check the result.** A check mark identifies a voice service Android reports as available. For example, you can have both VoLTE and VoWiFi switched on and see a check mark only beside VoWiFi.
 
 > [!IMPORTANT]
-> Carrier support and provisioning still matter. The app can change Android’s local carrier configuration on compatible builds. It cannot activate a service on your account. Android 12 is the installation minimum. The instrumentation path requires Android 14 or later and may be restricted by your firmware. VoNR also needs a compatible 5G standalone network.
+> signal-ims changes the SIM profile in Android. Your carrier controls which services are active on your account. Installation requires Android 12 or later. The instrumentation method requires Android 14 or later and may be restricted by your firmware. Check your plan before enabling roaming or calls through a second SIM.
 
-## Keep control of your settings
+## 5G and video calls
 
-- **Undo changes before uninstalling.** Open **Connection and diagnostics → Restore carrier settings** for each modified SIM. Check the result before clearing app data or switching signing keys.
-- **Limit access.** Wireless debugging gives the paired client elevated shell access. Use a trusted network. To revoke access, forget the pairing in Android and turn off wireless debugging. This also prevents unattended reapplication.
-- **Keep data local.** The app discovers debugging services on the local network and connects to the phone itself. It stores the pairing identity and recovery state locally. There is no analytics SDK. Update checks contact GitHub Releases and its download service over HTTPS. They send no SIM details or pairing credentials.
+Version **0.11.11** adds optional settings for each SIM. Under **5G network**, choose **Carrier default** to let your carrier select the modes. The other options below are off by default.
 
-## 5G modes and returning to the app
+| Option | What it does |
+| --- | --- |
+| **5G NSA + SA** | Allows both 5G modes. If you are unsure which modes your network supports, check the SIM profile in diagnostics first. |
+| **5G NSA only** | Uses 5G with an LTE anchor. Calls may use 4G. |
+| **5G SA only** | Limits 5G to standalone networks. Voice calls over standalone 5G require VoNR. |
+| **5G signal thresholds** | Adjusts how Android translates signal strength into bars. Radio signal strength stays the same. |
+| **5G+ icon** | Changes how Android displays advanced 5G in the status bar. Android decides when to show it. This does not increase speed or coverage. |
+| **Carrier video calls** | Allows IMS video calls (VT) in the Phone app. Both parties need compatible service. Carrier charges may apply. |
 
-Open diagnostics to see **5G modes in the SIM profile**. Android can allow NSA (uses 4G alongside 5G), SA (standalone 5G), both or neither. Unknown means the policy could not be determined. This check is read-only. Actual coverage and VoNR depend on your device, network and plan.
+Restricting 5G to one mode may reduce availability. These options cannot add frequency bands to your modem. VoNR requires a 5G SA network and carrier support. An allowed mode in the SIM profile does not confirm a 5G connection or IMS registration.
 
-When you return within 30 seconds on the same Wi-Fi network, the app checks active SIMs, service availability and IMS status. If Android confirms readings for every SIM and the results are at most two minutes old, the app can skip reconnecting to ADB. Otherwise it runs a full check.
+## Diagnostics and history
+
+Tap **Run diagnostics** below the IMS card to check the selected SIM profile, Android calling switches, IMS registration and automatic restore without changing settings. Check the timestamp on the result. Tap **Check again** for a fresh reading.
+
+| What you see | What to check |
+| --- | --- |
+| **IMS registered** | The phone has registered with IMS. If no voice service is confirmed yet, wait for the card to refresh. |
+| **IMS not registered** | Check the profile and calling switches. The LTE check and last known Wi-Fi calling rejection have separate timestamps. A past rejection may refer to an earlier attempt. |
+| **Checks paused** | For a full check, connect to Wi-Fi and enable wireless debugging. Android may withhold IMS events if the app opens offline. |
+
+If registration fails, tap **Show network codes**. **Copy message for carrier** places a message on the clipboard without your phone number or SIM identifiers. You decide whether to send it.
+
+Tap the **IMS card** to see the last ten switches for this SIM. While open, the app can follow the switch from Wi-Fi to LTE if Android keeps sending events. History is available offline. Where both measurements are available, the chart separates Wi-Fi connection time from the wait for voice service.
+
+**Returning to the app.** When you go to the home screen and leave the display on, signal-ims may keep existing IMS listeners for up to 20 seconds. During this pause it opens no new ADB connection and records no history. A quick return may avoid another connection. An IMS event during the pause triggers a fresh check on return. The app verifies the current settings before making changes.
+
+## Recovery and privacy
+
+- **After restart.** With **Apply automatically** enabled, Android schedules a limited number of restore attempts after the first unlock. Reapplying a profile requires Wi-Fi and paired wireless debugging. Check the result under **After restart**.
+- **Before uninstalling or clearing app data**, open **Connection and diagnostics** for each modified SIM. Tap **Restore carrier settings** or **Restore call settings** and check the result while debugging is still available.
+- **To revoke access**, forget the pairing in Android and turn off wireless debugging. It gives the app elevated shell access. Disabling it also prevents the app from reapplying a profile after restart.
+- **Privacy.** The app discovers debugging services on the local network and connects to this phone. It stores the pairing identity, history and recovery data on the device. It includes no analytics SDK. HTTPS requests to GitHub carry no SIM details or pairing credentials.
 
 ## Updates
 
-Download the APK from [GitHub Releases](https://github.com/tsenilov/signal-ims/releases/latest). In **⋮ → Updates**, choose automatic downloads or tap **Check now** over Wi-Fi. The default schedule is every six hours on unmetered connections. Checks can also run on launch when due. **What’s new** opens the release notes.
+When the APK is ready, tap **Update to …** on the home screen. Android may ask for permission or confirmation. The app checks file size, SHA-256, package, version and signing certificate. Installation stops if the release changes or is withdrawn.
 
-The app checks the size, SHA-256, package, version and signing certificate. With automatic downloads enabled, opening Updates checks unmetered Wi-Fi if no check has run in the last minute and no file is ready. Once the file is ready, tap **Update to …** on the home screen. Installation waits up to 15 seconds for a SIM operation. Cancel or leave the app to stop preparation before Android takes over. The app checks GitHub again and stops if the release has changed or been withdrawn. Android may ask for permission or confirmation. If Android is still installing after the app restarts, open Updates to check the status. If confirmation is unavailable, you can cancel the pending installation and retry. No GitHub account is required.
+Open **⋮ → Updates** to check installation status, check manually over Wi-Fi or configure automatic downloads from [GitHub Releases](https://github.com/tsenilov/signal-ims/releases/latest). Background checks run on unmetered Wi-Fi every 6, 12 or 24 hours. The default is 6 hours. You always start the installation.
 
 ## Build
 
@@ -89,4 +92,4 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. A local build
 
 [How IMS is observed](app/src/main/java/win/tshm/signalims/control/LiveIms.kt) · [Boot restore](app/src/main/java/win/tshm/signalims/control/BootRestore.kt) · [Carrier artwork sources](CARRIERS.md)
 
-Inspired by [Pixel IMS](https://github.com/TakaiSaisei/pixel_ims). Independent project. Carrier marks belong to their respective owners.
+signal-ims is an independent project inspired by [Pixel IMS](https://github.com/TakaiSaisei/pixel_ims). Carrier marks belong to their respective owners.

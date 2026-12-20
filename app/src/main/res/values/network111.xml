@@ -1,0 +1,22 @@
+<resources>
+    <string name="option_nr_both">5G NSA + SA</string>
+    <string name="option_nr_nsa">5G NSA only</string>
+    <string name="option_nr_sa">5G SA only</string>
+    <string name="option_nr_plus">5G+ icon</string>
+    <string name="option_nr_signal">5G signal thresholds</string>
+    <string name="option_vt">Carrier video calls</string>
+    <string name="option_nr_both_hint">Allow both 5G modes</string>
+    <string name="option_nr_nsa_hint">5G with a 4G anchor</string>
+    <string name="option_nr_sa_hint">Standalone 5G</string>
+    <string name="option_nr_plus_hint">Show advanced 5G when connected</string>
+    <string name="option_nr_signal_hint">Adjust how signal bars are shown</string>
+    <string name="option_vt_hint">Video calls in the Phone app</string>
+    <string name="network_nr_title">5G network</string>
+    <string name="network_nr_limit">5G requires a compatible phone, plan and coverage. Restricting 5G to one mode may reduce availability.</string>
+    <string name="network_nr_nsa_voice">VoNR requires 5G SA. With NSA only, calls may use 4G.</string>
+    <string name="network_nr_plus_help">Changes the status bar icon for advanced 5G. Android decides when to show it. This does not increase speed or coverage.</string>
+    <string name="network_nr_signal_help">Changes how Android maps the measured 5G signal to bars. The actual radio signal stays the same.</string>
+    <string name="network_vt_help">Allows carrier video calls (VT) in the Phone app. Both parties need compatible service. Carrier charges may apply.</string>
+    <string name="network_display_match">Same as signal-ims</string>
+    <string name="network_display_other">Other values</string>
+</resources>

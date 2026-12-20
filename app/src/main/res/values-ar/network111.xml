@@ -1,0 +1,22 @@
+<resources>
+    <string name="option_nr_both">"5G NSA + SA"</string>
+    <string name="option_nr_nsa">"5G NSA فقط"</string>
+    <string name="option_nr_sa">"5G SA فقط"</string>
+    <string name="option_nr_plus">"رمز 5G+"</string>
+    <string name="option_nr_signal">"عتبات إشارة 5G"</string>
+    <string name="option_vt">"مكالمات الفيديو عبر المشغّل"</string>
+    <string name="option_nr_both_hint">"السماح بكلا وضعَي 5G"</string>
+    <string name="option_nr_nsa_hint">"شبكة 5G تعتمد على 4G"</string>
+    <string name="option_nr_sa_hint">"شبكة 5G مستقلة"</string>
+    <string name="option_nr_plus_hint">"عرض رمز 5G المتقدمة عند الاتصال بها"</string>
+    <string name="option_nr_signal_hint">"ضبط طريقة عرض شرائط الإشارة"</string>
+    <string name="option_vt_hint">"مكالمات الفيديو في تطبيق الهاتف"</string>
+    <string name="network_nr_title">"شبكة 5G"</string>
+    <string name="network_nr_limit">"تتطلب 5G هاتفًا وباقةً متوافقين وتغطية مناسبة. قد يقل توفر 5G عند حصرها في وضع واحد."</string>
+    <string name="network_nr_nsa_voice">"يتطلب VoNR وضع 5G SA. عند اختيار NSA فقط، قد تُجرى المكالمات عبر 4G."</string>
+    <string name="network_nr_plus_help">"يغيّر رمز 5G المتقدمة في شريط الحالة. يحدد Android وقت عرضه. لا يزيد ذلك السرعة أو التغطية."</string>
+    <string name="network_nr_signal_help">"يغيّر طريقة تحويل قياسات إشارة 5G إلى شرائط في Android. تبقى قوة الإشارة الفعلية كما هي."</string>
+    <string name="network_vt_help">"يسمح بمكالمات الفيديو عبر المشغّل (VT) في تطبيق الهاتف. يجب أن تتوفر خدمة متوافقة لدى الطرفين. قد يفرض المشغّل رسومًا."</string>
+    <string name="network_display_match">"مثل signal-ims"</string>
+    <string name="network_display_other">"قيم أخرى"</string>
+</resources>

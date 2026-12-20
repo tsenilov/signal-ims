@@ -86,7 +86,7 @@ class ProfileInstrumentation : Instrumentation() {
         val current = manager.getConfigForSubId(id.subId) ?: return "STALE"
         @Suppress("DEPRECATION")
         if (!CarrierConfigManager.isConfigForIdentifiedCarrier(current) ||
-            !request.accepts(ProfileFile(app, id).load(), state) { current.get(it)?.toString() } ||
+            !request.accepts(ProfileFile(app, id).load(), state, current::carrierValue) ||
             id !in app.activeLines() || !app.idle()) return "STALE"
         automation.adoptShellPermissionIdentity("android.permission.MODIFY_PHONE_STATE")
         try {

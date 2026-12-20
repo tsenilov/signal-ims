@@ -155,7 +155,7 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
         val service = app.getSystemService(CarrierConfigManager::class.java) ?: return false
         val config = service.getConfigForSubId(id.subId) ?: return false
         return CarrierConfigManager.isConfigForIdentifiedCarrier(config) &&
-            config.getString(STAMP) == profile.token && plan.values().all { (k, v) -> config.get(k)?.toString() == v }
+            config.getString(STAMP) == profile.token && plan.values().all { (k, v) -> config.carrierValue(k) == v }
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {

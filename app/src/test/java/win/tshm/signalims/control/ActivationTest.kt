@@ -25,6 +25,7 @@ internal class ActivationTest : Radio, CarrierPort {
         override fun save(record: ProfileRecord?) { this.record = record }
     }
     private val activation = Activation(this, profiles, this, calls)
+    override fun extensionBase() = "1".repeat(64)
     override fun read() = live
     override fun settings() = read()
     override fun inspect(record: ProfileRecord?) = overlay?.let { Check(it) } ?: Check(null,base)
@@ -291,5 +292,18 @@ internal class ActivationTest : Radio, CarrierPort {
         apply(style)
         assertEquals(none,live)
         assertEquals(listOf("profile"),events)
+    }
+
+    @Test fun changingNetworkOrVideoNeverEnablesVoicePreferences() {
+        for (option in listOf(Option.NR_BOTH, Option.NR_NSA, Option.NR_SA, Option.NR_PLUS,
+            Option.NR_SIGNAL, Option.VT)) {
+            val selection = Plan.session(option.bit)
+            assertEquals(option == Option.VT, needsImsRestart(overlay, selection, live, false))
+            apply(selection)
+            assertEquals(none, live)
+            assertNull(calls.load())
+            assertEquals(selection, overlay)
+        }
+        assertFalse(events.any { it.startsWith("calls") })
     }
 }

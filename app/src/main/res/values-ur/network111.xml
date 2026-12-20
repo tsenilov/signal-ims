@@ -1,0 +1,22 @@
+<resources>
+    <string name="option_nr_both">"5G NSA + SA"</string>
+    <string name="option_nr_nsa">"صرف 5G NSA"</string>
+    <string name="option_nr_sa">"صرف 5G SA"</string>
+    <string name="option_nr_plus">"5G+ آئیکن"</string>
+    <string name="option_nr_signal">"5G سگنل کی حدیں"</string>
+    <string name="option_vt">"آپریٹر کی ویڈیو کالز"</string>
+    <string name="option_nr_both_hint">"دونوں 5G موڈز کی اجازت دیں"</string>
+    <string name="option_nr_nsa_hint">"4G نیٹ ورک کے سہارے 5G"</string>
+    <string name="option_nr_sa_hint">"خود مختار 5G"</string>
+    <string name="option_nr_plus_hint">"جدید 5G سے جڑنے پر آئیکن دکھائیں"</string>
+    <string name="option_nr_signal_hint">"سگنل کی بارز دکھانے کا طریقہ بدلیں"</string>
+    <string name="option_vt_hint">"فون ایپ میں ویڈیو کالز"</string>
+    <string name="network_nr_title">"5G نیٹ ورک"</string>
+    <string name="network_nr_limit">"5G کے لیے مطابقت رکھنے والا فون، پیکیج اور کوریج ضروری ہیں۔ صرف ایک 5G موڈ منتخب کرنے سے دستیابی کم ہو سکتی ہے۔"</string>
+    <string name="network_nr_nsa_voice">"VoNR کے لیے 5G SA ضروری ہے۔ صرف NSA منتخب کرنے پر کالیں 4G کے ذریعے ہو سکتی ہیں۔"</string>
+    <string name="network_nr_plus_help">"اسٹیٹس بار میں جدید 5G کا آئیکن بدلتا ہے۔ Android طے کرتا ہے کہ اسے کب دکھانا ہے۔ اس سے رفتار یا کوریج نہیں بڑھتی۔"</string>
+    <string name="network_nr_signal_help">"Android ناپے ہوئے 5G سگنل کو بارز کی صورت میں کیسے دکھاتا ہے، اس کا طریقہ بدلتا ہے۔ سگنل کی اصل طاقت وہی رہتی ہے۔"</string>
+    <string name="network_vt_help">"فون ایپ میں آپریٹر کی ویڈیو کالز (VT) کی اجازت دیتا ہے۔ دونوں صارفین کے پاس مطابقت رکھنے والی سروس ہونی چاہیے۔ آپریٹر چارجز لاگو ہو سکتے ہیں۔"</string>
+    <string name="network_display_match">"signal-ims جیسا"</string>
+    <string name="network_display_other">"دیگر اقدار"</string>
+</resources>

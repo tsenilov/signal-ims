@@ -43,18 +43,20 @@ internal data class Diagnosis(val allowed: Int?, val volte: Boolean?, val vowifi
 
 // The editor can use an individual availability flag. Diagnostics must never
 // turn an unknown flag into an explicit denial. Read both in one Binder call.
-internal data class VoicePolicy(val available: Int, val complete: Boolean) {
+internal data class VoicePolicy(val available: Int, val complete: Boolean, val extension: String? = null) {
     val confirmed get() = available.takeIf { complete }
 }
 
 internal fun Context.availableVoice(subId: Int) = voicePolicy(subId).available
 
-internal fun Context.voicePolicy(subId: Int): VoicePolicy {
+internal fun Context.voicePolicy(subId: Int, includeExtension: Boolean = false): VoicePolicy {
     val lte = CarrierConfigManager.KEY_CARRIER_VOLTE_AVAILABLE_BOOL
     val wifi = CarrierConfigManager.KEY_CARRIER_WFC_IMS_AVAILABLE_BOOL
-    val profile = appliedConfig(subId, lte, wifi) ?: return VoicePolicy(0, false)
+    val profile = (if (includeExtension) appliedConfig(subId, lte, wifi, *extensionKeys.toTypedArray())
+        else appliedConfig(subId, lte, wifi)) ?: return VoicePolicy(0, false)
+    val extra = if (includeExtension) runCatching { extensionFingerprint(profile::carrierValue) }.getOrNull() else null
     return VoicePolicy(Settings(profile.getBoolean(lte), profile.getBoolean(wifi)).bits,
-        profile.containsKey(lte) && profile.containsKey(wifi))
+        profile.containsKey(lte) && profile.containsKey(wifi), extra)
 }
 
 internal fun Context.idle() = getSystemService(TelecomManager::class.java)?.isInCall == false

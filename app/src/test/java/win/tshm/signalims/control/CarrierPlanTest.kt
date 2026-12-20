@@ -57,7 +57,7 @@ internal class CarrierPlanTest {
     }
 
     @Test fun catalogRoundTripsAndNeverTouchesEmergencyKeys() {
-        assertEquals(13, Option.entries.map { it.bit }.distinct().size)
+        assertEquals(19, Option.entries.map { it.bit }.distinct().size)
         for (option in Option.entries) {
             assertEquals(option.bit, option.toggle(0,true))
             assertEquals(0, option.toggle(option.bit,false))
@@ -110,7 +110,50 @@ internal class CarrierPlanTest {
     }
 
     @Test fun absentAndFalseHaveDifferentBaselines() {
+        assertEquals("24b3a5b2b19217b8dd9caf5ca3a28d79eed96b53d60d92b61a19ea0ca177daec", fingerprint { null })
+        assertEquals(fingerprint { null }, fingerprint { if (it in extensionKeys) "changed" else null })
+        assertNotEquals(extensionFingerprint { null }, extensionFingerprint { if (it == NR_MODES) "[1, 2]" else null })
+        assertNotEquals(extensionFingerprint { null }, extensionFingerprint { if (it == NR_ICONS) "-" else null })
         assertNotEquals(fingerprint { null },fingerprint { "false" })
         assertNotEquals(fingerprint { "false" },fingerprint { if ("wfc" in it) "true" else "false" })
+    }
+
+    @Test fun nrModesAreExclusiveAndPreserveUnrelatedChoices() {
+        val modes = mapOf(Option.NR_BOTH to "[1, 2]", Option.NR_NSA to "[1]", Option.NR_SA to "[2]")
+        val existing = 7 or 4096 or Option.VT.bit
+        for ((mode, value) in modes) {
+            for (prev in modes.keys) {
+                assertEquals(existing or mode.bit, mode.toggle(existing or prev.bit, true))
+                if (prev != mode) assertThrows(IllegalArgumentException::class.java) {
+                    Plan.session(mode.bit or prev.bit)
+                }
+            }
+            assertEquals(mapOf(NR_MODES to value), flags(mode.bit))
+            val plan = Plan.session(existing or mode.bit or Option.NR_PLUS.bit or Option.NR_SIGNAL.bit)
+            assertEquals(plan, Plan.decode(plan.code))
+            assertEquals(Check(plan), Check.parse("PROFILE1 ${plan.code}"))
+            assertEquals(Check(plan, effective = false), Check.parse("PROFILE1 INACTIVE ${plan.code}"))
+            assertEquals("6", plan.values()["wfc_spn_format_idx_int"])
+        }
+        assertEquals(mapOf(VIDEO_CALLS to "true"), flags(Option.VT.bit))
+        assertTrue(Plan.session(Option.VT.bit).affectsIms())
+        assertFalse(Plan.session(Option.NR_PLUS.bit or Option.NR_SIGNAL.bit).affectsIms())
+        assertEquals(mapOf(NR_ICONS to "connected_mmwave:5G_Plus,connected:5G",
+            NR_BANDWIDTH to "110000"), flags(Option.NR_PLUS.bit))
+        assertEquals(mapOf(NR_THRESHOLDS to "[-128, -118, -108, -98]"), flags(Option.NR_SIGNAL.bit))
+        assertFalse(extensionKeys.any { "pco" in it || "provision" in it || "bands" in it })
+    }
+
+    @Test fun arraysRequireExactLayerContentsAndOwnership() {
+        val plan = Plan(Option.NR_BOTH.bit or Option.NR_SIGNAL.bit, true)
+        val sample = dump.replace("show_ims_registration_status_bool = true",
+            "$NR_MODES = [1, 2]\n  $NR_THRESHOLDS = [-128, -118, -108, -98]")
+        assertTrue(parse(sample).matches(token, plan))
+        for (wrong in listOf("[I@abcd", "[1]", "[2, 1]", "[1, 2, 2]", "null"))
+            assertFalse(parse(sample.replace("[1, 2]", wrong)).matches(token, plan))
+        for (bad in listOf("[1, 2, 3]", "[1, 1]", "[01]", "[1,2]", "[I@abcd", "[+1]"))
+            assertThrows(IllegalArgumentException::class.java) { parseProfileArray(NR_MODES, bad) }
+        for (bad in listOf("[-141, -90, -80, -70]", "[-125, -125, -60, -50]", "[-100, -90]"))
+            assertThrows(IllegalArgumentException::class.java) { parseProfileArray(NR_THRESHOLDS, bad) }
     }
 }

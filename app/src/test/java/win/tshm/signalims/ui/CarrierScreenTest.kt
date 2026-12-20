@@ -116,6 +116,9 @@ class CarrierScreenTest {
     @Test @Config(qualifiers = "en-rUS-w412dp-h892dp-port-mdpi")
     fun englishCalls() = render("english", false, false, 1f)
 
+    @Test fun carrierComparisonsHaveSpaceAtLargeText() = render("networkReadOnly", true, true, 1.4f, 340)
+    @Test fun networkSettingsStartWithCarrierAndStayIndependent() = render("network", false, false, 1f)
+
     @Test fun readyUpdateNeedsOnlyOnePress() = render("update", false, false, 1f)
     @Test fun readyUpdateAtLargeText() = render("updateLarge", false, true, 1.4f, 340)
     @Test fun permissionRequiredDoesNotInstall() = render("updatePermission", false, false, 1f)
@@ -204,8 +207,15 @@ class CarrierScreenTest {
             val activity = owner.get()
             val controller = ImsController(activity.application)
             val sim = SimSummary(1, 1, "MegaFon VoWifi", true, profileFlags(true) { external },
-                observedOptions { if (it.endsWith("_int")) 4 else external },
-                identifyOperator("MegaFon VoWifi", "250", "ru"), Identity(1,1,100,true))
+                observedOptions { key ->
+                    when (key) {
+                        NR_MODES -> intArrayOf(2, 1)
+                        NR_ICONS -> "connected:5G,connected_mmwave:5G_Plus"
+                        NR_BANDWIDTH -> 110000
+                        NR_THRESHOLDS -> intArrayOf(-128, -118, -108, -98)
+                        else -> if (key.endsWith("_int")) 4 else external
+                    }
+                }, identifyOperator("MegaFon VoWifi", "250", "ru"), Identity(1,1,100,true), NrPolicy.Both)
             if (name == "restore") {
                 val plan = BootPlan(activity.application)
                 val id = checkNotNull(sim.identity)
@@ -217,7 +227,7 @@ class CarrierScreenTest {
                 lteVoice = false, wifiVoice = external, availableVoice = if (external) 3 else 1)
             val paused = name in listOf("paused", "offline")
             val checking = name == "checking"
-            val active = name.startsWith("update") || name == "handover" || name == "tools" || name in listOf("active", "edited", "paused", "day", "checking", "offline", "lte", "nr", "cell", "registered", "restore")
+            val active = name == "network" || name.startsWith("update") || name == "handover" || name == "tools" || name in listOf("active", "edited", "paused", "day", "checking", "offline", "lte", "nr", "cell", "registered", "restore")
             val initialLine = if (active) sample.copy(
                 // Keep stale positive flags on purpose. The UI must mask them while access is suspended.
                 registered = true, wifiVoice = name != "lte" && name != "nr", vowifi = true, availableVoice = 3,
@@ -284,7 +294,7 @@ class CarrierScreenTest {
                                     }
                                 }
                             } else if (name.startsWith("update")) {
-                                val release = win.tshm.signalims.updates.Release.parse("signal-ims-v1 34 0.11.11 500 " + "a".repeat(64))
+                                val release = win.tshm.signalims.updates.Release.parse("signal-ims-v1 35 0.11.12 500 " + "a".repeat(64))
                                 Column {
                                     UpdateHeader(win.tshm.signalims.updates.UpdateState(ready = release),
                                         name != "updatePermission", { installs++ }, { details++ }, {})
@@ -323,7 +333,7 @@ class CarrierScreenTest {
                 assertTrue(button.boundsInRoot.right <= width && button.boundsInRoot.left >= 0)
                 val permitted = name != "updatePermission"
                 val words = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
-                assertEquals(permitted, "Обновить до 0.11.11" in words)
+                assertEquals(permitted, "Обновить до 0.11.12" in words)
                 assertFalse("Проверить сейчас" in words)
                 assertEquals(0, installs)
                 click(button)
@@ -412,6 +422,52 @@ class CarrierScreenTest {
                     assertTrue("Звонки по 4G" in labels)
                     assertFalse(labels.any { "Сейчас неактивно" in it })
                 }
+            }
+            if (name == "networkReadOnly") {
+                val list = checkNotNull(tag("options"))
+                assertTrue(list.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 850f))
+                settle()
+                assertNull(tag("nrModes"))
+                val words = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+                assertEquals(1, words.count { it == "5G NSA + SA" })
+                assertTrue("Другие значения" in words)
+                assertTrue("Как в signal-ims" in words)
+                assertFalse("Только 5G NSA" in words || "Только 5G SA" in words)
+                assertTrue(nodes().none { it.config.contains(SemanticsProperties.ToggleableState) })
+            }
+            if (name == "network") {
+                val list = checkNotNull(tag("options"))
+                assertTrue(list.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 630f))
+                settle()
+                val choices = listOf("carrier", "NR_BOTH", "NR_NSA", "NR_SA")
+                fun selected() = choices.filter { checkNotNull(tag("mode-$it")).config[SemanticsProperties.Selected] }
+                assertEquals(listOf("carrier"), selected())
+                val optional = listOf(Option.NR_PLUS, Option.NR_SIGNAL, Option.VT)
+                fun toggle(option: Option) = nodes().single { node ->
+                    node.config.contains(SemanticsProperties.ToggleableState) &&
+                        option.title in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                }
+                for (option in optional) {
+                    assertEquals(androidx.compose.ui.state.ToggleableState.Off,
+                        toggle(option).config[SemanticsProperties.ToggleableState])
+                }
+                for (choice in choices.drop(1)) {
+                    click(checkNotNull(tag("mode-$choice")))
+                    assertEquals(listOf(choice), selected())
+                    assertEquals(choice == "NR_NSA", tag("nsaVoiceWarning") != null)
+                    assertNotNull(tag("apply"))
+                }
+                click(checkNotNull(tag("mode-carrier")))
+                assertNull(tag("actions"))
+                for (option in optional) click(toggle(option))
+                assertEquals(listOf("carrier"), selected())
+                assertTrue(optional.all { toggle(it).config[SemanticsProperties.ToggleableState] ==
+                    androidx.compose.ui.state.ToggleableState.On })
+                click(checkNotNull(tag("discard")))
+                assertNull(tag("actions"))
+                assertTrue(optional.all { toggle(it).config[SemanticsProperties.ToggleableState] ==
+                    androidx.compose.ui.state.ToggleableState.Off })
+                assertTrue(checkNotNull(tag("nrModes")).boundsInRoot.height >= 200f)
             }
             if (name == "restore") {
                 assertTrue(checkNotNull(tag("options")).config[SemanticsActions.ScrollBy].action!!.invoke(0f,2300f))

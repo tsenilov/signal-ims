@@ -1,0 +1,22 @@
+<resources>
+    <string name="option_nr_both">"5G NSA + SA"</string>
+    <string name="option_nr_nsa">"सिर्फ़ 5G NSA"</string>
+    <string name="option_nr_sa">"सिर्फ़ 5G SA"</string>
+    <string name="option_nr_plus">"5G+ आइकॉन"</string>
+    <string name="option_nr_signal">"5G सिग्नल की सीमाएँ"</string>
+    <string name="option_vt">"ऑपरेटर की वीडियो कॉल"</string>
+    <string name="option_nr_both_hint">"दोनों 5G मोड की अनुमति दें"</string>
+    <string name="option_nr_nsa_hint">"4G नेटवर्क के सहारे 5G"</string>
+    <string name="option_nr_sa_hint">"स्वतंत्र 5G"</string>
+    <string name="option_nr_plus_hint">"उन्नत 5G से कनेक्ट होने पर आइकॉन दिखाएँ"</string>
+    <string name="option_nr_signal_hint">"सिग्नल बार दिखाने का तरीका बदलें"</string>
+    <string name="option_vt_hint">"फ़ोन ऐप में वीडियो कॉल"</string>
+    <string name="network_nr_title">"5G नेटवर्क"</string>
+    <string name="network_nr_limit">"5G के लिए समर्थित फ़ोन, उपयुक्त प्लान और कवरेज चाहिए। 5G को एक मोड तक सीमित करने से इसकी उपलब्धता घट सकती है।"</string>
+    <string name="network_nr_nsa_voice">"VoNR के लिए 5G SA ज़रूरी है। सिर्फ़ NSA चुनने पर कॉल 4G से हो सकती हैं।"</string>
+    <string name="network_nr_plus_help">"स्टेटस बार में उन्नत 5G का आइकॉन बदलता है। Android तय करता है कि इसे कब दिखाएँ। इससे स्पीड या कवरेज नहीं बढ़ती।"</string>
+    <string name="network_nr_signal_help">"Android मापे गए 5G सिग्नल को बार में कैसे दिखाता है, इसका तरीका बदलता है। असल सिग्नल की ताकत वही रहती है।"</string>
+    <string name="network_vt_help">"फ़ोन ऐप में ऑपरेटर की वीडियो कॉल (VT) की अनुमति देता है। दोनों पक्षों को समर्थित सेवा चाहिए। ऑपरेटर शुल्क ले सकता है।"</string>
+    <string name="network_display_match">"signal-ims जैसा"</string>
+    <string name="network_display_other">"अन्य मान"</string>
+</resources>

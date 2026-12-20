@@ -47,6 +47,20 @@ internal class ProfileBundleTest {
         }
         assertThrows(IllegalArgumentException::class.java) { Plan.session(3).toBundle("") }
     }
+
+    @Test fun nrAndVideoParcelUseAndroidTypesAndExactContent() {
+        val plan = Plan.session(Option.NR_BOTH.bit or Option.NR_SIGNAL.bit or Option.NR_PLUS.bit or Option.VT.bit)
+        val actual = roundTrip(plan.toBundle(token))
+        assertArrayEquals(intArrayOf(1, 2), actual.getIntArray(NR_MODES))
+        assertArrayEquals(intArrayOf(-128, -118, -108, -98), actual.getIntArray(NR_THRESHOLDS))
+        assertEquals(110000, actual.getInt(NR_BANDWIDTH))
+        assertEquals("connected_mmwave:5G_Plus,connected:5G", actual.getString(NR_ICONS))
+        assertTrue(actual.getBoolean(VIDEO_CALLS))
+        assertEquals(plan.values() + (STAMP to token), actual.keySet().associateWith(actual::carrierValue))
+        assertEquals(extensionFingerprint(plan.values()::get), extensionFingerprint(actual::carrierValue))
+        actual.putString(NR_MODES, "[1, 2]")
+        assertThrows(IllegalStateException::class.java) { actual.carrierValue(NR_MODES) }
+    }
     @Test fun oldLabelAndNewLabelRemainDistinctOnRollback() {
         val label = "wfc_spn_format_idx_int"
         val mask = Option.WIFI_NAME.bit

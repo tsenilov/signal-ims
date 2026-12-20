@@ -1,0 +1,22 @@
+<resources>
+    <string name="option_nr_both">"5G NSA + SA"</string>
+    <string name="option_nr_nsa">"5G NSA uniquement"</string>
+    <string name="option_nr_sa">"5G SA uniquement"</string>
+    <string name="option_nr_plus">"Icône 5G+"</string>
+    <string name="option_nr_signal">"Seuils de signal 5G"</string>
+    <string name="option_vt">"Appels vidéo de l’opérateur"</string>
+    <string name="option_nr_both_hint">"Autoriser les deux modes 5G"</string>
+    <string name="option_nr_nsa_hint">"5G avec appui sur la 4G"</string>
+    <string name="option_nr_sa_hint">"5G autonome"</string>
+    <string name="option_nr_plus_hint">"Afficher la 5G avancée lors de la connexion"</string>
+    <string name="option_nr_signal_hint">"Ajuster l’affichage des barres de signal"</string>
+    <string name="option_vt_hint">"Appels vidéo dans l’application Téléphone"</string>
+    <string name="network_nr_title">"Réseau 5G"</string>
+    <string name="network_nr_limit">"La 5G nécessite un téléphone et un forfait compatibles, ainsi qu’une couverture adaptée. Limiter la 5G à un seul mode peut réduire sa disponibilité."</string>
+    <string name="network_nr_nsa_voice">"VoNR nécessite la 5G SA. En mode NSA uniquement, les appels peuvent passer par la 4G."</string>
+    <string name="network_nr_plus_help">"Modifie l’icône de la 5G avancée dans la barre d’état. Android décide quand l’afficher. Cela n’augmente ni le débit ni la couverture."</string>
+    <string name="network_nr_signal_help">"Modifie la façon dont Android traduit le signal 5G mesuré en barres. La puissance réelle du signal reste identique."</string>
+    <string name="network_vt_help">"Autorise les appels vidéo de l’opérateur (VT) dans l’application Téléphone. Les deux correspondants doivent disposer d’un service compatible. Des frais peuvent s’appliquer."</string>
+    <string name="network_display_match">"Comme dans signal-ims"</string>
+    <string name="network_display_other">"Autres valeurs"</string>
+</resources>

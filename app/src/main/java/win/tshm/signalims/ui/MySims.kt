@@ -189,7 +189,8 @@ internal fun MySims(
                 }
                 Lifecycle.Event.ON_STOP -> {
                     visible = false
-                    controller.stopObserving()
+                    controller.stopObserving(briefReturn = wifi == WifiPhase.ONLINE &&
+                        (context as? android.app.Activity)?.isFinishing == false)
                 }
                 Lifecycle.Event.ON_RESUME -> {
                     val since = pausedAt

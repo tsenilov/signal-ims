@@ -1,0 +1,22 @@
+<resources>
+    <string name="option_nr_both">"5G NSA + SA"</string>
+    <string name="option_nr_nsa">"Apenas 5G NSA"</string>
+    <string name="option_nr_sa">"Apenas 5G SA"</string>
+    <string name="option_nr_plus">"Ícone 5G+"</string>
+    <string name="option_nr_signal">"Limiares de sinal 5G"</string>
+    <string name="option_vt">"Chamadas de vídeo da operadora"</string>
+    <string name="option_nr_both_hint">"Permitir os dois modos 5G"</string>
+    <string name="option_nr_nsa_hint">"5G com suporte da rede 4G"</string>
+    <string name="option_nr_sa_hint">"5G independente"</string>
+    <string name="option_nr_plus_hint">"Mostrar 5G avançado ao conectar"</string>
+    <string name="option_nr_signal_hint">"Ajustar a exibição das barras de sinal"</string>
+    <string name="option_vt_hint">"Chamadas de vídeo no app Telefone"</string>
+    <string name="network_nr_title">"Rede 5G"</string>
+    <string name="network_nr_limit">"O 5G exige um celular e um plano compatíveis, além de cobertura. Limitar o 5G a um único modo pode reduzir sua disponibilidade."</string>
+    <string name="network_nr_nsa_voice">"VoNR exige 5G SA. Se você selecionar apenas NSA, as chamadas poderão usar 4G."</string>
+    <string name="network_nr_plus_help">"Altera o ícone de 5G avançado na barra de status. O Android decide quando mostrá-lo. Isso não aumenta a velocidade nem a cobertura."</string>
+    <string name="network_nr_signal_help">"Altera como o Android representa o sinal 5G medido em barras. A intensidade real do sinal continua a mesma."</string>
+    <string name="network_vt_help">"Permite chamadas de vídeo da operadora (VT) no app Telefone. Os dois participantes precisam de um serviço compatível. A operadora pode cobrar pelo serviço."</string>
+    <string name="network_display_match">"Como no signal-ims"</string>
+    <string name="network_display_other">"Outros valores"</string>
+</resources>

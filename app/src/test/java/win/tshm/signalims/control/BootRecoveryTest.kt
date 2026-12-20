@@ -158,4 +158,24 @@ internal class BootRecoveryTest : Radio, CarrierPort {
         assertEquals(ReadbackLine.CHANGED, id.readbackLine(listOf(id), false))
         assertEquals(ReadbackLine.CHANGED, id.readbackLine(null, false))
     }
+
+    @Test fun rebootReappliesOnlySelectedNetworkOptionsAndNeverRetriesTheWrite() {
+        calls.save(null)
+        for (option in listOf(Option.NR_BOTH, Option.NR_NSA, Option.NR_SA, Option.NR_PLUS,
+            Option.NR_SIGNAL, Option.VT)) {
+            events.clear()
+            val target = Plan.session(option.bit)
+            profiles.save(ProfileRecord("f".repeat(32), base, target, null, false, before, "1".repeat(64)))
+            val outcome = restore.restore(true) { error("No voice toggle requested") }
+            assertTrue(outcome.changed)
+            assertEquals(option == Option.VT, outcome.restart)
+            assertEquals(target, overlay)
+            assertFalse(restore.restore(true) { error("Unexpected call change") }.changed)
+            assertEquals(listOf("apply"), events)
+            assertTrue(ProfileTransaction(this, profiles).rollback(profiles.load()!!))
+            assertNull(overlay)
+            assertEquals(before, service)
+            assertEquals(listOf("apply", "clear"), events)
+        }
+    }
 }

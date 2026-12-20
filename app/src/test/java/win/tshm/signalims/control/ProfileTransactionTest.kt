@@ -15,12 +15,18 @@ internal class ProfileTransactionTest : CarrierPort, ProfileStore {
     private var lost = false
     private var ignored = false
     private var writes = 0
+    private var extra = "e".repeat(64)
+    override fun extensionBase() = extra
     override fun load() = file
     override fun save(record: ProfileRecord?) {
         if (reject) throw ControlError("disk")
         file = record?.let { ProfileRecord.parse(it.encode()) }
     }
-    override fun inspect(record: ProfileRecord?) = state
+    override fun inspect(record: ProfileRecord?): Check {
+        if (state == pristine && record?.extension != null && record.extension != extra)
+            return Check(null, base, changedExtension = extra)
+        return state
+    }
     private var calls = initial
     override fun settings() = calls
     override fun install(record: ProfileRecord, plan: Plan) {
@@ -56,6 +62,96 @@ internal class ProfileTransactionTest : CarrierPort, ProfileStore {
         reject = true
         assertThrows(ControlError::class.java) { apply() }
         assertEquals(0,writes)
+    }
+    @Test fun oldLayerUpgradesAndBootChecksBothBaselinesBeforeRestore() {
+        apply()
+        val old = requireNotNull(file)
+        val target = Plan.session(3 or Option.NR_BOTH.bit or Option.NR_PLUS.bit)
+        tx.apply(actual, target, base, initial)
+        val upgraded = requireNotNull(file)
+        assertEquals(old.copy(applied = target, extension = extra), upgraded)
+        assertTrue(upgraded.encode().startsWith("2 "))
+        state = pristine
+        extra = "a".repeat(64)
+        assertThrows(ControlError::class.java) { tx.restore(true) }
+        assertEquals(3, writes)
+        extra = "e".repeat(64)
+        assertTrue(tx.restore(true))
+        assertEquals(upgraded, file)
+        tx.apply(target, actual, base, initial)
+        assertEquals(old.encode(), requireNotNull(file).encode())
+        assertTrue(tx.rollback(requireNotNull(file)))
+        assertNull(file)
+    }
+
+    @Test fun newLayerRollbackAndInterruptedMigrationPreserveOriginalCalls() {
+        val target = Plan.session(Option.NR_NSA.bit or Option.NR_SIGNAL.bit or Option.VT.bit)
+        apply(target)
+        assertTrue(tx.rollback(requireNotNull(file)))
+        assertNull(file)
+        apply()
+        lost = true
+        assertThrows(ControlError::class.java) { tx.apply(actual, target, base, initial) }
+        assertEquals(extra, file?.extension)
+        assertThrows(ControlError::class.java) { tx.restore(true) }
+        lost = false
+        assertTrue(tx.rollback(requireNotNull(file)))
+        assertNull(file)
+    }
+
+    @Test fun changedCleanExtensionAllowsOnlyConfirmedRollbackAndKeepsCallEvidence() {
+        val target = Plan.session(Option.NR_BOTH.bit)
+        apply(target)
+        val saved = requireNotNull(file)
+        extra = "a".repeat(64)
+        state = pristine
+        val clean = Check.parse("PROFILE1 CHANGED $base $extra")
+        assertEquals(clean, inspect(saved))
+        assertThrows(ControlError::class.java) { tx.restore(true) }
+        assertThrows(ControlError::class.java) { tx.resumeMissing(saved, target, initial) }
+        assertThrows(ControlError::class.java) { tx.rollback(saved) }
+        assertThrows(ControlError::class.java) { tx.rollback(saved, "c".repeat(64)) }
+        calls = Settings(true, true)
+        assertFalse(tx.rollback(saved, extra))
+        assertEquals(saved, file)
+        assertEquals(1, writes)
+        calls = initial
+        assertTrue(tx.rollback(saved, extra))
+        assertNull(file)
+        assertEquals(1, writes)
+    }
+
+    @Test fun underlyingChangeRevealedByRemovalIsAcceptedOnlyForRollback() {
+        val target = Plan.session(Option.NR_NSA.bit)
+        apply(target)
+        extra = "a".repeat(64)
+        assertTrue(tx.rollback(requireNotNull(file)))
+        assertEquals(2, writes)
+        assertNull(file)
+        apply(target)
+        extra = "c".repeat(64)
+        assertThrows(ControlError::class.java) { tx.apply(target, Plan.session(3), base, initial) }
+        val interrupted = requireNotNull(file)
+        assertTrue(interrupted.pending)
+        assertFalse(inspect(interrupted).cleared(interrupted))
+        assertEquals(4, writes)
+        assertTrue(tx.rollback(interrupted, extra))
+        assertEquals(4, writes)
+        assertNull(file)
+    }
+
+    @Test fun matchingChangedExtensionCannotClearAnotherCarrierOrUnknownLayer() {
+        val target = Plan.session(Option.VT.bit)
+        apply(target)
+        val record = requireNotNull(file)
+        val changed = "a".repeat(64)
+        state = Check(null, "f".repeat(64), changedExtension = changed)
+        assertThrows(ControlError::class.java) { tx.rollback(record, changed) }
+        state = Check(Plan.session(1))
+        assertThrows(ControlError::class.java) { tx.rollback(record, changed) }
+        assertThrows(ControlError::class.java) { Check.parse("PROFILE1 CHANGED $base") }
+        assertEquals(record, file)
+        assertEquals(1, writes)
     }
     @Test fun lostReplyLeavesRecoverableIntentAndNeverRetriesAtBoot() {
         lost = true

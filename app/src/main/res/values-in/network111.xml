@@ -1,0 +1,22 @@
+<resources>
+    <string name="option_nr_both">"5G NSA + SA"</string>
+    <string name="option_nr_nsa">"Hanya 5G NSA"</string>
+    <string name="option_nr_sa">"Hanya 5G SA"</string>
+    <string name="option_nr_plus">"Ikon 5G+"</string>
+    <string name="option_nr_signal">"Ambang sinyal 5G"</string>
+    <string name="option_vt">"Panggilan video operator"</string>
+    <string name="option_nr_both_hint">"Izinkan kedua mode 5G"</string>
+    <string name="option_nr_nsa_hint">"5G dengan jaringan 4G sebagai penopang"</string>
+    <string name="option_nr_sa_hint">"5G mandiri"</string>
+    <string name="option_nr_plus_hint">"Tampilkan 5G tingkat lanjut saat terhubung"</string>
+    <string name="option_nr_signal_hint">"Sesuaikan tampilan bar sinyal"</string>
+    <string name="option_vt_hint">"Panggilan video di aplikasi Telepon"</string>
+    <string name="network_nr_title">"Jaringan 5G"</string>
+    <string name="network_nr_limit">"5G memerlukan ponsel dan paket yang kompatibel serta cakupan jaringan. Membatasi 5G ke satu mode dapat mengurangi ketersediaannya."</string>
+    <string name="network_nr_nsa_voice">"VoNR memerlukan 5G SA. Jika hanya memilih NSA, panggilan mungkin menggunakan 4G."</string>
+    <string name="network_nr_plus_help">"Mengubah ikon 5G tingkat lanjut di bilah status. Android menentukan kapan ikon ditampilkan. Kecepatan dan cakupan tidak bertambah."</string>
+    <string name="network_nr_signal_help">"Mengubah cara Android menampilkan hasil pengukuran sinyal 5G sebagai bar. Kekuatan sinyal yang sebenarnya tetap sama."</string>
+    <string name="network_vt_help">"Mengizinkan panggilan video operator (VT) di aplikasi Telepon. Kedua pihak membutuhkan layanan yang kompatibel. Biaya operator mungkin berlaku."</string>
+    <string name="network_display_match">"Seperti signal-ims"</string>
+    <string name="network_display_other">"Nilai lain"</string>
+</resources>

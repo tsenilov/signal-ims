@@ -77,6 +77,19 @@ internal class ProfileRequestTest {
         assertFalse(clear.accepts(journal,Layers(emptyMap(),owned - STAMP)) { null })
         assertEquals(Check(null,base),clear.expected())
     }
+    @Test fun changedExtendedBaselineAndCorruptedJournalsAreRejected() {
+        val plan = Plan.session(Option.NR_SA.bit or 3)
+        val extra = extensionFingerprint { if (it == NR_MODES) "[1, 2]" else null }
+        val journal = pending.copy(next = plan, extension = extra)
+        val ticket = ProfileRequest(id, journal, plan, false)
+        assertTrue(ticket.accepts(journal, clean) { if (it == NR_MODES) "[1, 2]" else null })
+        assertFalse(ticket.accepts(journal, clean) { if (it == NR_MODES) "[2]" else null })
+        assertFalse(ticket.accepts(journal, clean) { null })
+        assertThrows(IllegalArgumentException::class.java) { pending.copy(next = plan) }
+        assertEquals(journal, ProfileRecord.parse(journal.encode()))
+        assertThrows(IllegalArgumentException::class.java) { ProfileRecord.parse(journal.encode().dropLast(1)) }
+        assertThrows(IllegalArgumentException::class.java) { ProfileRecord.parse(journal.encode().replaceFirst("2 ", "1 ")) }
+    }
     @Test fun successfulExitCodeOrReadOnlyProbeNeverProvesAWrite() {
         val ok = "INSTRUMENTATION_RESULT: signal=SUBMITTED\nINSTRUMENTATION_CODE: -1"
         checkInstrumentation(ok)
@@ -84,6 +97,21 @@ internal class ProfileRequestTest {
             ok.replace("SUBMITTED","PROBE_3_3_OCCUPIED"),ok.replace("SUBMITTED","DENIED"),
             "INSTRUMENTATION_FAILED: failed\n" + ok))
             assertThrows(ControlError::class.java) { checkInstrumentation(bad) }
+    }
+
+    @Test fun replacementVerifiesNewKeysBeforeClearingWorkingLegacyLayer() {
+        val extra = extensionFingerprint { if (it == NR_MODES) "[1, 2]" else null }
+        val journal = pending.copy(applied = target, next = Plan.session(Option.NR_SA.bit), extension = extra)
+        val clear = ProfileRequest(id, journal, target, true)
+        val current = Layers(emptyMap(), owned)
+        assertTrue(clear.accepts(journal, current) { if (it == NR_MODES) "[1, 2]" else null })
+        assertFalse(clear.accepts(journal, current) { if (it == NR_MODES) "[1]" else null })
+        assertFalse(canRemoveForReplacement(target, journal.next, extra) { null })
+        val undo = journal.copy(next = null)
+        assertTrue(ProfileRequest(id, undo, target, true).accepts(undo, current) { null })
+        val changed = Check(null, base, changedExtension = "c".repeat(64))
+        assertEquals(changed, awaitProfile(Check(null, base), {}, undo) { changed })
+        assertThrows(ControlError::class.java) { awaitProfile(Check(null, base), {}, journal) { changed } }
     }
     @Test fun submissionRequiresExactIndependentReadback() {
         var count = 0

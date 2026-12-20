@@ -79,6 +79,16 @@ internal fun eventCommand(key: String): String {
 
 // A foreground session subscribes to active SIMs together. Changing the visible tab
 // only selects an existing stream. No shell is opened by select() or stop().
+internal const val BRIEF_RETURN_MS = 20_000L
+
+internal fun retainForReturn(interactive: Boolean, connected: Boolean, busy: Boolean,
+                             hasListeners: Boolean) = interactive && connected && !busy && hasListeners
+
+internal fun withinBriefReturn(since: Long, now: Long) = now - since in 0L..BRIEF_RETURN_MS
+
+internal fun uninterrupted(eventOrder: Long, stopped: Long, retained: Long, dirty: Boolean): Boolean =
+    eventOrder > stopped || (retained > 0 && retained == stopped && !dirty)
+
 internal object ImsEvents {
     private val data = MutableStateFlow<LiveIms?>(null)
     private val revision = MutableStateFlow(0L)
@@ -92,10 +102,26 @@ internal object ImsEvents {
         private set
     private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun start() { visible = true }
-    fun stop() {
+    @Volatile private var retainedAt = 0L
+    @Volatile private var changedWhileHidden = false
+
+    private var hiddenSince = 0L
+    // Lifecycle and telephony callbacks run on the main executor. Avoid
+    // contending with an unregister Binder call on the worker thread.
+    fun start() {
+        if (!visible && retainedAt != 0L &&
+            !withinBriefReturn(hiddenSince, android.os.SystemClock.elapsedRealtime())) {
+            retainedAt = 0L
+            changedWhileHidden = true
+        }
+        visible = true
+    }
+    fun stop(brief: Boolean = false) {
         visible = false
         stoppedAt = VoiceStamp().order
+        retainedAt = if (brief && !changedWhileHidden) stoppedAt else 0L
+        if (retainedAt != 0L) hiddenSince = android.os.SystemClock.elapsedRealtime()
+        changedWhileHidden = false
         selected = null
         data.value = null
     }
@@ -104,9 +130,16 @@ internal object ImsEvents {
     // the screen. Only this one-shot unregister belongs to the registry.
     // It opens no connection and does not retain the Activity or controller.
     fun releaseListeners() {
+        val boundary = stoppedAt
         cleanup.launch {
+            if (retainedAt == boundary) kotlinx.coroutines.delay(BRIEF_RETURN_MS)
             radioLock.withLock {
-                if (!visible) prune(emptySet())
+                synchronized(this@ImsEvents) {
+                    if (!visible && stoppedAt == boundary) {
+                        retainedAt = 0L
+                        prune(emptySet())
+                    }
+                }
             }
         }
     }
@@ -124,13 +157,16 @@ internal object ImsEvents {
     fun accepts(id: Identity?) = id != null && visible
 
     // Observe all subscriptions without selecting another tab or polling a modem.
-    // A listener kept during a very fast stop/start needs a post-stop event too.
+    // A short trip home can keep existing callbacks. Hidden events invalidate
+    // reuse without retaining any new radio data or opening a connection.
     @Synchronized fun current(ids: Set<Identity>): Map<Identity, LiveIms>? {
         if (!visible || ids.isEmpty() || listeners.keys != ids) return null
         val result = mutableMapOf<Identity, LiveIms>()
         for (id in ids) {
             val listener = listeners[id]?.takeIf { it.enabled } ?: return null
-            val event = listener.last?.takeIf { it.order > stoppedAt } ?: return null
+            val event = listener.last?.takeIf {
+                uninterrupted(it.order, stoppedAt, retainedAt, changedWhileHidden)
+            } ?: return null
             if (event.registered == null || (event.registered && event.voice == null)) return null
             result[id] = event
         }
@@ -195,6 +231,13 @@ internal object ImsEvents {
         var bearer: Bearer? = null
         var voice: Boolean? = null
 
+        private fun foregroundEvent(): Boolean {
+            if (visible) return true
+            changedWhileHidden = true
+            last = null
+            return false
+        }
+
         // A fast stop/start can reuse a listener before deferred cleanup.
         // Never pair a new capability with the previous session's bearer.
         private fun clearPreviousSession() {
@@ -205,7 +248,7 @@ internal object ImsEvents {
         }
 
         private fun record(active: Boolean?, network: Bearer? = null) {
-            if (!visible) return
+            if (!foregroundEvent()) return
             clearPreviousSession()
             // The capability may arrive before the first registration, but a
             // confirmed capability on a previous transport cannot be reused.
@@ -229,7 +272,7 @@ internal object ImsEvents {
         }
         val capability = object : ImsMmTelManager.CapabilityCallback() {
             override fun onCapabilitiesStatusChanged(capabilities: MmTelFeature.MmTelCapabilities) {
-                if (!visible) return
+                if (!foregroundEvent()) return
                 clearPreviousSession()
                 voice = capabilities.isCapable(MmTelFeature.MmTelCapabilities.CAPABILITY_TYPE_VOICE)
                 publish(this@Listener)

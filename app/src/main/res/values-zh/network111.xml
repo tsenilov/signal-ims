@@ -1,0 +1,22 @@
+<resources>
+    <string name="option_nr_both">"5G NSA + SA"</string>
+    <string name="option_nr_nsa">"仅 5G NSA"</string>
+    <string name="option_nr_sa">"仅 5G SA"</string>
+    <string name="option_nr_plus">"5G+ 图标"</string>
+    <string name="option_nr_signal">"5G 信号阈值"</string>
+    <string name="option_vt">"运营商视频通话"</string>
+    <string name="option_nr_both_hint">"允许两种 5G 模式"</string>
+    <string name="option_nr_nsa_hint">"依托 4G 网络的 5G"</string>
+    <string name="option_nr_sa_hint">"独立组网 5G"</string>
+    <string name="option_nr_plus_hint">"连接增强型 5G 时显示图标"</string>
+    <string name="option_nr_signal_hint">"调整信号格的显示方式"</string>
+    <string name="option_vt_hint">"在电话应用中进行视频通话"</string>
+    <string name="network_nr_title">"5G 网络"</string>
+    <string name="network_nr_limit">"使用 5G 需要兼容的手机、套餐和网络覆盖。将 5G 限制为单一模式可能会降低其可用性。"</string>
+    <string name="network_nr_nsa_voice">"VoNR 需要 5G SA。仅选择 NSA 时，通话可能使用 4G。"</string>
+    <string name="network_nr_plus_help">"更改状态栏中的增强型 5G 图标。Android 决定何时显示。此设置不会提升网速或扩大覆盖范围。"</string>
+    <string name="network_nr_signal_help">"更改 Android 将测得的 5G 信号映射为信号格的方式。实际信号强度保持不变。"</string>
+    <string name="network_vt_help">"允许在电话应用中进行运营商视频通话（VT）。通话双方均需拥有兼容的服务。运营商可能会收费。"</string>
+    <string name="network_display_match">"与 signal-ims 相同"</string>
+    <string name="network_display_other">"其他值"</string>
+</resources>

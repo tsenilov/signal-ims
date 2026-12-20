@@ -53,4 +53,21 @@ class ResumeCheckTest {
         val refusal = LiveIms(first, false, null, null, 2000L, 11)
         assertEquals(rejected.copy(voiceOrder = 11L), rejected.confirmResume(first, refusal, 0, 3))
     }
+
+    @Test fun hiddenChangesInvalidateEveryRetainedSample() {
+        assertTrue(uninterrupted(9, 10, 10, false))
+        assertFalse(uninterrupted(9, 10, 10, true))
+        assertFalse(uninterrupted(9, 10, 8, false))
+        assertFalse(uninterrupted(9, 10, 0, false))
+        assertTrue(uninterrupted(11, 10, 0, true))
+    }
+
+    @Test fun onlyKeepIdleSubscriptionsOnAnInteractiveDisplay() {
+        assertEquals(20_000L, BRIEF_RETURN_MS)
+        assertTrue(withinBriefReturn(100L, 20100L))
+        assertFalse(withinBriefReturn(100L, 20101L))
+        assertFalse(withinBriefReturn(100L, 99L))
+        for (mask in 0..15) assertEquals(mask == 11, retainForReturn(
+            mask and 1 != 0, mask and 2 != 0, mask and 4 != 0, mask and 8 != 0))
+    }
 }

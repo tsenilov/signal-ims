@@ -162,4 +162,21 @@ class UpdatePolicyTest {
             reconcileSession(34, 34, { throw SecurityException() }) { fail() }
         }
     }
+
+    @Test fun neverAbandonAnUncertainSubmission() {
+        var count = 0
+        submitOnce({ submitted -> submitted(); throw IOException("close") },
+            { fail("Already sent") }, { count++ })
+        assertEquals(1, count)
+        assertThrows(IOException::class.java) {
+            submitOnce({ throw IOException("prepare") }, { count++ }, { fail("Never sent") })
+        }
+        assertEquals(2, count)
+        assertThrows(CancellationException::class.java) {
+            submitOnce({ submitted -> submitted(); throw CancellationException() },
+                { fail("Already sent") }, { count++ })
+        }
+        assertEquals(3, count)
+        submitOnce({ submitted -> submitted() }, { fail() }, { fail() })
+    }
 }

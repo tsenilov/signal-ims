@@ -52,7 +52,7 @@ internal fun Release.validateListing(installed: Int, name: String, ready: Releas
     require(code > installed || (code == installed && version == name))
 }
 
-// Old NAS builds named the file after the numeric version code.
+// Earlier versions used the numeric version code as the file name.
 internal fun cleanUpdates(dir: File, keep: String?) {
     val owned = Regex("""signal-ims-[0-9]+(?:[.][0-9]+[.][0-9]+(?:-[a-z0-9.]+)?)?[.]apk""")
     dir.listFiles()?.filter { it.isFile && it.name != keep && owned.matches(it.name) }
@@ -98,4 +98,22 @@ internal fun reconcileSession(id: Int, cancelId: Int?,
     if (cancelId != id) return true
     abandon(id)
     return active(id)
+}
+
+/** Once commit is attempted, only the installer can tell us its outcome.
+ * A transport or close error must never cause a second submission. */
+internal inline fun submitOnce(prepareAndSubmit: (() -> Unit) -> Unit,
+                               rollbackPreparation: () -> Unit,
+                               uncertain: () -> Unit) {
+    var submitted = false
+    try {
+        prepareAndSubmit { submitted = true }
+    } catch (error: Exception) {
+        if (!submitted) {
+            rollbackPreparation()
+            throw error
+        }
+        uncertain()
+        if (error is kotlinx.coroutines.CancellationException) throw error
+    }
 }

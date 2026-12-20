@@ -1,0 +1,22 @@
+<resources>
+    <string name="option_nr_both">"5G NSA + SA"</string>
+    <string name="option_nr_nsa">"শুধু 5G NSA"</string>
+    <string name="option_nr_sa">"শুধু 5G SA"</string>
+    <string name="option_nr_plus">"5G+ আইকন"</string>
+    <string name="option_nr_signal">"5G সিগন্যালের সীমামান"</string>
+    <string name="option_vt">"অপারেটরের ভিডিও কল"</string>
+    <string name="option_nr_both_hint">"দুটি 5G মোডই অনুমোদন করুন"</string>
+    <string name="option_nr_nsa_hint">"4G-এর উপর নির্ভরশীল 5G"</string>
+    <string name="option_nr_sa_hint">"স্বতন্ত্র 5G"</string>
+    <string name="option_nr_plus_hint">"উন্নত 5G-তে যুক্ত হলে আইকন দেখান"</string>
+    <string name="option_nr_signal_hint">"সিগন্যাল বার দেখানোর পদ্ধতি বদলান"</string>
+    <string name="option_vt_hint">"ফোন অ্যাপে ভিডিও কল"</string>
+    <string name="network_nr_title">"5G নেটওয়ার্ক"</string>
+    <string name="network_nr_limit">"5G-এর জন্য উপযুক্ত ফোন, প্যাকেজ ও কভারেজ প্রয়োজন। শুধু একটি 5G মোড বেছে নিলে 5G কম সময় উপলভ্য হতে পারে।"</string>
+    <string name="network_nr_nsa_voice">"VoNR-এর জন্য 5G SA প্রয়োজন। শুধু NSA বেছে নিলে 4G-এর মাধ্যমে কল হতে পারে।"</string>
+    <string name="network_nr_plus_help">"স্ট্যাটাস বারে উন্নত 5G-এর আইকন বদলায়। কখন তা দেখাবে Android ঠিক করে। এতে গতি বা কভারেজ বাড়ে না।"</string>
+    <string name="network_nr_signal_help">"Android পরিমাপ করা 5G সিগন্যালকে কীভাবে বার হিসেবে দেখায় তা বদলায়। প্রকৃত সিগন্যালের শক্তি একই থাকে।"</string>
+    <string name="network_vt_help">"ফোন অ্যাপে অপারেটরের ভিডিও কল (VT) অনুমোদন করে। উভয় পক্ষের সামঞ্জস্যপূর্ণ পরিষেবা প্রয়োজন। অপারেটরের চার্জ প্রযোজ্য হতে পারে।"</string>
+    <string name="network_display_match">"signal-ims-এর মতো"</string>
+    <string name="network_display_other">"অন্যান্য মান"</string>
+</resources>

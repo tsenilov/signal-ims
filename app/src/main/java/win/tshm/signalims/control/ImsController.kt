@@ -89,6 +89,8 @@ data class LineState(
     val offlineLive: Boolean = false,
     val findings: NetworkFindings = NetworkFindings(),
     val confirmedPolicy: Int? = null,
+    val extensionBase: String? = null,
+    val changedExtension: String? = null,
 )
 
 // A single modem sample is authoritative for both switch positions and voice.
@@ -328,11 +330,12 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     internal fun cachedDiagnosis(id: Identity): Diagnosis? {
         if (wifiPowerOff || !ImsEvents.selected(id)) return null
         return data.value.cachedDiagnosis(id, identities[id.subId], ImsEvents.latest.value, monotonicMs(),
-            maxOf(ImsEvents.stoppedAt, handoverBoundary))
+            maxOf(ImsEvents.stoppedAt.takeUnless { it == verifiedStop } ?: 0L, handoverBoundary))
     }
 
     fun refresh() = execute(null)
 
+    @Volatile private var verifiedStop = -1L
     @Volatile private var resumeCheck: Job? = null
 
     // Called only for a foreground return on the previous Wi-Fi. A real network
@@ -356,7 +359,10 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     !withContext(Dispatchers.IO) { runCatching { app.sameWifi(network) }.getOrDefault(false) })
                     return@launch
                 fallback = verified == null || data.value.lines != before.lines
-                if (verified != null && !fallback) data.update { it.copy(lines = verified) }
+                if (verified != null && !fallback) {
+                    verifiedStop = ImsEvents.stoppedAt
+                    data.update { it.copy(lines = verified) }
+                }
             } finally {
                 data.update { it.copy(busy = false) }
             }
@@ -479,9 +485,14 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    internal fun stopObserving() {
+    internal fun stopObserving(briefReturn: Boolean = false) {
         pauseResumeCheck()
-        ImsEvents.stop()
+        val state = data.value
+        val brief = briefReturn && retainForReturn(
+            app.getSystemService(android.os.PowerManager::class.java)?.isInteractive == true,
+            state.connected, state.busy || state.watching != null,
+            identities.isNotEmpty() && identities.size == state.lines.size)
+        ImsEvents.stop(brief)
         poll?.cancel()
         ImsEvents.releaseListeners()
     }
@@ -604,7 +615,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     throw ControlError(NoticeKind.STALE)
                 saved
             } else null
-            val carrier = ProfileDevice(app, adb, id)
+            val carrier = ProfileDevice(app, adb, id, line.extensionBase)
             val activation = Activation(carrier, profiles, device, calls)
             val optedIn = boot.enabled(id)
             val oldProfile = profiles.load()
@@ -659,14 +670,19 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 (record.applied?.code ?: 0) != line.profileCode) throw ControlError(NoticeKind.STALE)
             val profile = ProfileDevice(app, adb, id)
             val observed = profile.inspect(record)
+            if (observed.changedExtension != line.changedExtension ||
+                (observed.changedExtension != null && (record.extension != line.extensionBase ||
+                    record.initial != line.initialCalls || (record.next?.code ?: 0) != line.nextCode)))
+                throw ControlError(NoticeKind.STALE)
             if (observed.base != null && observed.base != record.base) throw ControlError(NoticeKind.STALE)
             boot.set(id, false)
             val calls = RecoveryStore(app, id)
             val callsChanged = calls.load()?.let {
-                if (line.restore != it.original) throw ControlError(NoticeKind.CONFLICT)
+                if (line.restore != it.original || (line.changedExtension != null && it.original != record.initial))
+                    throw ControlError(NoticeKind.CONFLICT)
                 Transaction(Device(app, adb, id), calls).rollback(it.original)
             } == true
-            val reverted = ProfileTransaction(profile, store).rollback(record)
+            val reverted = ProfileTransaction(profile, store).rollback(record, line.changedExtension)
             if (reverted) failures.edit().remove(id.fileName).apply()
             if (callsChanged || observed.plan?.affectsIms() == true) Device(app, adb, id).restartIms()
             if (!reverted)
@@ -821,14 +837,16 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                             Notice(NoticeKind.LEGACY_DENIED) else null
                         val visible = failure?.takeUnless { it.kind == NoticeKind.LEGACY_DENIED && api >= 34 }
                         val previous = data.value.lines[id.subId]?.takeIf { identities[id.subId] == id }
-                        val policy = app.voicePolicy(id.subId)
+                        val policy = app.voicePolicy(id.subId, includeExtension = profile?.extension == null)
                         LineState(id.slot, null, null, null, checkedAt = previous?.checkedAt,
+                            extensionBase = profile?.extension ?: policy.extension,
+                            changedExtension = check?.changedExtension,
                             voiceOrder = previous?.voiceOrder ?: 0L,
                             profileCode = profile?.applied?.code ?: 0, profileSaved = profile != null,
-                            profilePending = profile?.pending == true || check?.effective == false,
+                            profilePending = profile?.pending == true || check?.effective == false || check?.changedExtension != null,
                             profileBase = profile?.base ?: check?.base, profileError = problem, externalProfile = external,
                             initialCalls = profile?.initial,
-                            profileMissing = profile != null && check?.base == profile.base,
+                            profileMissing = profile != null && check?.base == profile.base && check?.changedExtension == null,
                             nextCode = profile?.next?.code ?: 0,
                             lastFailure = visible?.render(), legacyDenied = visible?.kind == NoticeKind.LEGACY_DENIED,
                             autoPaused = boot.paused(id),

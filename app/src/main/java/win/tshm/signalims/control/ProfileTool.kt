@@ -9,7 +9,7 @@ object ProfileTool {
     @JvmStatic fun main(args: Array<String>) {
         var writing = false
         try {
-            check(Process.myUid() == 2000 && args.size == 8)
+            check(Process.myUid() == 2000 && args.size in 8..9)
             val sub = args[0].toInt()
             val slot = args[1].toInt()
             val token = args[2]
@@ -18,6 +18,9 @@ object ProfileTool {
             val second = Plan.decode(args[5].toInt())
             val mode = args[6].toInt() // 0 inspect, 1 install on clean, 2 remove exact match
             val wanted = Plan.decode(args[7].toInt())
+            val extension = args.getOrNull(8)
+            require(extension == null || hashPattern.matches(extension))
+            require(extension != null || listOfNotNull(first, second, wanted).none { it.extended })
             require(sub in 0 until Int.MAX_VALUE && slot >= 0 && tokenPattern.matches(token))
             require(hashPattern.matches(base) && mode in 0..2)
             require(mode == 0 || android.os.Build.VERSION.SDK_INT < 34)
@@ -26,12 +29,20 @@ object ProfileTool {
             fun inspect(): String {
                 val layers = service.layers()
                 val config = service.effective()
-                fun value(key: String) = config.get(key)?.toString()
-                if (layers.matches(token, null) && value(STAMP) == null)
-                    return "0 " + fingerprint(::value)
+                if (layers.matches(token, null) && config.carrierValue(STAMP) == null) {
+                    val original = fingerprint(config::carrierValue)
+                    if (extension != null) {
+                        val now = extensionFingerprint(config::carrierValue)
+                        if (now != extension) return "CHANGED $original $now"
+                    }
+                    return "0 $original"
+                }
                 val match = listOfNotNull(first, second).firstOrNull { layers.matches(token, it) }
                     ?: return "FOREIGN"
-                if (value(STAMP) != token || !match.values().all { (k,v) -> value(k) == v })
+                if (mode == 2 && !canRemoveForReplacement(match, second, extension, config::carrierValue))
+                    return "STALE"
+                if (config.carrierValue(STAMP) != token ||
+                    !match.values().all { (k,v) -> runCatching { config.carrierValue(k) }.getOrNull() == v })
                     return "INACTIVE " + match.code
                 return match.code.toString()
             }
@@ -50,6 +61,10 @@ object ProfileTool {
                 writing = true
                 service.write(bundle, wanted.persistent)
             } else {
+                if (initial == "STALE") {
+                    println("PROFILE1 STALE")
+                    return
+                }
                 check(initial.removePrefix("INACTIVE ") == wanted.code.toString())
                 writing = true
                 service.write(null, wanted.persistent)
@@ -62,7 +77,7 @@ object ProfileTool {
                 Thread.sleep(250)
                 val observed = inspect()
                 if (observed != initial) unchanged = false
-                if (observed == expected) {
+                if (observed == expected || (mode == 2 && second == null && observed.startsWith("CHANGED $base "))) {
                     println("PROFILE1 $observed")
                     return
                 }

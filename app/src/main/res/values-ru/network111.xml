@@ -1,0 +1,22 @@
+<resources>
+    <string name="option_nr_both">5G NSA + SA</string>
+    <string name="option_nr_nsa">Только 5G NSA</string>
+    <string name="option_nr_sa">Только 5G SA</string>
+    <string name="option_nr_plus">Значок 5G+</string>
+    <string name="option_nr_signal">Пороги сигнала 5G</string>
+    <string name="option_vt">Видеозвонки оператора</string>
+    <string name="option_nr_both_hint">Разрешить оба режима 5G</string>
+    <string name="option_nr_nsa_hint">5G с опорой на сеть 4G</string>
+    <string name="option_nr_sa_hint">Автономная сеть 5G</string>
+    <string name="option_nr_plus_hint">Для расширенного 5G при подключении</string>
+    <string name="option_nr_signal_hint">Изменить шкалу индикатора сети</string>
+    <string name="option_vt_hint">Видеосвязь через приложение «Телефон»</string>
+    <string name="network_nr_title">Сеть 5G</string>
+    <string name="network_nr_limit">Для 5G нужны поддержка телефона, подходящий тариф и покрытие. При выборе одного режима 5G может стать доступен реже.</string>
+    <string name="network_nr_nsa_voice">Для VoNR нужен 5G SA. Если выбрать только NSA, звонки могут идти через 4G.</string>
+    <string name="network_nr_plus_help">Меняет значок расширенного 5G в строке состояния. Android решает, когда его показать. Скорость и покрытие останутся прежними.</string>
+    <string name="network_nr_signal_help">Меняет пороги, по которым Android показывает деления индикатора 5G. Мощность сигнала остаётся прежней.</string>
+    <string name="network_vt_help">Разрешает видеозвонки оператора (VT) в приложении «Телефон». Услуга нужна обоим абонентам. Возможна дополнительная плата.</string>
+    <string name="network_display_match">Как в signal-ims</string>
+    <string name="network_display_other">Другие значения</string>
+</resources>

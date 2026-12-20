@@ -1,0 +1,22 @@
+<resources>
+    <string name="option_nr_both">"5G NSA + SA"</string>
+    <string name="option_nr_nsa">"Тек 5G NSA"</string>
+    <string name="option_nr_sa">"Тек 5G SA"</string>
+    <string name="option_nr_plus">"5G+ белгішесі"</string>
+    <string name="option_nr_signal">"5G сигнал шектері"</string>
+    <string name="option_vt">"Оператордың бейнеқоңыраулары"</string>
+    <string name="option_nr_both_hint">"5G режимдерінің екеуіне де рұқсат беру"</string>
+    <string name="option_nr_nsa_hint">"4G желісіне сүйенетін 5G"</string>
+    <string name="option_nr_sa_hint">"Дербес 5G"</string>
+    <string name="option_nr_plus_hint">"Кеңейтілген 5G желісіне қосылғанда белгішені көрсету"</string>
+    <string name="option_nr_signal_hint">"Сигнал индикаторының шкаласын реттеу"</string>
+    <string name="option_vt_hint">"«Телефон» қолданбасындағы бейнеқоңыраулар"</string>
+    <string name="network_nr_title">"5G желісі"</string>
+    <string name="network_nr_limit">"5G үшін үйлесімді телефон, сәйкес тариф және қамту аймағы қажет. Бір ғана 5G режимін таңдау оның қолжетімділігін азайтуы мүмкін."</string>
+    <string name="network_nr_nsa_voice">"VoNR үшін 5G SA қажет. Тек NSA таңдалса, қоңыраулар 4G арқылы өтуі мүмкін."</string>
+    <string name="network_nr_plus_help">"Күй жолағындағы кеңейтілген 5G белгішесін өзгертеді. Оны қашан көрсету керегін Android анықтайды. Жылдамдық пен қамту аймағы артпайды."</string>
+    <string name="network_nr_signal_help">"Android өлшенген 5G сигналын индикаторда қалай көрсететінін өзгертеді. Сигналдың нақты қуаты сол күйінде қалады."</string>
+    <string name="network_vt_help">"«Телефон» қолданбасында оператордың бейнеқоңырауларына (VT) рұқсат береді. Екі абонентке де үйлесімді қызмет қажет. Оператор қосымша ақы алуы мүмкін."</string>
+    <string name="network_display_match">"signal-ims сияқты"</string>
+    <string name="network_display_other">"Басқа мәндер"</string>
+</resources>

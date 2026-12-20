@@ -77,7 +77,7 @@ internal class Activation(
     }
 }
 
-private const val IMS_OPTIONS = 63
+private val IMS_OPTIONS = 63 or Option.VT.bit
 internal fun Plan.affectsIms(): Boolean = mask and IMS_OPTIONS != 0
 
 internal fun needsImsRestart(previous: Plan?, target: Plan, calls: Settings, direct: Boolean): Boolean {

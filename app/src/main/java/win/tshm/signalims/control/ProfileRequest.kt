@@ -18,12 +18,20 @@ internal class ProfileRequest(val id: Identity, val record: ProfileRecord, val p
 
     fun accepts(latest: ProfileRecord?, layers: Layers, value: (String) -> String?): Boolean {
         if (latest != record) return false
-        if (remove) return layers.matches(record.token, plan)
-        return layers.matches(record.token, null) && value(STAMP) == null && fingerprint(value) == record.base
+        if (remove) return layers.matches(record.token, plan) &&
+            canRemoveForReplacement(plan, record.next, record.extension, value)
+        return layers.matches(record.token, null) && value(STAMP) == null && fingerprint(value) == record.base &&
+            (record.extension == null || extensionFingerprint(value) == record.extension)
     }
 
     fun expected() = if (remove) Check(null, record.base) else Check(plan)
 }
+
+// A legacy overlay leaves every extended key visible. Verify those values
+// against the writer's own snapshot before removing that working overlay.
+internal fun canRemoveForReplacement(current: Plan, next: Plan?, extension: String?,
+                                     value: (String) -> String?): Boolean =
+    current.extended || next?.extended != true || extensionFingerprint(value) == extension
 
 // Claiming permits read-only preflight. Authorize the mutation separately at
 // the call site so a disconnected caller can still revoke a slow preflight.
@@ -79,12 +87,13 @@ internal fun checkInstrumentation(output: String) {
 }
 
 // Poll only reads. A transport failure never falls back to another writer.
-internal fun awaitProfile(expected: Check, pause: () -> Unit, inspect: () -> Check): Check {
+internal fun awaitProfile(expected: Check, pause: () -> Unit, removal: ProfileRecord? = null,
+                          inspect: () -> Check): Check {
     repeat(12) {
         pause()
         try {
             val current = inspect()
-            if (current == expected) return current
+            if (current == expected || (removal != null && current.cleared(removal))) return current
         } catch (error: ControlError) {
             if (it == 11) throw error
         }

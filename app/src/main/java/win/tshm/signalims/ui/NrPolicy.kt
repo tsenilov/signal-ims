@@ -32,19 +32,20 @@ internal fun nrPolicy(modes: IntArray?): NrPolicy {
     }
 }
 
+internal val NrPolicy.label: String get() = when (this) {
+    NrPolicy.Unknown -> localized(R.string.editor_unknown, "Нет данных")
+    NrPolicy.Disabled -> localized(R.string.policy_disabled, "Отключено")
+    NrPolicy.Nsa -> "5G NSA"
+    NrPolicy.Sa -> "5G SA"
+    NrPolicy.Both -> "5G NSA + SA"
+}
+
 @Composable
 internal fun NrPolicyGroup(nr: NrPolicy) {
     val title = localized(R.string.nr_in_profile, "Режимы 5G в профиле SIM")
-    val value = when (nr) {
-        NrPolicy.Unknown -> localized(R.string.editor_unknown, "Нет данных")
-        NrPolicy.Disabled -> localized(R.string.policy_disabled, "Отключено")
-        NrPolicy.Nsa -> "5G NSA"
-        NrPolicy.Sa -> "5G SA"
-        NrPolicy.Both -> "5G NSA + SA"
-    }
     SettingsGroup(title) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(value, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(nr.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             HelpButton(title, localized(R.string.nr_help,
                 "NSA использует 4G, SA работает самостоятельно. Доступные режимы профиля не подтверждают подключение к 5G или работу VoNR."))
         }

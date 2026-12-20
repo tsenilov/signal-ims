@@ -4,6 +4,16 @@ import win.tshm.signalims.R
 import win.tshm.signalims.localized
 import java.security.MessageDigest
 
+internal const val NR_MODE_MASK = 16384 or 32768 or 65536
+internal const val NR_MODES = "carrier_nr_availabilities_int_array"
+internal const val NR_ICONS = "5g_icon_configuration_string"
+internal const val NR_BANDWIDTH = "nr_advanced_threshold_bandwidth_khz_int"
+internal const val NR_THRESHOLDS = "5g_nr_ssrsrp_thresholds_int_array"
+internal const val VIDEO_CALLS = "carrier_vt_available_bool"
+private const val LEGACY_MASK = 8191
+private const val VOICE_LABEL = 8192
+private const val EXTENDED_WIRE = 1 shl 20
+
 // Bits and wire keys are part of the v1 recovery format. Never reorder or silently expand a saved plan.
 internal enum class Option(val bit: Int, private val titleText: () -> String, private val hintText: () -> String, vararg val keys: String) {
     LTE(1, { "VoLTE" }, { localized(R.string.option_4g_calls_and_the_call_switch, "Звонки по 4G и доступ к переключателю") },
@@ -26,13 +36,26 @@ internal enum class Option(val bit: Int, private val titleText: () -> String, pr
     FOUR_LTE(1024, { "4G LTE" }, { localized(R.string.option_show_the_full_label, "Показывать полное обозначение") }, "show_4glte_for_lte_data_icon_bool",
         "!show_4g_for_lte_data_icon_bool"),
     WIFI_ICON(2048, { localized(R.string.option_vowifi_icon, "Значок VoWiFi") }, { localized(R.string.option_show_wi_fi_calling, "Показывать звонки по Wi-Fi") }, "show_wifi_calling_icon_in_status_bar_bool"),
-    WIFI_NAME(4096, { localized(R.string.option_vowifi_in_network_name, "VoWiFi в названии сети") }, { localized(R.string.option_carrier_label_for_wi_fi_calls, "Формат имени оператора при звонках по Wi-Fi") }, "wfc_spn_format_idx_int");
+    WIFI_NAME(4096, { localized(R.string.option_vowifi_in_network_name, "VoWiFi в названии сети") }, { localized(R.string.option_carrier_label_for_wi_fi_calls, "Формат имени оператора при звонках по Wi-Fi") }, "wfc_spn_format_idx_int"),
+    NR_BOTH(16384, { localized(R.string.option_nr_both, "5G NSA + SA") },
+        { localized(R.string.option_nr_both_hint, "Разрешить оба режима 5G") }, NR_MODES),
+    NR_NSA(32768, { localized(R.string.option_nr_nsa, "Только 5G NSA") },
+        { localized(R.string.option_nr_nsa_hint, "5G с опорой на сеть 4G") }, NR_MODES),
+    NR_SA(65536, { localized(R.string.option_nr_sa, "Только 5G SA") },
+        { localized(R.string.option_nr_sa_hint, "Автономная сеть 5G") }, NR_MODES),
+    NR_PLUS(131072, { localized(R.string.option_nr_plus, "Значок 5G+") },
+        { localized(R.string.option_nr_plus_hint, "Для расширенного 5G при подключении") }, NR_ICONS, NR_BANDWIDTH),
+    NR_SIGNAL(262144, { localized(R.string.option_nr_signal, "Пороги сигнала 5G") },
+        { localized(R.string.option_nr_signal_hint, "Изменить шкалу индикатора сети") }, NR_THRESHOLDS),
+    VT(524288, { localized(R.string.option_vt, "Видеозвонки оператора") },
+        { localized(R.string.option_vt_hint, "Видеосвязь через приложение «Телефон»") }, VIDEO_CALLS);
 
     val title get() = titleText()
     val hint get() = hintText()
 
     fun toggle(mask: Int, on: Boolean): Int {
         if (!on) return mask and bit.inv()
+        if (bit and NR_MODE_MASK != 0) return (mask and NR_MODE_MASK.inv()) or bit
         return (mask or bit) and when (this) {
             FOUR_G -> FOUR_LTE.bit.inv()
             FOUR_LTE -> FOUR_G.bit.inv()
@@ -44,13 +67,30 @@ internal enum class Option(val bit: Int, private val titleText: () -> String, pr
 internal const val STAMP = "win.tshm.signalims.owner_string"
 internal val tokenPattern = Regex("[0-9a-f]{32}")
 internal val hashPattern = Regex("[0-9a-f]{64}")
-internal val profileKeys = Option.entries.flatMap { it.keys.map { k -> k.removePrefix("!") } }.distinct().sorted()
+private val allOptions = Option.entries.fold(0) { bits, option -> bits or option.bit }
+private fun keys(legacy: Boolean) = Option.entries.filter { (it.bit <= LEGACY_MASK) == legacy }
+    .flatMap { it.keys.map { k -> k.removePrefix("!") } }.distinct().sorted()
+// Never change the bytes of a v1 baseline, even on a phone supporting 5G.
+internal val profileKeys = keys(true)
+internal val extensionKeys = keys(false)
 
 internal fun flags(mask: Int): Map<String, String> {
-    require(mask in 1..8191 && (mask and 1536) != 1536)
+    require(mask != 0 && mask and allOptions == mask && mask and 1536 != 1536)
+    require((mask and NR_MODE_MASK).countOneBits() <= 1)
     return buildMap {
         for (option in Option.entries) if ((option.bit and mask) != 0) {
             for (key in option.keys) put(key.removePrefix("!"), when {
+                key == NR_MODES -> when (option) {
+                    Option.NR_BOTH -> "[1, 2]"
+                    Option.NR_NSA -> "[1]"
+                    Option.NR_SA -> "[2]"
+                    else -> error("Invalid NR mode")
+                }
+                key == NR_THRESHOLDS -> "[-128, -118, -108, -98]"
+                // Only classify a connected advanced cell. Never add bands,
+                // override PCO, or display 5G for an idle LTE-only attachment.
+                key == NR_ICONS -> "connected_mmwave:5G_Plus,connected:5G"
+                key == NR_BANDWIDTH -> "110000"
                 key.endsWith("_int") -> "4"
                 key.startsWith("!") -> "false"
                 else -> "true"
@@ -64,43 +104,58 @@ internal fun fingerprint(read: (String) -> String?): String {
     return MessageDigest.getInstance("SHA-256").digest(data.toByteArray()).joinToString("") { "%02x".format(it) }
 }
 
+// Only new plans need a second baseline. Length framing also distinguishes
+// a missing string from an empty one or a literal "-" in the carrier config.
+internal fun extensionFingerprint(read: (String) -> String?): String {
+    val data = extensionKeys.joinToString("\n") { key ->
+        val value = read(key)
+        key + "=" + (value?.let { it.length.toString() + ":" + it } ?: "-")
+    }
+    return MessageDigest.getInstance("SHA-256").digest(data.toByteArray()).joinToString("") { "%02x".format(it) }
+}
+
 // Keep the exact old label (format 4) for ownership checks and rollback. New plans
 // can request Android's operator + VoWiFi format (6) without reinterpreting a v1 backup.
-private const val VOICE_LABEL = 8192
 internal data class Plan(val mask: Int, val persistent: Boolean, val voiceLabel: Boolean = false) {
     init {
         flags(mask)
         require(!voiceLabel || mask and Option.WIFI_NAME.bit != 0)
     }
     fun values() = if (voiceLabel) flags(mask) + ("wfc_spn_format_idx_int" to "6") else flags(mask)
-    val code get() = (if (persistent) 1 else -1) * (mask + if (voiceLabel) VOICE_LABEL else 0)
+    val extended get() = mask and LEGACY_MASK.inv() != 0
+    val code get() = (if (persistent) 1 else -1) *
+        (mask + (if (voiceLabel) VOICE_LABEL else 0) + (if (extended) EXTENDED_WIRE else 0))
     companion object {
         fun session(mask: Int) = Plan(mask, false, mask and Option.WIFI_NAME.bit != 0)
         fun decode(code: Int): Plan? {
             if (code == 0) return null
-            require(code in -16383..16383)
+            require(code != Int.MIN_VALUE)
             val packed = kotlin.math.abs(code)
-            return Plan(packed and 8191, code > 0, packed and VOICE_LABEL != 0)
+            val plan = Plan(packed and allOptions, code > 0, packed and VOICE_LABEL != 0)
+            require(plan.code == code)
+            return plan
         }
     }
 }
 
 internal data class ProfileRecord(
     val token: String, val base: String, val applied: Plan?, val next: Plan?, val pending: Boolean,
-    val initial: Settings,
+    val initial: Settings, val extension: String? = null,
 ) {
     init {
         require(tokenPattern.matches(token) && hashPattern.matches(base))
+        require(extension == null || hashPattern.matches(extension))
+        require(extension != null || (applied?.extended != true && next?.extended != true))
         require(if (pending) applied != null || next != null else applied != null && next == null)
     }
-    fun encode() = listOf("1", token, base, applied?.code ?: 0, next?.code ?: 0, if (pending) 1 else 0,
-        initial.bits).joinToString(" ")
+    fun encode() = listOfNotNull(if (extension == null) "1" else "2", token, base, applied?.code ?: 0,
+        next?.code ?: 0, if (pending) 1 else 0, initial.bits, extension).joinToString(" ")
     companion object {
         fun parse(text: String): ProfileRecord {
             val p = text.split(" ")
-            require(p.size == 7 && p[0] == "1" && p[5] in setOf("0","1"))
+            require(((p.size == 7 && p[0] == "1") || (p.size == 8 && p[0] == "2")) && p[5] in setOf("0","1"))
             return ProfileRecord(p[1], p[2], Plan.decode(p[3].toInt()), Plan.decode(p[4].toInt()),
-                p[5] == "1", Settings.decode(p[6].toInt()))
+                p[5] == "1", Settings.decode(p[6].toInt()), p.getOrNull(7)).also { require(it.encode() == text) }
         }
     }
 }

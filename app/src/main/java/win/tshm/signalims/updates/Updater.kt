@@ -413,7 +413,7 @@ internal object Updater {
             setSize(release.size)
         }
         val id = installer.createSession(params)
-        try {
+        submitOnce(prepareAndSubmit = { submitting ->
             installer.openSession(id).use { session ->
                 session.openWrite("base.apk",0,release.size).use { output ->
                     release.file(app).inputStream().use { release.stream(it,output) { job.ensureActive() } }
@@ -426,14 +426,23 @@ internal object Updater {
                 job.ensureActive()
                 data.update { it.copy(session = id, recovered = false, message = localized(R.string.installer_installing_1, "Установка ${release.version}…", release.version)) }
                 job.ensureActive()
-                session.commit(result.intentSender)
+                val sender = result.intentSender
+                submitting()
+                session.commit(sender)
             }
-        } catch (e: Exception) {
+        }, rollbackPreparation = {
             data.update { it.copy(session = null, recovered = false) }
             app.options().edit().remove("session").apply()
             runCatching { installer.abandonSession(id) }
-            throw e
-        }
+        }, uncertain = {
+            // The callback may have already completed. Do not overwrite it.
+            synchronized(this) {
+                if (app.options().getInt("session", -1) == id) data.update {
+                    it.copy(session = id, recovered = true, message = localized(
+                        R.string.update_cannot_confirm, "Не удалось проверить установку. Проверьте ещё раз."))
+                }
+            }
+        })
     }
 
     private fun notifyReady(app: Context, action: Intent? = null): Boolean {

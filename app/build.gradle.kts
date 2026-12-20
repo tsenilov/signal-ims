@@ -10,16 +10,15 @@ android {
         applicationId = "win.tshm.signalims"
         minSdk = 31
         targetSdk = 36
-        versionCode = 33
-        versionName = "0.11.10"
+        versionCode = 34
+        versionName = "0.11.11"
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
             it.maxHeapSize = "1g"
-            // Keep Robolectric's unpacked Android runtime inside this build's
-            // private workspace. Container /tmp cannot load shared libraries.
+            // Isolate Robolectric native libraries by build.
             val scratch = layout.buildDirectory.dir("tmp/android-test-runtime").get().asFile
             it.doFirst { scratch.mkdirs() }
             it.systemProperty("java.io.tmpdir", scratch.absolutePath)
