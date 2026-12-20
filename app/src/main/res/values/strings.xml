@@ -447,4 +447,9 @@
     <string name="no_voice_enabled">"Settings are on. Tap Run diagnostics for details."</string>
     <string name="no_voice_contact">"Ask your carrier whether VoLTE and Wi-Fi calling are active for this number and SIM."</string>
     <string name="no_voice_reason">"Android did not report a reason."</string>
+    <string name="more_ims">"Details"</string>
+    <string name="no_fresh_result">"No recent data"</string>
+    <string name="copy_ims">"Copy message for carrier"</string>
+    <string name="copied_ims">"Copied"</string>
+    <string name="request_ims">"Hello, could you check whether IMS, VoLTE and Wi-Fi calling are active on my line? My phone cannot register with IMS."</string>
 </resources>

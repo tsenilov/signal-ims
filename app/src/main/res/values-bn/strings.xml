@@ -447,4 +447,9 @@
     <string name="no_voice_enabled">"সেটিংস চালু আছে। স্ব-পরীক্ষা খুলুন।"</string>
     <string name="no_voice_contact">"এই নম্বর ও সিমের জন্য VoLTE ও VoWiFi চালু আছে কি না অপারেটরকে জিজ্ঞাসা করুন।"</string>
     <string name="no_voice_reason">"Android কারণ জানায়নি।"</string>
+    <string name="more_ims">"বিস্তারিত"</string>
+    <string name="no_fresh_result">"সাম্প্রতিক তথ্য নেই"</string>
+    <string name="copy_ims">"অপারেটরের জন্য বার্তা কপি করুন"</string>
+    <string name="copied_ims">"কপি হয়েছে"</string>
+    <string name="request_ims">"হ্যালো, আমার নম্বরে IMS, VoLTE ও VoWiFi চালু আছে কি না দয়া করে দেখুন। আমার ফোন IMS-এ নিবন্ধিত হতে পারছে না।"</string>
 </resources>

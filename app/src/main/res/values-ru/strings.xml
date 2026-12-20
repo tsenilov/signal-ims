@@ -447,4 +447,9 @@
     <string name="no_voice_enabled">"Настройки включены. Откройте самодиагностику."</string>
     <string name="no_voice_contact">"Уточните у оператора, подключены ли VoLTE и VoWiFi для этого номера и SIM."</string>
     <string name="no_voice_reason">"Android не сообщил причину."</string>
+    <string name="more_ims">"Подробнее"</string>
+    <string name="no_fresh_result">"Нет свежих данных"</string>
+    <string name="copy_ims">"Скопировать обращение оператору"</string>
+    <string name="copied_ims">"Скопировано"</string>
+    <string name="request_ims">"Здравствуйте! Проверьте, пожалуйста, подключены ли IMS, VoLTE и VoWiFi на моём номере. Телефон не регистрируется в IMS."</string>
 </resources>

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.distinctUntilChanged
 import win.tshm.signalims.control.NO_WIFI
 import win.tshm.signalims.control.Identity
+import win.tshm.signalims.control.NetworkFindings
 import win.tshm.signalims.control.monotonicMs
 import kotlinx.coroutines.flow.collect
 import win.tshm.signalims.control.ImsEvents
@@ -180,7 +181,10 @@ internal fun MySims(
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> visible = true
+                Lifecycle.Event.ON_START -> {
+                    visible = true
+                    ImsEvents.start()
+                }
                 Lifecycle.Event.ON_STOP -> {
                     visible = false
                     controller.stopObserving()
@@ -199,7 +203,10 @@ internal fun MySims(
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (visible) controller.stopObserving()
+        }
     }
     var wifi by remember { mutableStateOf<WifiPhase?>(null) }
     var previousWifi by remember { mutableStateOf<Network?>(null) }
@@ -302,11 +309,11 @@ internal fun MySims(
     val event = latest?.takeIf { it.identity == identity }
     var reading by remember(identity, wifi, revision, event, resumed) { mutableStateOf<OfflineReading?>(null) }
     val observed = identity?.takeIf { visible && requested }
-    DisposableEffect(controller, observed) {
-        onDispose { if (observed != null && visible) controller.stopObserving() }
-    }
-    LaunchedEffect(controller, observed, control.connected, control.connectPort, foregroundSince) {
-        if (observed != null) controller.observe(observed)
+    LaunchedEffect(controller, observed, control.connected) {
+        if (observed != null && control.connected) ImsEvents.start()
+        ImsEvents.select(observed)
+        if (observed != null && !control.connected && !control.busy && !ImsEvents.attached(observed))
+            withContext(Dispatchers.IO) { runCatching { ImsEvents.attach(context, observed) } }
     }
 
     var resolving by remember(identity, wifi, event, resumed) { mutableStateOf(false) }
@@ -361,7 +368,8 @@ internal fun MySims(
         }
     }
 
-    LaunchedEffect(resumed, requested, controller, identity, powerOff) {
+    val currentSim by rememberUpdatedState(sim)
+    LaunchedEffect(resumed, requested, controller, powerOff) {
         if (!resumed || !requested || powerOff) return@LaunchedEffect
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return@LaunchedEffect
         cm.wifiChanges().onEach { network ->
@@ -388,7 +396,7 @@ internal fun MySims(
             if (controller.wifiPowerOff) return@collectLatest
             session?.network(WifiPhase.ONLINE, monotonicMs())
             wifi = WifiPhase.ONLINE
-            if (sim != null) controller.followWifi(sim.subId, returned)
+            if (returned) currentSim?.let { controller.followWifi(it.subId, true) }
         }
     }
     val reload = { revision++; if (wifi != WifiPhase.OFFLINE) refresh(true) }
@@ -514,7 +522,7 @@ internal fun MySims(
 // A fresh read can unlock the status display only. All mutation paths still see NO_WIFI.
 internal fun LineState.offline(reading: OfflineReading?): LineState {
     val live = reading?.snapshot
-    return copy(blocked = NO_WIFI, registered = live?.registered,
+    return copy(findings = NetworkFindings(), blocked = NO_WIFI, registered = live?.registered,
         wifiVoice = live?.wifiVoice, lteVoice = live?.lteVoice, nrVoice = live?.nrVoice,
         offlineLive = live?.registered != null,
         voiceOrder = reading?.order ?: 0L,
@@ -528,7 +536,8 @@ internal fun LineState.withEvent(id: Identity?, event: LiveIms?, reading: Offlin
         event.order <= voiceOrder) return this
     val fresh = reading?.takeIf { it.id == id && it.order == event.order && it.at == event.observedAt &&
         it.snapshot.registered == event.registered }?.snapshot
-    return copy(registered = fresh?.registered, lteVoice = fresh?.lteVoice,
+    return copy(findings = if (fresh?.registered == false && registered == false) findings else NetworkFindings(),
+        registered = fresh?.registered, lteVoice = fresh?.lteVoice,
         wifiVoice = fresh?.wifiVoice, nrVoice = fresh?.nrVoice,
         checkedAt = if (fresh?.registered == null) checkedAt else event.observedAt,
         voiceOrder = event.order)

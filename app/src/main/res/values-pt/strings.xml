@@ -447,4 +447,9 @@
     <string name="no_voice_enabled">"Ajustes ativados. Abra o autodiagnóstico."</string>
     <string name="no_voice_contact">"Confirme com a operadora se VoLTE e VoWiFi estão ativos para este número e este SIM."</string>
     <string name="no_voice_reason">"O Android não informou o motivo."</string>
+    <string name="more_ims">"Detalhes"</string>
+    <string name="no_fresh_result">"Sem dados recentes"</string>
+    <string name="copy_ims">"Copiar mensagem para a operadora"</string>
+    <string name="copied_ims">"Copiado"</string>
+    <string name="request_ims">"Olá, podem verificar se IMS, VoLTE e VoWiFi estão ativos na minha linha? Meu telefone não consegue se registrar no IMS."</string>
 </resources>

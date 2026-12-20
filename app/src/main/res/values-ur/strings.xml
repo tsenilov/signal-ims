@@ -447,4 +447,9 @@
     <string name="no_voice_enabled">"ترتیبات فعال ہیں۔ خود تشخیص کھولیں۔"</string>
     <string name="no_voice_contact">"آپریٹر سے پوچھیں کہ کیا اس نمبر اور سم کے لیے VoLTE اور VoWiFi فعال ہیں۔"</string>
     <string name="no_voice_reason">"Android نے وجہ نہیں بتائی۔"</string>
+    <string name="more_ims">"تفصیل"</string>
+    <string name="no_fresh_result">"حالیہ ڈیٹا دستیاب نہیں"</string>
+    <string name="copy_ims">"آپریٹر کے لیے پیغام کاپی کریں"</string>
+    <string name="copied_ims">"کاپی ہو گیا"</string>
+    <string name="request_ims">"سلام، براہ کرم دیکھیں کہ میرے نمبر پر IMS، VoLTE اور VoWiFi فعال ہیں یا نہیں۔ میرا فون IMS پر رجسٹر نہیں ہو رہا۔"</string>
 </resources>

@@ -204,7 +204,7 @@ internal fun List<Transition>.statistics(): Map<Pair<Route, Route>, RouteStats> 
     }.toSortedMap(compareBy({ it.first.ordinal }, { it.second.ordinal }))
 
 @Composable
-internal fun DetailPage(title: String, back: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
+internal fun DetailPage(title: String, back: () -> Unit, action: @Composable () -> Unit = {}, body: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = back)
     val t = MaterialTheme.typography
     Column(Modifier.fillMaxSize()) {
@@ -213,7 +213,8 @@ internal fun DetailPage(title: String, back: () -> Unit, body: @Composable Colum
             IconButton(onClick = back, modifier = Modifier.testTag("detailBack")) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, localized(R.string.demo_back, "Назад"))
             }
-            Text(title, style = t.headlineSmall, modifier = Modifier.weight(1f).semantics { heading() })
+            Text(title, style = t.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+            action()
         }
         Column(Modifier.weight(1f).fillMaxWidth().testTag("detailBody").verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, bottom = 22.dp),

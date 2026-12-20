@@ -7,59 +7,45 @@ import win.tshm.signalims.ui.networkLabel
 import win.tshm.signalims.ui.voiceTitle
 
 class HandoverTest {
-    @Test fun returnedWifiSamplesUntilConfirmedWithoutAddingReadLatency() = runBlocking {
-        var time = 0L
-        val samples = mutableListOf<Long>()
-        followHandover({ time }, { time += it }, true) {
-            samples.add(time)
-            time += 1200
-            samples.last() < 25_000
-        }
-        // On the Pixel the modem switched at about 25 seconds.
-        assertEquals((3L..27L step 3L).map { it * 1000 }, samples)
-    }
-
-    @Test fun boundedWindowAndLighterScheduleOnNormalLaunch() = runBlocking {
-        for (returned in listOf(false, true)) {
-            var time = 0L
-            val samples = mutableListOf<Long>()
-            followHandover({ time }, { time += it }, returned) { samples.add(time); true }
-            assertEquals(if (returned) 12 else 4, samples.size)
-            assertEquals(if (returned) 36000L else 30000L, samples.last())
+    @Test fun tabSelectionAndOrdinaryLaunchNeverScheduleAdb() = runBlocking {
+        repeat(10) {
+            followHandover({ 0L }, { fail("unexpected timer") }, false) { fail("unexpected ADB") }
         }
     }
 
-    @Test fun slowReadSkipsMissedTicksWithoutBursts() = runBlocking {
+    @Test fun realReturnAllowsOnlyOneFallback() = runBlocking {
         var time = 0L
         val samples = mutableListOf<Long>()
         followHandover({ time }, { time += it }, true) {
             samples.add(time)
             time += 8500
-            true
         }
-        assertEquals(listOf(3000L, 15000L, 27000L), samples)
+        assertEquals(listOf(28000L), samples)
+    }
+
+    @Test fun confirmedOrRejectedRegistrationNeedsNoPolling() {
+        val id = Identity(7, 0, -1, false)
+        val rejected = LiveIms(id, false, null, null, 0, 1)
+        assertFalse(missingCallback(true, rejected, id))
+        assertFalse(missingCallback(true, rejected.copy(registered = true), id))
+        assertTrue(missingCallback(false, rejected, id))
+        assertTrue(missingCallback(true, rejected.copy(registered = null), id))
+        assertTrue(missingCallback(true, rejected, id.copy(slot = 1)))
     }
 
     @Test fun wakingAfterTheWindowDoesNotIssueALateQuery() = runBlocking {
         var time = 0L
-        followHandover({ time }, { time += 60_000L }, true) {
-            fail("Expired read after sleep")
-            true
-        }
+        followHandover({ time }, { time += 60_000L }, true) { fail("Expired read after sleep") }
         assertEquals(60_000L, time)
     }
 
     @Test fun leavingTheScreenCancelsRemainingReads() = runBlocking {
-        var samples = 0
         try {
-            followHandover({ 0L }, { if (samples > 0) throw kotlinx.coroutines.CancellationException("screen left") }, true) {
-                samples++
-                true
+            followHandover({ 0L }, { throw kotlinx.coroutines.CancellationException("screen left") }, true) {
+                fail("No read after cancellation")
             }
             fail("Cancellation must propagate")
-        } catch (_: kotlinx.coroutines.CancellationException) {
-            assertEquals(1, samples)
-        }
+        } catch (_: kotlinx.coroutines.CancellationException) { }
     }
 
     @Test fun distinctTransportAndUnambiguousCodec() {

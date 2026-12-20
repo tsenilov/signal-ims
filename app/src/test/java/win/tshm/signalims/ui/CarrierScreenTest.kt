@@ -250,7 +250,7 @@ class CarrierScreenTest {
                                 val result = when (name) {
                                     "diagnosis" -> report
                                     "diagnosisFailure" -> report.copy(voice = Snapshot.parse("SIGNAL2 110000"),
-                                        network = NetworkFindings(true, true))
+                                        network = NetworkFindings(true, true, 1736158544000L, 1736158444000L))
                                     else -> report.copy(volte = null, vowifi = null, voice = null)
                                 }
                                 DiagnosisScreen(if (name == "diagnosisFailure") "Яндекс" else sim.name,
@@ -472,6 +472,7 @@ class CarrierScreenTest {
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
                 assertEquals(name == "diagnosis", labels.any { it.text == "IMS зарегистрирован" })
                 assertEquals(name == "diagnosisLarge", labels.any { it.text == "Нет данных" })
+                assertEquals(name == "diagnosisFailure", tag("copySupport") != null)
                 if (name == "diagnosisFailure") {
                     assertTrue(labels.any { it.text.contains("IWLAN_USER_UNKNOWN") })
                     assertTrue(labels.any { it.text.contains("VOPS_NOT_SUPPORTED") })

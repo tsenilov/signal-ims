@@ -447,4 +447,9 @@
     <string name="no_voice_enabled">"الإعدادات مفعّلة. افتح التشخيص الذاتي."</string>
     <string name="no_voice_contact">"تحقّق من المشغّل من تفعيل VoLTE وVoWiFi لهذا الرقم وبطاقة SIM."</string>
     <string name="no_voice_reason">"لم يحدّد Android السبب."</string>
+    <string name="more_ims">"التفاصيل"</string>
+    <string name="no_fresh_result">"لا توجد بيانات حديثة"</string>
+    <string name="copy_ims">"نسخ الرسالة للمشغّل"</string>
+    <string name="copied_ims">"تم النسخ"</string>
+    <string name="request_ims">"مرحبًا، هل يمكنكم التحقق من تفعيل IMS وVoLTE وVoWiFi لرقمي؟ يتعذر على هاتفي التسجيل في IMS."</string>
 </resources>

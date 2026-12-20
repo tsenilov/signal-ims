@@ -71,46 +71,65 @@ internal fun eventCommand(key: String): String {
     return "am instrument -w --no-restart -e observe $key win.tshm.signalims/.control.ProfileInstrumentation"
 }
 
-// The framework sends updates without a polling service or a live ADB socket.
-// Keep at most one pair of callbacks. Ignore late events from a different SIM.
+// A foreground session subscribes to active SIMs together. Changing the visible tab
+// only selects an existing stream. No shell is opened by select() or stop().
 internal object ImsEvents {
     private val data = MutableStateFlow<LiveIms?>(null)
     val latest = data.asStateFlow()
-    @Volatile private var current: Listener? = null
-    @Volatile private var wanted: Identity? = null
+    private val listeners = mutableMapOf<Identity, Listener>()
+    private val retired = mutableListOf<Listener>()
+    @Volatile private var selected: Identity? = null
+    @Volatile var visible = false
+        private set
 
-    fun select(id: Identity?) {
-        wanted = id
-        // Returning before asynchronous unregister completes must request a new
-        // registration snapshot. A retired listener must never publish again.
-        current?.takeIf { it.id != id }?.retired = true
-        if (data.value?.identity != id) data.value = null
+    fun start() { visible = true }
+    fun stop() {
+        visible = false
+        selected = null
+        data.value = null
     }
-    fun attached(id: Identity?): Boolean {
-        val listener = current ?: return id == null
-        return listener.id == id && listener.enabled && !listener.retired
+
+    @Synchronized fun select(id: Identity?) {
+        if (!visible) return
+        selected = id
+        data.value = id?.let { listeners[it]?.last }
     }
-    fun accepts(id: Identity?) = wanted == id
+
+    @Synchronized fun attached(id: Identity?): Boolean =
+        if (id == null) listeners.isEmpty() else visible && listeners[id]?.enabled == true
+
+    fun selected(id: Identity) = visible && selected == id
+    fun accepts(id: Identity?) = id != null && visible
 
     @Synchronized private fun publish(source: Listener) {
-        if (current !== source || !source.enabled || source.retired || wanted != source.id) return
+        if (!visible || listeners[source.id] !== source || !source.enabled) return
         val stamp = VoiceStamp()
-        data.value = LiveIms(source.id, source.registered, source.bearer, source.voice, stamp.at, stamp.order)
+        source.last = LiveIms(source.id, source.registered, source.bearer, source.voice, stamp.at, stamp.order)
+        if (selected == source.id) data.value = source.last
+    }
+
+    // Some releases also require precise-phone permission to unregister. Keep
+    // failed removals inert and retry inside the NEXT user session, never on a new socket.
+    @Synchronized fun prune(active: Set<Identity>) {
+        for (id in listeners.keys.toList()) if (id !in active) {
+            val old = listeners.remove(id) ?: continue
+            if (selected == id) data.value = null
+            old.last = null
+            retired.add(old)
+        }
+        retired.removeAll { it.close() }
     }
 
     @SuppressLint("MissingPermission")
     @Synchronized fun attach(app: Context, id: Identity?): Boolean {
-        if (wanted != id) return false
+        if (id == null || !visible) return false
         if (attached(id)) return true
-        current?.let { it.close() }
-        current = null
-        data.value = null
-        if (id == null) return true
-        if (id !in app.activeLines()) return false
+        retired.removeAll { it.close() }
+        if (retired.any { it.id == id } || id !in app.activeLines()) return false
         val manager = app.getSystemService(ImsManager::class.java)?.getImsMmTelManager(id.subId)
             ?: return false
         val listener = Listener(id, manager)
-        current = listener
+        listeners[id] = listener
         try {
             manager.registerImsRegistrationCallback(app.mainExecutor, listener.registration)
             listener.enabled = true
@@ -120,14 +139,14 @@ internal object ImsEvents {
             } catch (_: Exception) { /* Registration is useful on its own. */ }
             return true
         } catch (e: Exception) {
-            current = null
+            listeners.remove(id)
             throw e
         }
     }
 
     private class Listener(val id: Identity, val manager: ImsMmTelManager) {
         @Volatile var enabled = false
-        @Volatile var retired = false
+        var last: LiveIms? = null
         var hasCapability = false
         var registered: Boolean? = null
         var bearer: Bearer? = null
@@ -162,15 +181,16 @@ internal object ImsEvents {
         }
 
         @SuppressLint("MissingPermission")
-        fun close() {
-            retired = true
-            try {
-                if (enabled) manager.unregisterImsRegistrationCallback(registration)
+        fun close(): Boolean {
+            if (enabled) try {
+                manager.unregisterImsRegistrationCallback(registration)
                 enabled = false
-            } finally {
-                if (hasCapability) manager.unregisterMmTelCapabilityCallback(capability)
+            } catch (_: Exception) { /* Retry only in a foreground session. */ }
+            if (hasCapability) try {
+                manager.unregisterMmTelCapabilityCallback(capability)
                 hasCapability = false
-            }
+            } catch (_: Exception) { /* Same permission as registration on some devices. */ }
+            return !enabled && !hasCapability
         }
     }
 }

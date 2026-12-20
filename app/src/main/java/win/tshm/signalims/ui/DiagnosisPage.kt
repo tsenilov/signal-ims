@@ -5,6 +5,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -77,22 +80,26 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
             expired = true
         }
     }
+    LaunchedEffect(id, line?.voiceOrder, loading) {
+        if (!loading) result = result?.withVoice(id, line)
+    }
     DiagnosisScreen(name, loading && !expired, result?.withVoice(id, line), back) { attempt++ }
 }
 
 @Composable
 internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
                              back: () -> Unit, refresh: () -> Unit) {
-    DetailPage(title, back) {
+    DetailPage(title, back, action = {
+        if (!loading) TextButton(onClick = refresh, modifier = Modifier.testTag("repeatCheck")) {
+            Text(localized(R.string.refresh, "Обновить"))
+        }
+    }) {
         if (loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(localized(R.string.voice_checking_registration, "Проверяем регистрацию…"))
         } else {
             if (result != null) DiagnosisResults(name, result)
             else Text(localized(R.string.device_android_could_not_query_ims_refresh, "Android не выполнил запрос IMS. Обновите состояние."))
-            OutlinedButton(onClick = refresh, modifier = Modifier.fillMaxWidth().testTag("repeatCheck")) {
-                Text(localized(R.string.refresh, "Обновить"))
-            }
         }
     }
 }
@@ -106,7 +113,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis) {
     val advice = report.advice()
     Surface(Modifier.fillMaxWidth().testTag("diagnosisResult"), shape = RoundedCornerShape(24.dp),
         color = if (active.isEmpty()) c.surfaceContainerHigh else c.primaryContainer) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(name + " · " + sampleTime(report.at), style = t.labelLarge)
             Text(active.ifEmpty { localized(R.string.voice_unconfirmed, "Голос не подтверждён") }, style = t.headlineSmall)
             Text(when (report.voice?.registered) {
@@ -114,7 +121,35 @@ private fun DiagnosisResults(name: String, report: Diagnosis) {
                 false -> localized(R.string.voice_ims_not_registered, "Нет регистрации IMS")
                 null -> localized(R.string.boot_ims_unknown, "IMS · Нет данных")
             }, style = t.bodyMedium)
-            if (advice != null) Text(advice, style = t.bodyMedium)
+            if (report.canContactCarrier()) {
+                val findings = report.network
+                @Composable fun reason(text: String, code: String, at: Long?) {
+                    Text(text, style = t.bodyMedium)
+                    val stamp = findingLabel(at)
+                    Text(listOf(code, stamp).filter { it.isNotBlank() }.joinToString(" · "),
+                        style = t.bodySmall, color = c.onSurfaceVariant)
+                }
+                if (findings.noLteVoice) reason(localized(R.string.no_voice_lte, "VoLTE недоступен в текущей сети."),
+                    "VOPS_NOT_SUPPORTED", findings.lteAt)
+                if (findings.wifiUnknown) reason(localized(R.string.no_voice_wifi, "При подключении VoWiFi сеть не распознала абонента."),
+                    "IWLAN_USER_UNKNOWN", findings.wifiAt)
+                if (!findings.any) Text(localized(R.string.no_voice_reason, "Android не сообщил причину."), style = t.bodyMedium)
+                Text(localized(R.string.no_voice_contact, "Уточните у оператора, подключены ли VoLTE и VoWiFi для этого номера и SIM."), style = t.bodyMedium)
+                val context = LocalContext.current
+                var copied by remember(report) { mutableStateOf(false) }
+                LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(2400); copied = false } }
+                FilledTonalButton(onClick = {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    val clip = ClipData.newPlainText("signal-ims", report.supportText())
+                    clip.description.extras = android.os.PersistableBundle().apply {
+                        putBoolean("android.content.extra.IS_SENSITIVE", true)
+                    }
+                    copied = runCatching { requireNotNull(clipboard).setPrimaryClip(clip) }.isSuccess
+                }, modifier = Modifier.fillMaxWidth().testTag("copySupport")) {
+                    Text(if (copied) localized(R.string.copied_ims, "Скопировано")
+                        else localized(R.string.copy_ims, "Скопировать обращение оператору"))
+                }
+            } else if (advice != null) Text(advice, style = t.bodyMedium)
         }
     }
     fun flag(value: Boolean?) = when (value) {
@@ -123,7 +158,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis) {
         null -> unknown
     }
     @Composable fun item(label: String, value: String) {
-        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 12.dp),
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1.5f), style = t.bodyLarge)
             Text(value, Modifier.weight(1f), style = t.titleSmall,

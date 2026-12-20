@@ -24,7 +24,8 @@ class NetworkFindingsTest {
     }
 
     @Test fun twoLinesHaveIndependentResults() {
-        assertEquals(NetworkFindings(true, true), failed.network)
+        assertTrue(failed.network.noLteVoice && failed.network.wifiUnknown)
+        assertTrue(requireNotNull(failed.network.wifiAt) < requireNotNull(failed.network.lteAt))
         assertFalse(networkFindings(second, both, now).any)
         assertFalse(networkFindings(first.copy(subId = 9), both, now).wifiUnknown)
         assertFalse(networkFindings(first.copy(slot = 1), both, now).wifiUnknown)
@@ -35,7 +36,8 @@ class NetworkFindingsTest {
             val rows = both + "\nwifi 0 7 2026-01-02T00:00:20 $next"
             assertFalse(networkFindings(first, rows, now).wifiUnknown)
         }
-        assertFalse(networkFindings(first, both, now.plusMinutes(10)).wifiUnknown)
+        assertTrue(networkFindings(first, both, now.plusMinutes(10)).wifiUnknown)
+        assertFalse(networkFindings(first, both, now.plusDays(1)).wifiUnknown)
         assertFalse(networkFindings(first, both, now.minusMinutes(2)).wifiUnknown)
     }
 
@@ -46,8 +48,8 @@ class NetworkFindingsTest {
     }
 
     @Test fun explainOnlyEnabledServices() {
-        assertEquals(NetworkFindings(true), failed.network.forCalls(1))
-        assertEquals(NetworkFindings(false, true), failed.network.forCalls(2))
+        assertEquals(NetworkFindings(true, lteAt = failed.network.lteAt), failed.network.forCalls(1))
+        assertEquals(NetworkFindings(false, true, wifiAt = failed.network.wifiAt), failed.network.forCalls(2))
         assertFalse(failed.network.forCalls(0).any)
         assertTrue(failed.advice()!!.contains("VOPS_NOT_SUPPORTED"))
         assertTrue(failed.advice()!!.contains("IWLAN_USER_UNKNOWN"))
@@ -63,5 +65,29 @@ class NetworkFindingsTest {
         assertNull(current.advice())
         assertFalse(current.network.any)
         assertFalse(current.withVoice(first, LineState(0, true, true, false, voiceOrder = 21)).network.any)
+    }
+
+    @Test fun staleBoundaryAndClockChangeAreConservative() {
+        assertFalse(isOldFinding(1000, 600999))
+        assertTrue(isOldFinding(1000, 601000))
+        assertTrue(isOldFinding(1000, 999))
+    }
+
+    @Test fun supportMessageOnlyUsesConfirmedPublicFacts() {
+        val text = failed.supportText()
+        assertTrue(text.contains("IWLAN_USER_UNKNOWN"))
+        assertTrue(text.contains("VOPS_NOT_SUPPORTED"))
+        assertFalse(text.contains("subId") || text.contains("Identity") || text.contains("wifi 0 7"))
+        assertFalse(failed.copy(vowifi = false).supportText().contains("IWLAN"))
+        assertEquals("", failed.copy(voice = null).supportText())
+        assertEquals("", failed.copy(voice = Snapshot.parse("SIGNAL2 111010")).supportText())
+        assertEquals("", failed.copy(issue = DiagnosticIssue.OFFLINE).supportText())
+    }
+
+    @Test fun evidenceIsNeverAnEditOrOfflineStatus() {
+        val line = LineState(0, true, true, false, findings = failed.network)
+        assertEquals(line.copy(findings = NetworkFindings()).editBasis(), line.editBasis())
+        assertFalse(line.offline(null).findings.any)
+        assertFalse(line.withReadback(Snapshot.parse("SIGNAL2 111010"), null, true, 3).findings.any)
     }
 }

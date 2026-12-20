@@ -6,7 +6,7 @@
 
 <p align="center">Check IMS registration and manage voice calling on each SIM.<br>Built for Android in Kotlin and Jetpack Compose. No root or Shizuku required.</p>
 
-<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.7</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
+<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.8</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
 
 <p align="center">
   <img src="docs/media/wifi-en.png" width="31%" alt="Wi-Fi calling available with the VoWiFi row highlighted">
@@ -36,6 +36,8 @@ On supported devices the open app can follow the switch to LTE when Wi-Fi drops.
 Tap **Run diagnostics** below the IMS card to check SIM policy, Android calling switches, IMS registration and automatic restore without changing settings. The voice route updates as Android reports new data. Tap a service name for help and use its switch to change the selection.
 
 If IMS does not register, signal-ims can show when the current LTE network reports no voice support or a recent Wi-Fi calling attempt returned `IWLAN_USER_UNKNOWN`. It filters Android diagnostics on the phone for the selected SIM. These hints are temporary. They do not prove that the SIM needs replacing. Ask your carrier to check both services for your number.
+
+Details shows the LTE check time and the last known Wi-Fi calling rejection within 24 hours when Android still has the event. Samples are marked stale after 10 minutes. Copy message for carrier puts a message on the clipboard without phone numbers or SIM identifiers. Nothing is sent. Restart IMS remains under Connection and diagnostics.
 
 Tap the **IMS card** to see the last ten switches for this SIM, even offline. While the app is open, it can record confirmed switches without debugging if Android continues to deliver IMS events. Bars show measured time, split into Wi-Fi connection and voice confirmation when both are known. The mean, minimum and maximum for each direction cover only voice confirmation and exclude unknown times (—). You can undo a clear for eight seconds.
 

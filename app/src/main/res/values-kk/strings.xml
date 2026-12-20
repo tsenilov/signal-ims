@@ -447,4 +447,9 @@
     <string name="no_voice_enabled">"Параметрлер қосулы. Диагностиканы ашыңыз."</string>
     <string name="no_voice_contact">"Оператордан осы нөмір мен SIM үшін VoLTE және VoWiFi қосылғанын сұраңыз."</string>
     <string name="no_voice_reason">"Android себебін көрсетпеді."</string>
+    <string name="more_ims">"Толығырақ"</string>
+    <string name="no_fresh_result">"Жаңа дерек жоқ"</string>
+    <string name="copy_ims">"Операторға өтінішті көшіру"</string>
+    <string name="copied_ims">"Көшірілді"</string>
+    <string name="request_ims">"Сәлеметсіз бе! Нөміріме IMS, VoLTE және VoWiFi қосылғанын тексеріп беріңізші. Телефон IMS желісіне тіркелмейді."</string>
 </resources>

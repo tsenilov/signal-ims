@@ -1,9 +1,6 @@
 package win.tshm.signalims.ui
 
 import androidx.compose.runtime.*
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import win.tshm.signalims.R
 import win.tshm.signalims.control.*
@@ -19,21 +16,42 @@ internal fun NetworkFindings.reasons(codes: Boolean = false): String = buildList
 internal fun LineState.enabledCalls(): Int =
     availableVoice and Settings(volte == true, vowifi == true).bits
 
-// Same negative status delivered repeatedly is one attempt. Don't poll on a timer
-// or keep a service alive. Drop transient evidence after a handover or leaving the page.
+
+// Only update a stale label at the age boundary. This timer does not touch the radio.
 @Composable
-internal fun registrationHints(id: Identity?, active: Boolean, controller: ImsController): NetworkFindings {
-    val owner = LocalLifecycleOwner.current
-    var result by remember(id, active, owner) { mutableStateOf(NetworkFindings()) }
-    LaunchedEffect(id, active, owner) {
-        if (id == null || !active) return@LaunchedEffect
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            try {
-                delay(1200)
-                result = controller.explainRegistration(id)
-                if (result.any) delay(300_000)
-            } finally { result = NetworkFindings() }
+internal fun findingLabel(at: Long?): String {
+    if (at == null) return ""
+    var old by remember(at) { mutableStateOf(isOldFinding(at, System.currentTimeMillis())) }
+    LaunchedEffect(at) {
+        if (!old) {
+            delay((at + 600_000L - System.currentTimeMillis()).coerceIn(0L, 600_000L))
+            old = true
         }
     }
-    return result
+    val time = sampleTime(at)
+    if (!old) return time
+    val date = android.text.format.DateFormat.getDateFormat(androidx.compose.ui.platform.LocalContext.current)
+    return date.format(java.util.Date(at)) + " " + time + " · " +
+        localized(R.string.no_fresh_result, "Нет свежих данных")
+}
+
+internal fun Diagnosis.canContactCarrier() = issue == null && !paused && voice?.registered == false &&
+    allowed != null && volte != null && vowifi != null && allowed and Settings(volte, vowifi).bits != 0
+
+// Explicit clipboard action only. No raw carrier name, subscription ID, logs or phone number.
+internal fun Diagnosis.supportText(): String {
+    if (!canContactCarrier()) return ""
+    val enabled = requireNotNull(allowed) and Settings(volte == true, vowifi == true).bits
+    return buildList {
+        add(localized(R.string.request_ims, "Здравствуйте! Проверьте, пожалуйста, подключены ли IMS, VoLTE и VoWiFi на моём номере. Телефон не регистрируется в IMS."))
+        for ((bit, name) in listOf(1 to "VoLTE", 2 to "VoWiFi")) {
+            if (enabled and bit != 0) add(name + " · " + localized(R.string.policy_on, "Вкл."))
+        }
+        val observed = network.forCalls(enabled)
+        fun stamp(at: Long?) = if (at == null) "" else " · " +
+            java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
+                .withNano(0).toString().replace('T', ' ')
+        if (observed.noLteVoice) add("VOPS_NOT_SUPPORTED" + stamp(observed.lteAt))
+        if (observed.wifiUnknown) add("IWLAN_USER_UNKNOWN" + stamp(observed.wifiAt))
+    }.joinToString("\n")
 }

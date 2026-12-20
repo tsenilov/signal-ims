@@ -227,8 +227,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         return
     }
     val calls = line.enabledCalls()
-    val hints = registrationHints(sim.identity, !busy && !waiting && !resolving && state.connected &&
-        line.registered == false && calls != 0 && line.blocked == null && issue == null, controller)
+    val hints = if (!busy && !waiting && !resolving && line.registered == false &&
+        line.blocked == null && issue == null) line.findings.forCalls(calls) else NetworkFindings()
     var submitted by remember { mutableStateOf(false) }
     LaunchedEffect(submitted, busy) {
         if (submitted && !busy) {
@@ -240,7 +240,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         Column(Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("options").verticalScroll(scroll).padding(horizontal = 16.dp)) {
             VoiceHeader(sim, line, busy, waiting, checking, refresh, resolving,
                 if (journal == null) null else ({ returnOffset = scroll.value; showingHistory = true }),
-                refreshing = !checking && (busy || waiting), findings = hints.forCalls(calls))
+                refreshing = !checking && (busy || waiting), findings = hints)
             if (line.externalProfile) {
                 Text(localized(R.string.editor_another_app_changed_these_settings_read, "Настройки изменены другим приложением. Доступен только просмотр."),
                     Modifier.padding(12.dp), style = t.bodyMedium, color = c.onSurfaceVariant)
@@ -374,14 +374,14 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         // A separate layout slot keeps even the last switch clear of the action and gesture area.
         val narrow = !direct && available != 0
         val clear = target == null && current != null
-        val restart = issue == null && line.registered == false && (nativeAlreadyOn ||
+        val details = sim.identity != null && issue == null && line.registered == false && (nativeAlreadyOn ||
             (!changed && !canApply && current != null))
         val next = when {
             busy || line.externalProfile || settingsOnly -> null
             narrow && edit -> localized(R.string.editor_enable_only, "Включить только ") + titles(available)
             clear && ready -> localized(R.string.editor_restore_carrier_settings, "Вернуть настройки оператора")
             canApply -> localized(R.string.editor_apply, "Применить")
-            restart && canReset -> localized(R.string.editor_restart_ims, "Перезапустить IMS")
+            details && canReset -> localized(R.string.more_ims, "Подробнее")
             else -> null
         }
         val undo = draft != initial || (current == null && keep != defaultKeep)
@@ -404,7 +404,10 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                         } else Button(onClick = {
                             val live = controller.state.value
                             if (live.busy || !live.connected || live.lines[sim.subId]?.editBasis() != basis) return@Button
-                            if (narrow) {
+                            if (details && !narrow && !clear && !canApply) {
+                                returnOffset = scroll.value
+                                diagnose = true
+                            } else if (narrow) {
                                 submitted = true
                                 controller.unlock(sim.subId, line, Plan.session(available), keep, true)
                             } else if (quick && canApply) {
@@ -412,7 +415,6 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                                 controller.unlock(sim.subId, line, target, keep, direct)
                             } else action = when {
                                 clear -> Action.ROLLBACK
-                                restart -> Action.RESTART
                                 else -> Action.APPLY
                             }
                         }, modifier = Modifier.weight(1f).heightIn(min = 54.dp).testTag("apply")) {
