@@ -99,6 +99,7 @@ data class LineState(
     val homeMode: Int? = null,
     val roamingMode: Int? = null,
     val serviceSample: ServiceSample? = null,
+    val previousOnly: Boolean = false,
 )
 
 // A single modem sample is authoritative for both switch positions and voice.
@@ -106,7 +107,7 @@ data class LineState(
 internal fun LineState.withReadback(live: Snapshot?, record: Record?, idle: Boolean, allowed: Int,
                                     stamp: VoiceStamp = VoiceStamp()): LineState {
     val settings = live?.settings
-    return copy(serviceSample = null, findings = NetworkFindings(), confirmedPolicy = null, nrMode = null, volte = live?.volte, vowifi = live?.vowifi, registered = live?.registered,
+    return copy(previousOnly = false, serviceSample = null, findings = NetworkFindings(), confirmedPolicy = null, nrMode = null, volte = live?.volte, vowifi = live?.vowifi, registered = live?.registered,
         lteVoice = live?.lteVoice, wifiVoice = live?.wifiVoice, availableVoice = allowed,
         nrVoice = live?.nrVoice,
         checkedAt = if (live?.registered != null) stamp.at else checkedAt,
@@ -128,7 +129,7 @@ internal fun LineState.cleanStart() = profileMissing && profileSaved && profileB
     initialCalls != Settings(volte, vowifi)
 
 // Only measured voice and time can change without invalidating an open confirmation.
-internal fun LineState.editBasis() = copy(serviceSample = null, findings = NetworkFindings(), confirmedPolicy = null, checkedAt = null, voiceOrder = 0, voiceElapsed = 0, lteVoice = null, wifiVoice = null,
+internal fun LineState.editBasis() = copy(previousOnly = false, serviceSample = null, findings = NetworkFindings(), confirmedPolicy = null, checkedAt = null, voiceOrder = 0, voiceElapsed = 0, lteVoice = null, wifiVoice = null,
     nrVoice = null, registered = null, homeMode = null, roamingMode = null)
 
 // Do not accept the voice part of a stale read, even when the profile
@@ -150,7 +151,7 @@ internal fun LineState.recentDiagnosis(id: Identity, event: LiveIms?, now: Long,
     return Diagnosis(allowed, volte, vowifi, Snapshot(volte, vowifi, registered, lteVoice, wifiVoice, nrVoice),
         autoRestore, autoPaused, checkedAt, voiceOrder, network = if (registered) NetworkFindings()
             else findings.forCalls(allowed and Settings(volte, vowifi).bits), nrMode = nrMode,
-        modes = CallingModes(homeMode, roamingMode), serviceSample = serviceSample)
+        modes = CallingModes(homeMode, roamingMode), serviceSample = serviceSample, previousOnly = previousOnly || now - voiceElapsed > 120_000L)
 }
 
 // Pure memory lookup for the first frame. No Binder, disk or radio lock on
@@ -357,17 +358,19 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         data.value = before.copy(busy = true)
         resumeCheck = viewModelScope.launch {
             val fallback: Boolean
+            var reason = ResumeReason.CONTINUOUS
             try {
                 val verified = withContext(Dispatchers.IO) {
                     try {
-                        app.verifyResume(network, gapMs, known, before.lines)
+                        app.verifyResume(network, gapMs, known, before.lines) { reason = it }
                     } catch (e: CancellationException) { throw e }
-                      catch (_: Exception) { null }
+                      catch (_: Exception) { reason = ResumeReason.READ_FAILED; null }
                 }
                 if (!ImsEvents.visible || wifiPowerOff || known != identities ||
                     !withContext(Dispatchers.IO) { runCatching { app.sameWifi(network) }.getOrDefault(false) })
                     return@launch
                 fallback = verified == null || data.value.lines != before.lines
+                if (data.value.lines != before.lines) reason = ResumeReason.STATE_CHANGED
                 if (verified != null && !fallback) {
                     verifiedStop = ImsEvents.stoppedAt
                     data.update { it.copy(lines = verified) }
@@ -375,11 +378,8 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
             } finally {
                 data.update { it.copy(busy = false) }
             }
-            if (fallback) {
-                // A fixed reason only, never SIM or network identifiers.
-                android.util.Log.d("SignalResume", if (data.value.lines == before.lines) "Continuity unconfirmed" else "Line state changed")
-                refresh()
-            }
+            android.util.Log.d("SignalResume", (if (fallback) "Refresh " else "Reuse ") + reason.name)
+            if (fallback) refresh()
         }
     }
 
@@ -462,7 +462,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     val row = state.lines[id.subId]
                     if (issue == null && voice?.registered != null && row?.slot == id.slot &&
                         row.volte == live?.volte && row.vowifi == live?.vowifi && row.voiceOrder <= report.order && matches(id)) {
-                        val updated = row.copy(findings = report.network, registered = voice.registered,
+                        val updated = row.copy(previousOnly = false, findings = report.network, registered = voice.registered,
                             confirmedPolicy = allowed, nrMode = policy.nrMode,
                             serviceSample = report.serviceSample, homeMode = report.modes.home, roamingMode = report.modes.roaming,
                             lteVoice = voice.lteVoice, wifiVoice = voice.wifiVoice, nrVoice = voice.nrVoice,

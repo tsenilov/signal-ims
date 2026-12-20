@@ -30,6 +30,11 @@ internal data class Snapshot(
     val settings: Settings?
         get() = if (volte != null && vowifi != null) Settings(volte, vowifi) else null
 
+    // A handover invalidates the first voice route as well as optional services.
+    fun afterServices(stillRegistered: Boolean?, sameRoute: Boolean?): Snapshot =
+        if (stillRegistered == true && sameRoute == true) this
+        else Snapshot(volte, vowifi, false.takeIf { stillRegistered == false })
+
     fun encode() = (if (nrVoice == null) "SIGNAL1 " else "SIGNAL2 ") +
         listOf(volte, vowifi, registered, lteVoice, wifiVoice, nrVoice)
             .take(if (nrVoice == null) 5 else 6).joinToString("") {

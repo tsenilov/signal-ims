@@ -9,4 +9,11 @@
     <string name="cap_sms_help">Ці паведамляе Android пра даступнасць SMS праз IMS. Дастаўка паведамленняў не правяраецца.</string>
     <string name="carrier_voice_limit">Паводле ўмоў аператара VoLTE і VoWiFi недаступныя. Падрабязнасці ў самадыягностыцы.</string>
     <string name="restore_silent">Апавяшчэнні выключаны. Вынік аднаўлення з’явіцца тут.</string>
+    <string name="cap_unregistered">Няма рэгістрацыі IMS. Зараз немагчыма праверыць SMS і відэа.</string>
+    <string name="offer_available">Заяўлена аператарам</string>
+    <string name="offer_excluded">Выключана ўмовамі</string>
+    <string name="offer_unknown">Няма пацвярджэння</string>
+    <string name="offer_moscow">Даныя па Маскве. Удакладніце даступнасць у сваім рэгіёне.</string>
+    <string name="offer_beeline">Праверце тарыфы ў сетцы білайн.</string>
+    <string name="offer_abroad">У роўмінгу ў замежных партнёраў VoLTE недаступная.</string>
 </resources>

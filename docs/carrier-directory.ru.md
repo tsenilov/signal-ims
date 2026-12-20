@@ -6,12 +6,53 @@
 
 ## Источники, сверенные 20 декабря 2026 года
 
+### Россия · 30 брендов с логотипами
+
+В самодиагностике для распознанной российской SIM есть отдельный блок справочника. Фактическая регистрация, SMS и видеосвязь отображаются по данным Android. Записи справочника не блокируют переключатели и не меняют диагностику.
+
+- **Да** означает, что оператор описывает услугу хотя бы для части абонентов. Проверьте регион, тариф, сеть партнёра, SIM и модель телефона.
+- **Нет** означает прямое исключение в условиях оператора.
+- **?** означает, что публичного подтверждения для частных абонентов найти не удалось. Возможности базовой сети не переносятся на виртуального оператора. Наличие бренда в каталоге не гарантирует, что он продолжает подключать абонентов.
+
+Для **VoNR** по всем 30 брендам статус «Нет подтверждения». Запуск 5G, поддержка телефоном и испытания в сети не подтверждают голос по 5G для абонентов.
+
+| Оператор | VoLTE | VoWiFi | Источники и ограничения |
+|---|---|---|---|
+| +7Телеком | ? | ? | — |
+| Алло Инкогнито | Да | Да | [Услуга в сети билайн](https://www.alloincognito.ru/services-all-basic-intellectual/base/volte_vowifi). |
+| Безлимит | Да | Да | [Доступ к VoWiFi и VoLTE в каталоге услуг](https://bezlimit.ru/services). |
+| билайн | Да | Да | Региональные страницы [VoLTE](https://kola.beeline.ru/customers/products/volte/) и [VoWiFi](https://kola.beeline.ru/customers/products/vowifi/). Уточните доступность в своём регионе. |
+| Вин Мобайл | ? | ? | — |
+| Волна | ? | ? | — |
+| ВТБ Мобайл | ? | ? | — |
+| Газпромбанк Мобайл | ? | ? | — |
+| Дэником | ? | ? | — |
+| Йота | Да | ? | [Как включить VoLTE](https://www.yota.ru/support/mobile/volte). |
+| Крымтелеком | ? | ? | — |
+| Летай | ? | ? | — |
+| Матрикс Мобайл | ? | ? | — |
+| МегаФон | Да | Да | [Пример тарифа](https://shop.megafon.ru/connect/tariffs/507406) с обеими услугами. Проверьте модель устройства. |
+| Миател | ? | ? | [Предложение для операторов](https://www.miatel.ru/mobile/vas/vowifi) не подтверждает услугу на розничных SIM. |
+| Миранда | ? | ? | — |
+| МОТИВ | Да | ? | [VoLTE и совместимые устройства](https://volte.motivtelecom.ru/). |
+| МСН Телеком | ? | ? | [Объяснение технологии](https://www.mcn.ru/chto-takoe-volte/) не подтверждает услугу на розничных SIM. |
+| МТС | Да | Да | [VoLTE](https://support.mts.ru/mts_mobilnyy_internet/nastroiki-mobilnogo-interneta/kak-vklyuchit-volte) и [VoWiFi в Петербурге и области](https://spb.mts.ru/personal/tehnologii/vowifi). [Значок 5G на Pixel](https://support.mts.ru/mts_mobilnyy_internet/nastroiki-mobilnogo-interneta/kak-podklyuchitsya-k-5g) сам по себе не подтверждает 5G. |
+| МТТ | ? | ? | — |
+| Некст Мобайл | ? | ? | — |
+| Ростелеком | Да | Да | [Сообщение для Москвы](https://www.company.rt.ru/press/news/d475233/). Для других регионов проверьте местные условия. |
+| СберМобайл | ? | ? | [Ограничение VoLTE у зарубежных партнёров](https://sbermobile.ru/faq/roaming/kakie-est-ogranicheniya-pri-zvonkakh-i-sms-v-rouminge.html) относится к роумингу. |
+| СМАРТС | ? | ? | — |
+| Т-Мобайл | ? | ? | — |
+| Т2 | Да | Да | [Условия VoWiFi и VoLTE](https://tver.t2.ru/help/article/vowifi-technology) и [сообщение о запуске](https://spb.t2.ru/about/news-list/2025/08/20/t2-razvernula-vowifi-na-federalnom-urovne). После долгого отсутствия мобильной сети может потребоваться переподключение. |
+| Телетай | ? | ? | — |
+| ТТК Мобайл | ? | ? | — |
+| Экомобайл | ? | Да | [VoWiFi в сети билайн](https://ekomobile.ru/uslugi/). [Временная рекомендация включить VoLTE](https://ekomobile.ru/news/04-05-2026/) не определяет доступность услуги на тарифе. |
+| Яндекс | Нет | Нет | [Яндекс Сим, п. 5.1.2](https://yandex.ru/legal/sim_generalterms/ru/) исключает обе технологии голосовой связи. Этот пункт не определяет доступность обычных SMS. |
+
+### Другие страны
+
 | Страна | Оператор и источник | Что проверить |
 |---|---|---|
-| Россия | [МегаФон](https://shop.megafon.ru/connect/tariffs/507406) | На странице тарифа упомянуты VoLTE и VoWiFi. Совместимость конкретной модели нужно уточнить отдельно. |
-| Россия | МТС · [VoWiFi](https://spb.mts.ru/personal/tehnologii/vowifi) · [5G](https://support.mts.ru/mts_mobilnyy_internet/nastroiki-mobilnogo-interneta/kak-podklyuchitsya-k-5g) | Услуги для звонков по Wi-Fi в Санкт-Петербурге и области. На Pixel надпись MTS 5G сама по себе не подтверждает 5G. |
-| Россия | [Т2, Тверская область](https://tver.t2.ru/help/article/vowifi-technology) | Доступ к VoLTE и повторное подключение к мобильной сети после нескольких часов вне покрытия. |
-| Россия | [Яндекс Сим, п. 5.1.2](https://yandex.ru/legal/sim_generalterms/ru/) | Условия от 11.10.2026 исключают голосовые вызовы по VoLTE и VoWiFi. Этот пункт касается только Яндекс Сим. |
 | Казахстан | [Tele2](https://tele2.kz/new/vowifi) · [Kcell](https://kcell.kz/faq/5G_kcell/1047) | У Tele2 проверьте роуминг и страну для VoWiFi. У Kcell проверьте поддержку 5G телефоном. |
 | Узбекистан | [Beeline](https://beeline.uz/ru/events/news/beeline-predstavlyaet-golosovye-vyzovy-cherez-wi-fi) | Подключение VoWiFi в hambi и включение в телефоне. |
 | Армения | [Viva, объявление 2023 года](https://www.viva.am/en/individual-customers/news/detail/2023/12/08/wi-fi-calling) | Перед поездкой уточните, по-прежнему ли VoWiFi работает без активации роуминга. |

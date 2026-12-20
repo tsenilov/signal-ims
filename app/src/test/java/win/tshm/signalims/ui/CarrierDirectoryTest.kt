@@ -10,11 +10,32 @@ class CarrierDirectoryTest {
     @Test fun onlyKnownDomesticBrandsArePreselected() {
         assertNull(directoryDefault(identifyOperator("Tele2", null, "kz")))
         assertNull(directoryDefault(identifyOperator("MTS", "257", "ru")))
-        assertNull(directoryDefault(identifyOperator("Beeline", "250", "ru")))
+        assertEquals("RU", directoryDefault(identifyOperator("Beeline", "250", "ru"))?.country)
         assertNull(directoryDefault(null))
         for (entry in carrierEntries.filter { it.country == "RU" }) {
             assertEquals(entry, directoryDefault(identifyOperator(entry.brand, "250", null)))
         }
+    }
+
+    @Test fun allLogoBrandsHaveExplicitEvidenceOrUnknowns() {
+        val russian = carrierEntries.filter { it.country == "RU" }
+        assertEquals(30, russian.size)
+        assertEquals(operators.values.filter { it.logo != null }.map { it.international }.toSet(),
+            russian.map { it.brand }.toSet())
+        for (entry in russian) {
+            val groups = entry.groupedOffers()
+            assertEquals(3, groups.values.flatten().distinct().size)
+            assertEquals(Offer.UNKNOWN, entry.nr)
+            if (groups.keys.any { it != Offer.UNKNOWN }) assertNotNull(entry.url)
+            if (entry.brand != "Yandex") assertFalse(groups.containsKey(Offer.EXCLUDED))
+        }
+        fun get(brand: String) = russian.single { it.brand == brand }
+        assertEquals(Offer.EXCLUDED, get("Yandex").wifi)
+        assertEquals(Offer.EXCLUDED, get("Yandex").lte)
+        assertEquals(Offer.LISTED, get("MegaFon").wifi)
+        assertEquals(Offer.LISTED, get("Yota").lte)
+        assertEquals(Offer.UNKNOWN, get("Yota").wifi)
+        assertEquals(Offer.UNKNOWN, get("SberMobile").lte)
     }
 
     @Test fun yandexRestrictionsDoNotApplyToMegaFon() {
@@ -33,7 +54,7 @@ class CarrierDirectoryTest {
         }
         assertEquals(setOf("KZ", "LV"), carrierEntries.filter { it.brand == "Tele2" }.map { it.country }.toSet())
         for (entry in carrierEntries) {
-            for (url in listOfNotNull(entry.url, entry.extra5g)) {
+            for (url in listOfNotNull(entry.url, entry.extra5g, entry.lteSource)) {
                 val uri = URI(url)
                 assertEquals("https", uri.scheme)
                 assertNotNull(uri.host)

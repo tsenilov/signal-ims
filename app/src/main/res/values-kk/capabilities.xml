@@ -9,4 +9,11 @@
     <string name="cap_sms_help">Android IMS арқылы SMS қолжетімді екенін хабарлай ма? Хабарлардың жеткізілуі тексерілмейді.</string>
     <string name="carrier_voice_limit">Оператор шарттары бойынша VoLTE мен VoWiFi қолжетімсіз. Толығырақ диагностикада.</string>
     <string name="restore_silent">Хабарландырулар өшірулі. Қалпына келтіру нәтижесі осында көрсетіледі.</string>
+    <string name="cap_unregistered">IMS тіркелмеген. SMS пен бейнеқоңырауларды қазір тексеру мүмкін емес.</string>
+    <string name="offer_available">Оператор жариялаған</string>
+    <string name="offer_excluded">Шарттарда қарастырылмаған</string>
+    <string name="offer_unknown">Расталмаған</string>
+    <string name="offer_moscow">Мәскеу бойынша деректер. Өз аймағыңыздағы қолжетімділікті анықтаңыз.</string>
+    <string name="offer_beeline">Beeline желісіндегі тариф шарттарын тексеріңіз.</string>
+    <string name="offer_abroad">Шетелдік серіктестер желісінде роумингте VoLTE қолжетімсіз.</string>
 </resources>

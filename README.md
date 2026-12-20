@@ -52,7 +52,7 @@ To explore the controls without changing your phone, open **⋮ → About → De
 - **My presets** at the bottom of the screen saves up to 12 selections on this phone. Loading replaces the draft. Review the switches and tap **Apply** to make changes. Automatic restore is configured separately.
 - **Run diagnostics → IMS now** shows whether IMS uses another SIM’s data and whether Android reports video calls and SMS over IMS as available. An unknown result means the app has no confirmation. When a single voice network is confirmed, the app also checks SMS and video availability in the same session. The app does not send SMS or place calls.
 - **Run diagnostics → Call preference** shows the home and roaming preferences. Tap **Choose in Android**, check the SIM and select a priority if allowed by your carrier. Return and tap **Check again**.
-- **Connection and diagnostics → Carrier guide** includes offline notes for 12 carriers in eight countries. Links open on request. Only your carrier can confirm service on your line. [Sources and notes in Russian](docs/carrier-directory.ru.md).
+- **Connection and diagnostics → Carrier guide** has 38 entries across eight countries. For all 30 Russian brands with logos, diagnostics separate advertised services, explicit exclusions and missing evidence from live Android readings. Links open on request. Only your carrier can confirm service on your line. [Sources and notes in Russian](docs/carrier-directory.ru.md).
 - **Display** lets you choose the LTE+ icon policy and Wi-Fi calling label. Both affect appearance only. Tap ⓘ for help with each setting.
 
 ## 5G and video calls

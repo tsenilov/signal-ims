@@ -9,4 +9,11 @@
     <string name="cap_sms_help">Indica se o Android informa que o SMS por IMS está disponível. A entrega das mensagens não é testada.</string>
     <string name="carrier_voice_limit">As condições da operadora excluem VoLTE e VoWiFi. Consulte o diagnóstico.</string>
     <string name="restore_silent">As notificações estão desativadas. O resultado da restauração aparecerá aqui.</string>
+    <string name="cap_unregistered">Sem registro IMS. Não é possível verificar SMS e vídeo agora.</string>
+    <string name="offer_available">Disponível sob condições</string>
+    <string name="offer_excluded">Excluído pelos termos</string>
+    <string name="offer_unknown">Sem confirmação</string>
+    <string name="offer_moscow">Dados de Moscou. Consulte sua região.</string>
+    <string name="offer_beeline">Verifique os planos na rede Beeline.</string>
+    <string name="offer_abroad">VoLTE indisponível em roaming com parceiros estrangeiros.</string>
 </resources>

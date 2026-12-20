@@ -9,4 +9,11 @@
     <string name="cap_sms_help">Apakah Android melaporkan bahwa SMS melalui IMS tersedia. Pengiriman pesan tidak diuji.</string>
     <string name="carrier_voice_limit">Ketentuan operator tidak mencakup VoLTE dan VoWiFi. Lihat diagnostik untuk detailnya.</string>
     <string name="restore_silent">Notifikasi nonaktif. Hasil pemulihan akan muncul di sini.</string>
+    <string name="cap_unregistered">IMS belum terdaftar. SMS dan video belum dapat diperiksa.</string>
+    <string name="offer_available">Tersedia dengan syarat</string>
+    <string name="offer_excluded">Dikecualikan dalam ketentuan</string>
+    <string name="offer_unknown">Belum dikonfirmasi</string>
+    <string name="offer_moscow">Data untuk Moskow. Periksa wilayah Anda.</string>
+    <string name="offer_beeline">Periksa paket di jaringan Beeline.</string>
+    <string name="offer_abroad">VoLTE tidak tersedia saat roaming di jaringan mitra asing.</string>
 </resources>

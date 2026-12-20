@@ -9,4 +9,11 @@
     <string name="cap_sms_help">هل يفيد Android بتوفر رسائل SMS عبر IMS؟ لا يُختبر تسليم الرسائل.</string>
     <string name="carrier_voice_limit">لا تشمل شروط المشغّل VoLTE وVoWiFi. راجع التشخيص للتفاصيل.</string>
     <string name="restore_silent">الإشعارات متوقفة. ستظهر نتيجة الاستعادة هنا.</string>
+    <string name="cap_unregistered">لا يوجد تسجيل في IMS. يتعذر التحقق من الرسائل النصية والفيديو الآن.</string>
+    <string name="offer_available">متاح بشروط</string>
+    <string name="offer_excluded">مستثنى بموجب الشروط</string>
+    <string name="offer_unknown">غير مؤكد</string>
+    <string name="offer_moscow">البيانات لموسكو. تحقّق من منطقتك.</string>
+    <string name="offer_beeline">تحقّق من باقات شبكة Beeline.</string>
+    <string name="offer_abroad">لا تتوفر VoLTE عند التجوال على شبكات الشركاء الأجانب.</string>
 </resources>

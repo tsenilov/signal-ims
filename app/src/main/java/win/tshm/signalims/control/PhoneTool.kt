@@ -51,6 +51,7 @@ object PhoneTool {
             }
             val initial = inspect()
             if (args.size == 2 || details) {
+                var report = initial
                 if (details) {
                     // Optional per-subscription getters from AOSP ITelephony.aidl.
                     fun mode(name: String): String = try {
@@ -68,14 +69,15 @@ object PhoneTool {
                     if (tech != null) {
                         val video = phone.available(sub, tech, MmTelCapabilities.CAPABILITY_TYPE_VIDEO)
                         val sms = phone.available(sub, tech, MmTelCapabilities.CAPABILITY_TYPE_SMS)
-                        val stable = setting("isImsRegistered") == true && phone.available(sub, tech) == true
+                        val registered = setting("isImsRegistered")
+                        report = initial.afterServices(registered, if (registered == true) phone.available(sub, tech) else null)
                         fun bit(value: Boolean?) = when (value) { true -> "1"; false -> "0"; null -> "?" }
-                        if (stable) println("CAP1 " + tech + bit(video) + bit(sms))
+                        if (report.registered == true) println("CAP1 " + tech + bit(video) + bit(sms))
                     }
                     checkSlot()
                     println("WFC1 $home$roaming")
                 }
-                println(initial.encode())
+                println(report.encode())
                 return
             }
             val before = Settings.decode(args[2].toInt())

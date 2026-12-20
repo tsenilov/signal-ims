@@ -18,7 +18,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
@@ -69,7 +68,7 @@ internal fun Diagnosis.withServices(id: Identity, event: LiveIms?): Diagnosis {
     }
     return copy(services = when {
         sample != null -> ImsServices(false, sample.video ?: event?.video, sample.sms ?: event?.sms)
-        current && event != null -> ImsServices(event.bearer == Bearer.CROSS_SIM, event.video, event.sms)
+        current -> ImsServices(event.bearer == Bearer.CROSS_SIM, event.video, event.sms)
         else -> ImsServices()
     })
 }
@@ -154,7 +153,6 @@ internal fun LiveIms.sameCapabilities(call: Boolean, vt: Boolean, text: Boolean)
 
 internal object ImsEvents {
     private val data = MutableStateFlow<LiveIms?>(null)
-    private val revision = MutableStateFlow(0L)
     val latest = data.asStateFlow()
     private val listeners = mutableMapOf<Identity, Listener>()
     private val retired = mutableListOf<Listener>()
@@ -166,7 +164,7 @@ internal object ImsEvents {
     private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile private var retainedAt = 0L
-    @Volatile private var changedWhileHidden = false
+    @Volatile private var previousStop = 0L
 
     private var hiddenSince = 0L
     // Lifecycle and telephony callbacks run on the main executor. Avoid
@@ -175,16 +173,17 @@ internal object ImsEvents {
         if (!visible && retainedAt != 0L &&
             !withinBriefReturn(hiddenSince, android.os.SystemClock.elapsedRealtime())) {
             retainedAt = 0L
-            changedWhileHidden = true
         }
         visible = true
     }
     fun stop(brief: Boolean = false) {
         visible = false
+        // Never allow a later brief stop to resurrect an event from an
+        // earlier unverified interval (for example after screen lock).
+        previousStop = stoppedAt
         stoppedAt = VoiceStamp().order
-        retainedAt = if (brief && !changedWhileHidden) stoppedAt else 0L
+        retainedAt = if (brief) stoppedAt else 0L
         if (retainedAt != 0L) hiddenSince = android.os.SystemClock.elapsedRealtime()
-        changedWhileHidden = false
         selected = null
         data.value = null
     }
@@ -223,43 +222,36 @@ internal object ImsEvents {
     // Observe all subscriptions without selecting another tab or polling a modem.
     // A short trip home can keep existing callbacks. Hidden events invalidate
     // reuse without retaining any new radio data or opening a connection.
-    @Synchronized fun current(ids: Set<Identity>): Map<Identity, LiveIms>? {
-        if (!visible || ids.isEmpty() || listeners.keys != ids) return null
-        val result = mutableMapOf<Identity, LiveIms>()
-        for (id in ids) {
-            val listener = listeners[id]?.takeIf { it.enabled } ?: return null
-            val event = listener.last?.takeIf {
-                uninterrupted(it.order, stoppedAt, retainedAt, changedWhileHidden)
-            } ?: return null
-            if (event.registered == null || (event.registered && event.voice == null)) return null
-            result[id] = event
-        }
-        return result
+    @Synchronized fun retainedEvents(ids: Set<Identity>): Map<Identity, LiveIms> {
+        if (!visible) return emptyMap()
+        return ids.mapNotNull { id ->
+            val listener = listeners[id]?.takeIf { it.enabled } ?: return@mapNotNull null
+            val event = listener.last ?: return@mapNotNull null
+            // A hidden transition clears last on the affected listener only.
+            val expired = !keepListenerState(event.order, previousStop, listener.verified)
+            if (!uninterrupted(event.order, stoppedAt, retainedAt, expired)) return@mapNotNull null
+            id to event
+        }.toMap()
     }
 
-    // The full set was checked against both subscription identities and
-    // service policies. Preserve the bearer for a subsequent capability-only
-    // callback, without making the previous reading appear newer.
-    @Synchronized fun confirmContinuity(events: Map<Identity, LiveIms>, boundary: Long): Boolean {
-        if (stoppedAt != boundary || current(events.keys) != events) return false
-        for (listener in listeners.values) listener.verified = boundary
-        // Republish only the verified selected line, preserving its original timestamp.
-        data.value = selected?.let { events[it] }
-        return true
-    }
-
-    suspend fun currentOrAwait(ids: Set<Identity>): Map<Identity, LiveIms>? =
-        kotlinx.coroutines.withTimeoutOrNull(900L) {
-            revision.first { current(ids) != null }
-            current(ids)
+    // Never republish an event superseded during the policy read. A concurrent
+    // foreground callback stays in latest and takes precedence in the UI.
+    @Synchronized fun confirmContinuity(events: Map<Identity, LiveIms>, boundary: Long): Set<Identity> {
+        if (!visible || stoppedAt != boundary) return emptySet()
+        val accepted = events.filter { (id, event) ->
+            val listener = listeners[id]
+            if (listener?.enabled != true || listener.last != event) false
+            else { listener.verified = boundary; true }
         }
+        selected?.let { accepted[it] }?.let { data.value = it }
+        return accepted.keys
+    }
 
     @Synchronized private fun publish(source: Listener) {
         if (!visible || listeners[source.id] !== source || !source.enabled) return
         val stamp = VoiceStamp()
         source.last = LiveIms(source.id, source.registered, source.bearer, source.voice, stamp.at, stamp.order,
             video = source.video, sms = source.sms)
-        revision.value = stamp.order
         if (selected == source.id) data.value = source.last
     }
 
@@ -318,7 +310,6 @@ internal object ImsEvents {
 
         private fun foregroundEvent(): Boolean {
             if (visible) return true
-            changedWhileHidden = true
             last = null
             return false
         }

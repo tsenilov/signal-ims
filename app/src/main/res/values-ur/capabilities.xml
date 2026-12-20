@@ -9,4 +9,11 @@
     <string name="cap_sms_help">کیا Android کے مطابق IMS کے ذریعے SMS دستیاب ہے؟ پیغام کی ترسیل کی جانچ نہیں ہوتی۔</string>
     <string name="carrier_voice_limit">آپریٹر کی شرائط کے تحت VoLTE اور VoWiFi دستیاب نہیں ہیں۔ تفصیلات کے لیے تشخیص دیکھیں۔</string>
     <string name="restore_silent">اطلاعات بند ہیں۔ بحالی کا نتیجہ یہاں دکھائی دے گا۔</string>
+    <string name="cap_unregistered">IMS رجسٹر نہیں ہے۔ ابھی SMS اور ویڈیو کی جانچ ممکن نہیں۔</string>
+    <string name="offer_available">شرائط کے تحت دستیاب</string>
+    <string name="offer_excluded">شرائط میں شامل نہیں</string>
+    <string name="offer_unknown">غیر مصدقہ</string>
+    <string name="offer_moscow">ماسکو کی معلومات۔ اپنے علاقے میں دستیابی معلوم کریں۔</string>
+    <string name="offer_beeline">Beeline نیٹ ورک کے پیکیج دیکھیں۔</string>
+    <string name="offer_abroad">غیر ملکی شراکت داروں کے نیٹ ورک پر رومنگ میں VoLTE دستیاب نہیں۔</string>
 </resources>

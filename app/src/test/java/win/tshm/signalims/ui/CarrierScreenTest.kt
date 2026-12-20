@@ -283,7 +283,8 @@ class CarrierScreenTest {
                                     else -> report.copy(volte = null, vowifi = null, voice = null)
                                 }
                                 DiagnosisScreen(if (name == "diagnosisFailure") "Яндекс" else sim.name,
-                                    refreshingDiagnosis.value, result, {}, NrPolicy.Both, isYandex = name == "diagnosisFailure", subId = 1) {
+                                    refreshingDiagnosis.value, result, {}, NrPolicy.Both, isYandex = name == "diagnosisFailure", subId = 1,
+                                    sim = if (name == "diagnosisFailure") sim.copy(operator = identifyOperator("Яндекс Сим", "250", "ru")) else sim) {
                                     refreshingDiagnosis.value = true
                                 }
                             } else if (name == "operators") {
@@ -610,8 +611,13 @@ class CarrierScreenTest {
                 assertEquals(name == "diagnosis" || name == "diagnosisServices", labels.any { it.text == "IMS зарегистрирован" })
                 // IMS capabilities can be unknown even when both call switches are known.
                 val unknown = labels.count { it.text == "Нет данных" }
-                if (name == "diagnosisLarge") assertTrue(unknown >= 7)
+                assertTrue(labels.any { it.text.startsWith("IMS · ") && ":" in it.text })
+                if (name == "diagnosisLarge") {
+                    assertTrue(unknown >= 4)
+                    assertTrue(labels.any { it.text == "Статус неизвестен" })
+                }
                 if (name == "diagnosisServices") {
+                    assertTrue(labels.any { "VoLTE / VoWiFi" in it.text && "Заявлено" in it.text })
                     assertEquals(0, unknown)
                     assertTrue(labels.any { it.text == "Сначала мобильная сеть" })
                     assertTrue(labels.any { it.text == "Сначала Wi-Fi" })
@@ -620,6 +626,9 @@ class CarrierScreenTest {
                 assertEquals(name == "diagnosisFailure", tag("yandexTerms") != null)
                 if (name == "diagnosisFailure") {
                     assertTrue(labels.any { it.text == "Нет регистрации IMS" })
+                    assertTrue(labels.any { "VoLTE / VoWiFi" in it.text && "Исключено" in it.text })
+                    assertTrue(labels.any { "Проверить SMS и видео сейчас нельзя" in it.text })
+                    assertFalse(labels.any { it.text == "SMS через IMS" })
                     assertFalse(labels.any { it.text == "Голос не подтверждён" })
                     assertTrue(labels.any { "Последний отказ VoWiFi" in it.text && "Нет свежих данных" in it.text })
                     fun visibleCodes() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }

@@ -9,4 +9,11 @@
     <string name="cap_sms_help">Сообщает ли Android о доступности SMS через IMS. Доставка сообщений не проверяется.</string>
     <string name="carrier_voice_limit">По условиям оператора VoLTE и VoWiFi недоступны. Подробнее в самодиагностике.</string>
     <string name="restore_silent">Уведомления отключены. Результат восстановления появится здесь.</string>
+    <string name="cap_unregistered">Нет регистрации IMS. Проверить SMS и видео сейчас нельзя.</string>
+    <string name="offer_available">Заявлено у оператора</string>
+    <string name="offer_excluded">Исключено условиями</string>
+    <string name="offer_unknown">Нет подтверждения</string>
+    <string name="offer_moscow">Данные по Москве. Уточните доступность в своём регионе.</string>
+    <string name="offer_beeline">Проверьте условия для тарифов в сети билайн.</string>
+    <string name="offer_abroad">В роуминге у зарубежных партнёров VoLTE недоступна.</string>
 </resources>

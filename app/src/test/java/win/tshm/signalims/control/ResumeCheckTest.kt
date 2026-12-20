@@ -70,12 +70,37 @@ class ResumeCheckTest {
         assertFalse(full.sameCapabilities(true, true, true))
     }
 
-    @Test fun hiddenChangesInvalidateEveryRetainedSample() {
+    @Test fun aBrokenIntervalInvalidatesOnlyTheAffectedEvent() {
         assertTrue(uninterrupted(9, 10, 10, false))
         assertFalse(uninterrupted(9, 10, 10, true))
         assertFalse(uninterrupted(9, 10, 8, false))
         assertFalse(uninterrupted(9, 10, 0, false))
         assertTrue(uninterrupted(11, 10, 0, true))
+    }
+
+    @Test fun aMissingCallbackDoesNotInvalidateTheOtherSimOrMoveTheTimestamp() {
+        val missing = requireNotNull(rejected.resumeLine(first, null, 0, 3))
+        val current = requireNotNull(accepted.resumeLine(second, wifi, 0, 3))
+        assertEquals(rejected.copy(previousOnly = true), missing)
+        assertTrue(missing.recentDiagnosis(first, null, 2000, 3)!!.previousOnly)
+        assertFalse(current.previousOnly)
+        assertEquals(accepted.checkedAt, current.checkedAt)
+        assertNull(accepted.resumeLine(second, null, 0, 1))
+        assertNull(accepted.resumeLine(first, null, 0, 3))
+        assertTrue(accepted.resumeLine(second, wifi.copy(registered = false), 0, 3)!!.previousOnly)
+        assertFalse(accepted.copy(previousOnly = true).resumeLine(second, wifi, 0, 3)!!.previousOnly)
+    }
+
+    @Test fun aHandoverWithinAServiceReadClearsVoiceWithoutChangingSwitches() {
+        val sample = Snapshot(true, true, true, false, true, false)
+        assertEquals(sample, sample.afterServices(true, true))
+        for (reg in listOf(true, false, null)) for (route in listOf(true, false, null)) {
+            if (reg == true && route == true) continue
+            val after = Snapshot.parse(sample.afterServices(reg, route).encode())
+            assertEquals(0, after.confirmedVoice)
+            assertEquals(if (reg == false) false else null, after.registered)
+            assertEquals(sample.settings, after.settings)
+        }
     }
 
     @Test fun onlyKeepIdleSubscriptionsOnAnInteractiveDisplay() {

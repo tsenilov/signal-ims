@@ -20,14 +20,25 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import win.tshm.signalims.R
 
+internal enum class Offer(@StringRes val title: Int) {
+    LISTED(R.string.offer_available), EXCLUDED(R.string.offer_excluded), UNKNOWN(R.string.offer_unknown)
+}
+
 internal data class CarrierEntry(
     val country: String,
     val brand: String,
-    @StringRes val note: Int,
-    val url: String,
+    @StringRes val note: Int? = null,
+    val url: String? = null,
     val topic: String = "VoWiFi",
     val extra5g: String? = null,
+    val lte: Offer = Offer.UNKNOWN,
+    val wifi: Offer = Offer.UNKNOWN,
+    val nr: Offer = Offer.UNKNOWN,
+    val lteSource: String? = null,
 ) {
+    fun groupedOffers() = listOf("VoLTE" to lte, "VoWiFi" to wifi, "VoNR" to nr)
+        .groupBy({ it.second }, { it.first }).toSortedMap()
+
     fun label(locale: Locale): String {
         val name = when {
             country != "RU" -> brand
@@ -41,16 +52,32 @@ internal data class CarrierEntry(
 
 // Recheck both the summary and the link before changing this date.
 private val reviewed = LocalDate.of(2026, 12, 20)
-internal val carrierEntries = listOf(
+private val documented = listOf(
     CarrierEntry("RU", "MegaFon", R.string.directory_mega,
-        "https://shop.megafon.ru/connect/tariffs/507406", "VoLTE / VoWiFi"),
+        "https://shop.megafon.ru/connect/tariffs/507406", "VoLTE / VoWiFi", lte = Offer.LISTED, wifi = Offer.LISTED),
     CarrierEntry("RU", "MTS", R.string.directory_mts,
         "https://spb.mts.ru/personal/tehnologii/vowifi",
+        lte = Offer.LISTED, wifi = Offer.LISTED,
+        lteSource = "https://support.mts.ru/mts_mobilnyy_internet/nastroiki-mobilnogo-interneta/kak-vklyuchit-volte",
         extra5g = "https://support.mts.ru/mts_mobilnyy_internet/nastroiki-mobilnogo-interneta/kak-podklyuchitsya-k-5g"),
     CarrierEntry("RU", "t2", R.string.directory_t2,
-        "https://tver.t2.ru/help/article/vowifi-technology"),
+        "https://tver.t2.ru/help/article/vowifi-technology", lte = Offer.LISTED, wifi = Offer.LISTED),
+    CarrierEntry("RU", "Beeline", url = "https://kola.beeline.ru/customers/products/vowifi/",
+        lteSource = "https://kola.beeline.ru/customers/products/volte/", lte = Offer.LISTED, wifi = Offer.LISTED),
+    CarrierEntry("RU", "Rostelecom", R.string.offer_moscow, "https://www.company.rt.ru/press/news/d475233/",
+        "VoLTE / VoWiFi", lte = Offer.LISTED, wifi = Offer.LISTED),
+    CarrierEntry("RU", "Yota", url = "https://www.yota.ru/support/mobile/volte", topic = "VoLTE", lte = Offer.LISTED),
+    CarrierEntry("RU", "Motiv", url = "https://volte.motivtelecom.ru/", topic = "VoLTE", lte = Offer.LISTED),
+    CarrierEntry("RU", "Bezlimit", url = "https://bezlimit.ru/services", topic = "VoLTE / VoWiFi",
+        lte = Offer.LISTED, wifi = Offer.LISTED),
+    CarrierEntry("RU", "Allo Incognito", R.string.offer_beeline,
+        "https://www.alloincognito.ru/services-all-basic-intellectual/base/volte_vowifi", "VoLTE / VoWiFi",
+        lte = Offer.LISTED, wifi = Offer.LISTED),
+    CarrierEntry("RU", "Ekomobile", R.string.offer_beeline, "https://ekomobile.ru/uslugi/", wifi = Offer.LISTED),
+    CarrierEntry("RU", "SberMobile", R.string.offer_abroad,
+        "https://sbermobile.ru/faq/roaming/kakie-est-ogranicheniya-pri-zvonkakh-i-sms-v-rouminge.html", "VoLTE"),
     CarrierEntry("RU", "Yandex", R.string.yandex_note,
-        "https://yandex.ru/legal/sim_generalterms/ru/", "§ 5.1.2"),
+        "https://yandex.ru/legal/sim_generalterms/ru/", "§ 5.1.2", lte = Offer.EXCLUDED, wifi = Offer.EXCLUDED),
     CarrierEntry("KZ", "Tele2", R.string.directory_kz,
         "https://tele2.kz/new/vowifi"),
     CarrierEntry("KZ", "Kcell", R.string.directory_kcell,
@@ -69,20 +96,40 @@ internal val carrierEntries = listOf(
         "https://www.tele2.lv/palidziba/par-pakalpojumiem-un-ligumiem/papildu-pakalpojumi/kam-ir-pieejams-vowifi/"),
 )
 
+// Silence in public documentation is never an exclusion. Never inherit
+// a host network's offers or infer VoNR from the presence of 5G.
+internal val carrierEntries = documented + operators.values.distinct()
+    .filter { op -> op.logo != null && documented.none { it.country == "RU" && it.brand == op.international } }
+    .map { CarrierEntry("RU", it.international) }
+
+@Composable
+internal fun OfferSummary(entry: CarrierEntry) {
+    entry.groupedOffers().forEach { (status, names) ->
+        Text(names.joinToString(" / ") + " · " + stringResource(status.title),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (status == Offer.UNKNOWN) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.onSurface)
+    }
+}
+
 // identifyOperator only recognises Russian SIM brands. Never infer a country from the name alone.
 internal fun directoryDefault(operator: Operator?) =
     carrierEntries.firstOrNull { it.country == "RU" && it.brand == operator?.international }
 
 @Composable
-internal fun CarrierDirectory(sim: SimSummary) {
+internal fun CarrierDirectory(sim: SimSummary, details: Boolean = false) {
     val title = stringResource(R.string.directory_title)
     var open by remember(sim.subId, sim.operator) { mutableStateOf(false) }
     TextButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-        Text(title, Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
+        Text(if (details) stringResource(R.string.more_ims) else title, Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
     }
     if (!open) return
 
     val locale = LocalConfiguration.current.locales[0]
+    val labels = remember(locale) {
+        val collator = java.text.Collator.getInstance(locale)
+        carrierEntries.map { it to it.label(locale) }.sortedWith { a, b -> collator.compare(a.second, b.second) }
+    }
     var selected by remember { mutableStateOf(directoryDefault(sim.operator)) }
     var menu by remember { mutableStateOf(false) }
     HelpDialog(title, { open = false }) {
@@ -92,8 +139,8 @@ internal fun CarrierDirectory(sim: SimSummary) {
                 Icon(Icons.Default.ArrowDropDown, null)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                carrierEntries.forEach { entry ->
-                    DropdownMenuItem(text = { Text(entry.label(locale)) }, onClick = {
+                labels.forEach { (entry, label) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = {
                         selected = entry
                         menu = false
                     })
@@ -104,14 +151,16 @@ internal fun CarrierDirectory(sim: SimSummary) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         selected?.let { entry ->
             key(entry) {
-                Text(stringResource(entry.note))
-                DirectoryLink(entry.topic, entry.url)
+                if (entry.country == "RU") OfferSummary(entry)
+                entry.note?.let { Text(stringResource(it), Modifier.padding(top = 8.dp)) }
+                entry.url?.let { DirectoryLink(entry.topic, it) }
+                entry.lteSource?.let { DirectoryLink("VoLTE", it) }
                 entry.extra5g?.let { url ->
                     Text(stringResource(R.string.directory_pixel))
                     DirectoryLink("5G", url)
                 }
                 val date = reviewed.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
-                Text(stringResource(R.string.directory_date, date), style = MaterialTheme.typography.bodySmall)
+                if (entry.url != null) Text(stringResource(R.string.directory_date, date), style = MaterialTheme.typography.bodySmall)
             }
         }
     }

@@ -44,7 +44,8 @@ internal data class Diagnosis(val allowed: Int?, val volte: Boolean?, val vowifi
                               val modes: CallingModes = CallingModes(),
                               val services: ImsServices = ImsServices(),
                               val offlineEventOrder: Long = 0L,
-                              val serviceSample: ServiceSample? = null)
+                              val serviceSample: ServiceSample? = null,
+                              val previousOnly: Boolean = false)
 
 internal data class CallingModes(val home: Int? = null, val roaming: Int? = null) {
     companion object {

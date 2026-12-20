@@ -9,4 +9,11 @@
     <string name="cap_sms_help">Android 是否报告可通过 IMS 收发短信。不测试短信是否送达。</string>
     <string name="carrier_voice_limit">根据运营商条款，VoLTE 和 VoWiFi 不可用。详情请查看诊断结果。</string>
     <string name="restore_silent">通知已关闭。恢复结果将显示在这里。</string>
+    <string name="cap_unregistered">IMS 未注册，暂时无法检查短信和视频通话。</string>
+    <string name="offer_available">满足条件时可用</string>
+    <string name="offer_excluded">条款明确排除</string>
+    <string name="offer_unknown">尚未确认</string>
+    <string name="offer_moscow">莫斯科地区的数据。请确认您所在地区是否可用。</string>
+    <string name="offer_beeline">请查看使用 Beeline 网络的套餐条款。</string>
+    <string name="offer_abroad">在境外合作网络漫游时无法使用 VoLTE。</string>
 </resources>

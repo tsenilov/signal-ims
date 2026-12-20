@@ -108,7 +108,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
     val voice = line.voiceSnapshot()
     val paused = line.blocked == NO_WIFI && !line.offlineLive
     val checkedAt = line.checkedAt
-    val ready = !checking && !paused && voice.confirmedVoice != 0
+    val ready = !line.previousOnly && !checking && !paused && voice.confirmedVoice != 0
     // Keep stale routes masked even when Android never finishes a transition.
     val progress = checking || resolving || refreshing || watching
     var expired by remember(sim.identity, progress) { mutableStateOf(false) }
@@ -157,6 +157,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     checking -> localized(R.string.voice_switching, "Переключаем сеть…")
                     resolving -> localized(R.string.voice_resolving, "Уточняем сеть звонков…")
                     paused -> localized(R.string.check_paused, "Проверка приостановлена")
+                    line.previousOnly -> localized(R.string.update_last_check, "Последняя проверка").trimEnd()
                     else -> voice.voiceTitle()
                 }
                 Text(title, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = t.titleMedium)
@@ -167,6 +168,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     checking -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
                     paused -> localized(R.string.offline_no_ims, "Нет данных IMS. Сначала откройте приложение с Wi-Fi.")
                     resolving -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
+                    line.previousOnly -> voice.voiceTitle()
                     ready -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
                     watching && !expired -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
                     line.registered == false && sim.yandexSim ->

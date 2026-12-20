@@ -259,6 +259,18 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
         val verified = linkedMapOf<Identity, BootRecovery.Outcome>()
         val messages = linkedMapOf<Identity, Notice>()
         var missing = emptySet<String>()
+        fun status(id: Identity, outcome: BootRecovery.Outcome): ReadbackLine {
+            val unchanged = try {
+                plan.enabled(id) && ProfileFile(app, id).load() == outcome.profile &&
+                    RecoveryStore(app, id).load() == outcome.switches
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) { return ReadbackLine.WAIT }
+            val lines = if (!unchanged) null else try { app.activeLines() }
+                catch (_: ControlError) { null }
+                catch (_: SecurityException) { null }
+            return id.readbackLine(lines, unchanged)
+        }
+
         try {
             val done = radioLock.withLock {
                 val wanted = plan.due(generation)
@@ -321,18 +333,6 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             // Release the radio lock while the modem settles. Recheck that the user
             // has not edited the line or disabled recovery in the meantime.
             if (verified.values.any { it.restart }) delay(30_000)
-            fun status(id: Identity, outcome: BootRecovery.Outcome): ReadbackLine {
-                val unchanged = try {
-                    plan.enabled(id) && ProfileFile(app, id).load() == outcome.profile &&
-                        RecoveryStore(app, id).load() == outcome.switches
-                } catch (e: CancellationException) { throw e }
-                  catch (_: Exception) { return ReadbackLine.WAIT }
-                val lines = if (!unchanged) null else try { app.activeLines() }
-                    catch (_: ControlError) { null }
-                    catch (_: SecurityException) { null }
-                return id.readbackLine(lines, unchanged)
-            }
-
             // Only the read-back can be repeated. Never re-enter restore or restart IMS.
             var pending = verified.toMap()
             for (pass in 0..1) {
@@ -368,9 +368,21 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             throw cancelled
         } catch (_: Exception) {
             if (started) {
-                val unresolved = attempted - messages.keys.map { it.fileName }.toSet()
-                messages.forEach { (id, notice) -> plan.rememberResult(id.fileName, notice) }
-                plan.report(Notice(NoticeKind.INTERRUPTED), affected = unresolved)
+                // mark() already persisted UNVERIFIED. Only replace it when the
+                // original line and its recovery records can still be established.
+                try {
+                    radioLock.withLock {
+                        if (plan.boot() != generation) return@withLock
+                        val results = verified.mapNotNull { (id, outcome) ->
+                            if (status(id, outcome) != ReadbackLine.CURRENT) return@mapNotNull null
+                            val notice = messages[id] ?: Notice(NoticeKind.INTERRUPTED)
+                            plan.rememberResult(id.fileName, notice)
+                            notice.copy(slot = id.slot + 1)
+                        }
+                        if (results.isNotEmpty()) plan.report(*results.toTypedArray(), affected = emptySet())
+                    }
+                } catch (e: CancellationException) { throw e }
+                  catch (_: Exception) { /* Keep the pre-IPC record. Never retry a write. */ }
                 Result.failure()
             } else waitOrReport(Notice(NoticeKind.NO_ADB))
         }

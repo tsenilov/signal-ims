@@ -179,7 +179,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     }
     if (disabling) DisableRestoreDialog(controller) { disabling = false }
     if (diagnose && sim.identity != null) {
-        DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !reconnecting, line, nr = policy, isYandex = sim.yandexSim) { diagnose = false }
+        DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !reconnecting, line, nr = policy, isYandex = sim.yandexSim, sim = sim) { diagnose = false }
         return
     }
     if (presets && !line.externalProfile) {
@@ -246,7 +246,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         return
     }
     val calls = line.enabledCalls()
-    val hints = if (!busy && !waiting && !resolving && line.registered == false &&
+    val hints = if (!line.previousOnly && !busy && !waiting && !resolving && line.registered == false &&
         line.blocked == null && issue == null) line.findings.forCalls(calls) else NetworkFindings()
     var submitted by remember { mutableStateOf(false) }
     LaunchedEffect(submitted, busy) {
@@ -629,11 +629,11 @@ private fun ChoiceRow(draft: Int, initial: Int, enabled: Boolean, group: Int, ta
 
 // This marker belongs to Android’s last confirmed reading, independent of the draft switches.
 internal fun LineState.activeVoiceMask(checking: Boolean): Int =
-    if (checking || (blocked == NO_WIFI && !offlineLive)) 0 else voiceSnapshot().confirmedVoice
+    if (previousOnly || checking || (blocked == NO_WIFI && !offlineLive)) 0 else voiceSnapshot().confirmedVoice
 
 internal fun LineState.serviceStatus(network: String, available: Boolean?): String {
     val status = when {
-        (blocked == NO_WIFI && !offlineLive) || registered == null || available == null -> localized(R.string.editor_unknown, "Нет данных")
+        previousOnly || (blocked == NO_WIFI && !offlineLive) || registered == null || available == null -> localized(R.string.editor_unknown, "Нет данных")
         registered && available -> localized(R.string.voice_available_now, "Доступно сейчас")
         else -> localized(R.string.voice_inactive_now, "Сейчас неактивно")
     }

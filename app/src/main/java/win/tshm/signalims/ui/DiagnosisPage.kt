@@ -63,7 +63,7 @@ internal fun Diagnosis.withVoice(id: Identity, line: LineState?): Diagnosis {
     // with the same sequence number and may fill that gap exactly once.
     if (line.voiceOrder == order && (order <= 0L || voice?.registered != null || line.registered == null))
         return this
-    return copy(voice = line.voiceSnapshot(), at = line.checkedAt ?: at, order = line.voiceOrder,
+    return copy(previousOnly = line.previousOnly, voice = line.voiceSnapshot(), at = line.checkedAt ?: at, order = line.voiceOrder,
         offlineEventOrder = if (issue == DiagnosticIssue.OFFLINE && line.offlineLive) line.voiceOrder else 0L,
         network = if (line.registered == false && issue == null)
             line.findings.forCalls((allowed ?: 0) and Settings(volte == true, vowifi == true).bits)
@@ -72,7 +72,7 @@ internal fun Diagnosis.withVoice(id: Identity, line: LineState?): Diagnosis {
 
 @Composable
 internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController, online: Boolean,
-                          line: LineState?, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false, back: () -> Unit) {
+                          line: LineState?, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false, sim: SimSummary? = null, back: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     var attempt by remember(id, online, owner) { mutableIntStateOf(0) }
     // Retain a previous read only within this SIM and network. A handover
@@ -111,13 +111,13 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
     }
     val event by ImsEvents.latest.collectAsStateWithLifecycle()
     val shown = if (expired) null else result?.withVoice(id, line)?.withServices(id, event)
-    DiagnosisScreen(name, loading && !expired, shown, back, nr, isYandex, id.subId) { attempt++ }
+    DiagnosisScreen(name, loading && !expired, shown, back, nr, isYandex, id.subId, sim) { attempt++ }
 }
 
 @Composable
 internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
                              back: () -> Unit, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false,
-                             subId: Int = -1, refresh: () -> Unit) {
+                             subId: Int = -1, sim: SimSummary? = null, refresh: () -> Unit) {
     val again = localized(R.string.diagnosis_refresh, "Проверить заново")
     val checking = localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
     @Composable fun check() {
@@ -149,7 +149,7 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
             if (loading && result == null) Text(checking, Modifier.semantics {
                 liveRegion = LiveRegionMode.Polite
             })
-            if (result != null) DiagnosisResults(name, result, nr, loading, isYandex, subId)
+            if (result != null) DiagnosisResults(name, result, nr, loading, isYandex, subId, sim)
             else if (!loading) Text(localized(R.string.device_android_could_not_query_ims_refresh,
                 "Android не выполнил запрос IMS. Обновите состояние."))
         }
@@ -157,11 +157,13 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
 }
 
 @Composable
-private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, loading: Boolean, isYandex: Boolean, subId: Int) {
+private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, loading: Boolean, isYandex: Boolean, subId: Int, sim: SimSummary?) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val unknown = localized(R.string.editor_unknown, "Нет данных")
     val active = report.voice?.technologies.orEmpty()
+    val historical = report.previousOnly
+    val neutral = historical || active.isEmpty()
     val registered = report.voice?.registered
     val status = when (registered) {
         true -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
@@ -169,9 +171,10 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
         null -> localized(R.string.boot_ims_unknown, "IMS · Нет данных")
     }
     Surface(Modifier.fillMaxWidth().testTag("diagnosisResult"), shape = RoundedCornerShape(24.dp),
-        color = if (active.isEmpty()) c.surfaceContainerHigh else c.primaryContainer,
-        contentColor = if (active.isEmpty()) c.onSurface else c.onPrimaryContainer) {
+        color = if (neutral) c.surfaceContainerHigh else c.primaryContainer,
+        contentColor = if (neutral) c.onSurface else c.onPrimaryContainer) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (historical) Text(localized(R.string.update_last_check, "Последняя проверка").trimEnd(), style = t.labelLarge)
             CheckTime(report.at, name)
             Text(active.ifEmpty { status }, Modifier.semantics {
                 heading()
@@ -179,7 +182,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
             }, style = t.headlineSmall)
             if (registered == true) Text(if (active.isEmpty())
                 localized(R.string.voice_unconfirmed, "Голос не подтверждён") else status, style = t.bodyMedium)
-            if (report.canContactCarrier()) {
+            if (!historical && report.canContactCarrier()) {
                 NetworkReasons(report.network)
                 if (isYandex) {
                     val uri = LocalUriHandler.current
@@ -205,7 +208,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
                         else localized(R.string.copy_ims, "Скопировать обращение оператору"),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-            } else report.advice()?.let { Text(it, style = t.bodyMedium) }
+            } else if (!historical) report.advice()?.let { Text(it, style = t.bodyMedium) }
         }
     }
     fun flag(value: Boolean?) = when (value) {
@@ -221,6 +224,14 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
                 color = if (value == unknown) c.onSurfaceVariant else c.primary)
             HelpButton(label, help)
+        }
+    }
+    if (sim != null) directoryDefault(sim.operator)?.let { entry ->
+        SettingsGroup(localized(R.string.directory_title, "Справочник операторов") + " · " + sim.name) {
+            OfferSummary(entry)
+            if (entry.note in listOf(R.string.offer_moscow, R.string.offer_beeline, R.string.offer_abroad))
+                Text(androidx.compose.ui.res.stringResource(requireNotNull(entry.note)), style = t.bodySmall)
+            if (entry.url != null) CarrierDirectory(sim, details = true)
         }
     }
     SettingsGroup(localized(R.string.profile_sim, "Профиль SIM")) {
@@ -239,15 +250,24 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
         false -> localized(R.string.cap_no, "Нет")
         null -> unknown
     }
-    SettingsGroup(localized(R.string.cap_title, "IMS сейчас")) {
-        item("Cross-SIM", answer(report.services.crossSim), localized(R.string.cap_route,
-            "Использует ли эта SIM мобильный интернет другой SIM для регистрации IMS."))
-        HorizontalDivider(color = c.outlineVariant)
-        item(localized(R.string.cap_video, "Видеозвонки (VT)"), answer(report.services.video),
-            localized(R.string.cap_video_help, "Сообщает ли Android о доступности видеозвонков через IMS в текущей сети."))
-        HorizontalDivider(color = c.outlineVariant)
-        item(localized(R.string.cap_sms, "SMS через IMS"), answer(report.services.sms),
-            localized(R.string.cap_sms_help, "Сообщает ли Android о доступности SMS через IMS. Доставка сообщений не проверяется."))
+    val measured = sampleTime(report.at)
+    SettingsGroup(if (historical) "IMS · " + localized(R.string.update_last_check, "Последняя проверка").trimEnd() +
+        " · " + measured else "IMS · " + measured) {
+        if (registered == false) {
+            Text(localized(R.string.cap_unregistered, "Нет регистрации IMS. Проверить SMS и видео сейчас нельзя."),
+                style = t.bodyMedium)
+        } else if (registered == null) {
+            Text(localized(R.string.voice_unknown_status, "Статус неизвестен"), style = t.bodyMedium)
+        } else {
+            item("Cross-SIM", answer(report.services.crossSim), localized(R.string.cap_route,
+                "Использует ли эта SIM мобильный интернет другой SIM для регистрации IMS."))
+            HorizontalDivider(color = c.outlineVariant)
+            item(localized(R.string.cap_video, "Видеозвонки (VT)"), answer(report.services.video),
+                localized(R.string.cap_video_help, "Сообщает ли Android о доступности видеозвонков через IMS в текущей сети."))
+            HorizontalDivider(color = c.outlineVariant)
+            item(localized(R.string.cap_sms, "SMS через IMS"), answer(report.services.sms),
+                localized(R.string.cap_sms_help, "Сообщает ли Android о доступности SMS через IMS. Доставка сообщений не проверяется."))
+        }
     }
     NrPolicyGroup(report.nrMode ?: nr)
     SettingsGroup(localized(R.string.boot_after_restart, "После перезагрузки")) {

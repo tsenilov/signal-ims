@@ -291,7 +291,7 @@ internal fun MySims(
             if (!controller.matches(id)) return@collect
             val update = state.lines[id.subId] ?: return@collect
             val latestEvent = ImsEvents.latest.value
-            if (!state.connected || update.slot != id.slot ||
+            if (!state.connected || update.previousOnly || update.slot != id.slot ||
                 (latestEvent?.identity == id && latestEvent.order > update.voiceOrder)) return@collect
             active.sample(id, update.voiceOrder, update.voiceElapsed, update.checkedAt ?: return@collect,
                 update.voiceSnapshot().confirmedVoice, update.registered == false)
@@ -450,7 +450,7 @@ internal fun MySims(
             val status = LineState(sim.slot, null, null, null)
             val live = if (wifi == WifiPhase.ONLINE) status.withEvent(identity, event, reading)
                 else status.offline(local ?: cell)
-            DiagnosisPage(sim.name, identity, controller, wifi == WifiPhase.ONLINE, live, nr = sim.nr, isYandex = sim.yandexSim) { diagnose = false }
+            DiagnosisPage(sim.name, identity, controller, wifi == WifiPhase.ONLINE, live, nr = sim.nr, isYandex = sim.yandexSim, sim = sim) { diagnose = false }
             return
         }
     }
@@ -535,7 +535,7 @@ internal fun MySims(
 // A fresh read can unlock the status display only. All mutation paths still see NO_WIFI.
 internal fun LineState.offline(reading: OfflineReading?): LineState {
     val live = reading?.snapshot
-    return copy(findings = NetworkFindings(), blocked = NO_WIFI, registered = live?.registered,
+    return copy(previousOnly = false, findings = NetworkFindings(), blocked = NO_WIFI, registered = live?.registered,
         wifiVoice = live?.wifiVoice, lteVoice = live?.lteVoice, nrVoice = live?.nrVoice,
         offlineLive = live?.registered != null,
         voiceOrder = reading?.order ?: 0L,
@@ -549,7 +549,7 @@ internal fun LineState.withEvent(id: Identity?, event: LiveIms?, reading: Offlin
         event.order <= voiceOrder) return this
     val fresh = reading?.takeIf { it.id == id && it.order == event.order && it.at == event.observedAt &&
         it.snapshot.registered == event.registered }?.snapshot
-    return copy(findings = if (fresh?.registered == false && registered == false) findings else NetworkFindings(),
+    return copy(previousOnly = false, findings = if (fresh?.registered == false && registered == false) findings else NetworkFindings(),
         registered = fresh?.registered, lteVoice = fresh?.lteVoice,
         wifiVoice = fresh?.wifiVoice, nrVoice = fresh?.nrVoice,
         checkedAt = if (fresh?.registered == null) checkedAt else event.observedAt,
