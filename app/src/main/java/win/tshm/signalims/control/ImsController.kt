@@ -154,7 +154,7 @@ internal fun LineState.recentDiagnosis(id: Identity, event: LiveIms?, now: Long,
         voiceOrder <= 0L || now - voiceElapsed !in 0L until CACHE_MS ||
         (event?.identity == id && event.order > voiceOrder)) return null
     return Diagnosis(allowed, volte, vowifi, Snapshot(volte, vowifi, registered, lteVoice, wifiVoice, nrVoice),
-        autoRestore, autoPaused, checkedAt, voiceOrder, network = if (registered) NetworkFindings()
+        autoRestore, autoPaused, checkedAt, voiceOrder, network = if (registered) findings.historyOnly()
             else findings.forCalls(allowed and Settings(volte, vowifi).bits), nrMode = nrMode,
         modes = CallingModes(homeMode, roamingMode), serviceSample = serviceSample,
         settingsAt = settingsAt ?: checkedAt, previousOnly = previousOnly || now - voiceElapsed > FRESH_MS)
@@ -182,7 +182,7 @@ internal fun Diagnosis.withFrameworkReading(id: Identity, event: LiveIms, readin
             event.bearer == Bearer.OTHER || (event.voice && event.bearer != Bearer.CROSS_SIM &&
                 reading.snapshot.confirmedVoice == 0))) return null
     return copy(voice = reading.snapshot, at = reading.at, order = reading.order, previousOnly = false,
-        network = NetworkFindings(), serviceSample = null, services = ImsServices())
+        network = network.historyOnly(), serviceSample = null, services = ImsServices())
 }
 
 // A framework event can beat the end of the ADB read. guardVoice drops
@@ -198,7 +198,7 @@ internal fun ControlState.settingsForEvent(id: Identity, owner: Identity?, event
         row.blocked != null || row.profilePending || row.pending || row.conflict ||
         row.confirmedPolicy == null || row.volte == null || row.vowifi == null) return null
     return Diagnosis(row.confirmedPolicy, row.volte, row.vowifi, null, row.autoRestore, row.autoPaused,
-        stamp, row.settingsOrder, nrMode = row.nrMode, modes = CallingModes(row.homeMode, row.roamingMode))
+        stamp, row.settingsOrder, network = row.findings.historyOnly(), nrMode = row.nrMode, modes = CallingModes(row.homeMode, row.roamingMode))
 }
 
 // A manual refresh without Wi-Fi can only have the last Android event.
@@ -488,10 +488,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                         val (sample, preferences, services) = Device(app, adb, id).details(start.order)
                         capabilities = services
                         modes = preferences
-                        sample.also {
-                            if (sample.registered == false && (sample.volte == true || sample.vowifi == true))
-                                hints = adb.networkFindings(id)
-                        }
+                        sample.also { hints = adb.failureHints(id, it) }
                     } }
                 } catch (e: CancellationException) { throw e }
                   catch (_: Exception) { null }
@@ -530,7 +527,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     modes = if (live != null && online && !wifiPowerOff) modes else CallingModes(),
                     network = if (issue == null && voice?.registered == false)
                         hints.forCalls(requireNotNull(allowed) and requireNotNull(live?.settings).bits)
-                        else NetworkFindings()).also { report ->
+                        else if (issue == null) hints.historyOnly() else NetworkFindings()).also { report ->
                     val row = state.lines[id.subId]
                     if (issue == null && voice?.registered != null && row?.slot == id.slot &&
                         row.volte == live?.volte && row.vowifi == live?.vowifi && row.voiceOrder <= report.order && matches(id)) {
@@ -620,7 +617,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         if (sample.snapshot.registered == true) data.update { state ->
             val row = state.lines[sample.id.subId]
             if (row == null || !row.findings.any || !matches(sample.id) || sample.order <= row.voiceOrder) state
-            else state.copy(lines = state.lines + (sample.id.subId to row.copy(findings = NetworkFindings())))
+            else state.copy(lines = state.lines + (sample.id.subId to row.copy(findings = row.findings.historyOnly())))
         }
     }
 

@@ -1,0 +1,11 @@
+<resources>
+    <string name="mobile_wait">"Android belum melaporkan sambungan suara. Periksa detail melalui Wi-Fi."</string>
+    <string name="failed_setups">"Koneksi IMS yang gagal"</string>
+    <string name="mobile_evidence">"Suara melalui LTE"</string>
+    <string name="network_supports_lte_voice">"Jaringan LTE mendukung suara. Registrasi IMS ditampilkan terpisah."</string>
+    <string name="setup_apn">"Titik akses IMS tidak ada atau tidak dikenali."</string>
+    <string name="setup_access">"Akses IMS ditolak."</string>
+    <string name="setup_unknown">"Koneksi IMS gagal. Penyebab pastinya tidak diketahui."</string>
+    <string name="retry_reported">"Jeda percobaan ulang dari Android · %1$s"</string>
+    <string name="setup_help">"Jika berulang, minta operator memeriksa akses IMS nomor Anda. Jangan ubah APN internet."</string>
+</resources>

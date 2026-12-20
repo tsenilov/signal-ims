@@ -1,0 +1,11 @@
+<resources>
+    <string name="mobile_wait">"Android 尚未报告移动语音连接。恢复 Wi-Fi 后可查看详情。"</string>
+    <string name="failed_setups">"IMS 连接失败记录"</string>
+    <string name="mobile_evidence">"LTE 语音"</string>
+    <string name="network_supports_lte_voice">"LTE 网络支持语音。IMS 注册状态单独显示。"</string>
+    <string name="setup_apn">"IMS 接入点缺失或无法识别。"</string>
+    <string name="setup_access">"IMS 访问被拒绝。"</string>
+    <string name="setup_unknown">"IMS 连接失败，具体原因未知。"</string>
+    <string name="retry_reported">"Android 报告的重试间隔 · %1$s"</string>
+    <string name="setup_help">"如果多次失败，请联系运营商确认号码的 IMS 权限。请勿修改上网 APN。"</string>
+</resources>

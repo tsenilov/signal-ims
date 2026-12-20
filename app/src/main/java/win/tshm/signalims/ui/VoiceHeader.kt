@@ -156,7 +156,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     expired && (checking || resolving) -> localized(R.string.voice_unknown_status, "Статус неизвестен")
                     checking -> localized(R.string.voice_switching, "Переключаем сеть…")
                     resolving -> localized(R.string.voice_resolving, "Уточняем сеть звонков…")
-                    paused -> localized(R.string.check_paused, "Проверка приостановлена")
+                    paused -> localized(R.string.voice_unconfirmed, "Голос не подтверждён")
                     line.previousOnly && line.registered == null -> localized(R.string.no_fresh_result, "Нет свежих данных")
                     line.previousOnly -> localized(R.string.update_last_check, "Последняя проверка").trimEnd()
                     else -> voice.voiceTitle()
@@ -166,8 +166,8 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     expired && (checking || resolving) -> localized(R.string.device_android_could_not_query_ims_refresh, "Android не выполнил запрос IMS. Обновите состояние.")
                     (checking || paused || line.registered == null) && checkedAt != null ->
                         localized(R.string.update_last_check, "Последняя проверка ").trimEnd()
+                    paused -> androidx.compose.ui.res.stringResource(R.string.mobile_wait)
                     checking -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
-                    paused -> localized(R.string.offline_no_ims, "Нет данных IMS. Сначала откройте приложение с Wi-Fi.")
                     resolving -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
                     line.previousOnly -> voice.voiceTitle()
                     ready -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
@@ -192,8 +192,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                 Text(detail, style = t.bodyMedium)
                 if (checkedAt != null) CheckTime(checkedAt, now = displayTime ?: checkClock(checkedAt))
             }
-            val help = if (paused) localized(R.string.offline_no_ims,
-                "Нет данных IMS. Сначала откройте приложение с Wi-Fi.") + "\n\n" + IMS_HELP else IMS_HELP
+            val help = if (paused) androidx.compose.ui.res.stringResource(R.string.mobile_wait) + "\n\n" + IMS_HELP else IMS_HELP
             HelpButton(localized(R.string.voice_ims_registration, "Регистрация IMS"), help + "\n\n" +
                 localized(R.string.voice_switch_help, "Переключатели показывают выбранные услуги, галочка — подтверждённую сеть звонков."))
             if (openHistory != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, history,

@@ -129,6 +129,7 @@ class CarrierScreenTest {
     @Test fun partialDiagnosisLargeText() = render("diagnosisLarge", false, true, 1.4f, 340)
     @Test fun rejectedProfileKeepsOneDiagnosticEntryWithoutFooter() = render("rejected", false, false, 1f)
     @Test fun dualFailureAtLargeText() = render("diagnosisFailure", false, false, 1.25f, 360)
+    @Test fun wifiRegistrationWithFailedMobileAttempts() = render("diagnosisMobile", false, false, 1f)
     @Test fun oneTapDiagnosisResults() = render("diagnosis", false, false, 1f)
     @Test fun diagnosticsGroupsAndBackNavigation() = render("tools", false, false, 1f)
     @Test fun tenSwitchesWithLargeText() = render("historyLarge", false, true, 1.4f, 340)
@@ -258,6 +259,12 @@ class CarrierScreenTest {
             val state = ControlState(connected = true, autoCount = 1, lines = mapOf(1 to line))
             val history = VoiceJournal(activity, checkNotNull(sim.identity)).apply {
                 clear()
+                if (name.startsWith("history")) {
+                    val failed = ImsFailure(System.currentTimeMillis() + 100L, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 7200000L)
+                    importFailures(listOf(failed, failed))
+                    importFailures(listOf(failed.copy(retryMs = null)))
+                    assertEquals(listOf(failed), failures)
+                }
                 repeat(if (name == "historyLarge") 5 else 2) { i ->
                     append(Transition(Route.VoWiFi, Route.VoLTE, 1736158544000L + i * 240000,
                         if (i == 0) null else 2100L))
@@ -279,6 +286,10 @@ class CarrierScreenTest {
                                 val report = Diagnosis(3, true, true, Snapshot(true, true, true, wifiVoice = true),
                                     true, false, checkedAt, settingsAt = settingsAt.longValue)
                                 val result = when (name) {
+                                    "diagnosisMobile" -> report.copy(network = NetworkFindings(
+                                        lteSupported = true, failures = listOf(
+                                            ImsFailure(checkedAt - 30_000, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 7200000L),
+                                            ImsFailure(checkedAt - 140_000, SetupRoute.LEGACY, SetupCause.MISSING_UNKNOWN_APN))))
                                     "diagnosisServices" -> report.copy(
                                         modes = win.tshm.signalims.control.CallingModes(2, 1),
                                         services = win.tshm.signalims.control.ImsServices(false, false, true))
@@ -406,7 +417,7 @@ class CarrierScreenTest {
                     .filter { it.startsWith("voice-") }
                 if (line.blocked != NO_WIFI) assertNull(tag("readOnly"))
                 if (paused || checking) {
-                    val title = if (checking) "Переключаем сеть…" else "Проверка приостановлена"
+                    val title = if (checking) "Переключаем сеть…" else "Голос не подтверждён"
                     assertTrue(title in labels)
                     assertTrue(labels.any { it.contains("Последняя проверка") })
                     assertFalse(labels.any { it.contains("Доступно сейчас") || it.contains("Голос по Wi-Fi") })
@@ -603,14 +614,21 @@ class CarrierScreenTest {
                 assertEquals(history.entries, VoiceJournal(activity, id).entries)
                 assertTrue(VoiceJournal(activity, id.copy(subId = 3)).entries.isEmpty())
                 val beforeClear = history.entries
+                val beforeFailure = history.failures
+                assertEquals(1, beforeFailure.size)
+                assertEquals(beforeFailure, VoiceJournal(activity, id).failures)
+                assertTrue(VoiceJournal(activity, id.copy(subId = 3)).failures.isEmpty())
                 click(checkNotNull(tag("clearHistory")))
                 assertTrue(VoiceJournal(activity, id).entries.isEmpty())
                 assertNull(tag("clearHistory"))
+                history.importFailures(beforeFailure.map { it.copy(at = 100L) })
+                assertTrue(VoiceJournal(activity, id).failures.isEmpty())
                 val arrived = Transition(Route.VoLTE, Route.VoNR, 1736160000000, 100)
                 history.append(arrived)
                 settle()
                 click(checkNotNull(tag("undoHistory")))
                 assertEquals(beforeClear.prepend(arrived), VoiceJournal(activity, id).entries)
+                assertEquals(beforeFailure, VoiceJournal(activity, id).failures)
             }
             if (name == "day" || name == "cell" || name == "rejected") {
                 val quick = checkNotNull(tag("quickDiagnosis"))
@@ -646,10 +664,17 @@ class CarrierScreenTest {
                 assertTrue(refresh.boundsInRoot.bottom <= checkNotNull(tag("detailBody")).boundsInRoot.top)
                 assertTrue(labels.any { it.text == "5G NSA + SA" })
                 assertTrue(labels.any { "только что" in it.text })
-                assertEquals(name == "diagnosis" || name == "diagnosisServices", labels.any { it.text == "IMS зарегистрирован" })
+                assertEquals(name in listOf("diagnosis", "diagnosisServices", "diagnosisMobile"), labels.any { it.text == "IMS зарегистрирован" })
                 // IMS capabilities can be unknown even when both call switches are known.
                 val unknown = labels.count { it.text == "Нет данных" }
                 assertTrue(labels.any { it.text.startsWith("IMS · ") && ":" in it.text })
+                if (name == "diagnosisMobile") {
+                    assertNotNull(tag("lteSupport"))
+                    assertTrue(labels.any { it.text == "ERROR_UNSPECIFIED" })
+                    assertTrue(labels.any { it.text == "MISSING_UNKNOWN_APN" })
+                    assertTrue(labels.any { it.text.startsWith("3G · ") })
+                    assertTrue(labels.any { it.text.contains("паузу") })
+                }
                 if (name == "diagnosisLarge") {
                     assertTrue(unknown >= 4)
                     assertTrue(labels.any { it.text == "Статус неизвестен" })

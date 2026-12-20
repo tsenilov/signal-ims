@@ -1,0 +1,11 @@
+<resources>
+    <string name="mobile_wait">"Android пакуль не паведаміў пра падключэнне. Праверце падрабязнасці праз Wi-Fi."</string>
+    <string name="failed_setups">"Няўдалыя падключэнні IMS"</string>
+    <string name="mobile_evidence">"Голас праз LTE"</string>
+    <string name="network_supports_lte_voice">"Сетка LTE падтрымлівае голас. Рэгістрацыя IMS паказана асобна."</string>
+    <string name="setup_apn">"Пункт доступу IMS адсутнічае або невядомы."</string>
+    <string name="setup_access">"У доступе да IMS адмоўлена."</string>
+    <string name="setup_unknown">"Збой падключэння IMS. Дакладная прычына невядомая."</string>
+    <string name="retry_reported">"Паўза перад паўторам паводле Android · %1$s"</string>
+    <string name="setup_help">"Пры паўторы памылкі папрасіце аператара праверыць доступ да IMS. Не змяняйце APN інтэрнэту."</string>
+</resources>

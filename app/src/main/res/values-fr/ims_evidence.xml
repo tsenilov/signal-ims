@@ -1,0 +1,11 @@
+<resources>
+    <string name="mobile_wait">"Android n’a pas encore confirmé la connexion voix. Consultez les détails en Wi-Fi."</string>
+    <string name="failed_setups">"Échecs de connexion IMS"</string>
+    <string name="mobile_evidence">"Voix sur LTE"</string>
+    <string name="network_supports_lte_voice">"Le réseau LTE prend en charge la voix. L’enregistrement IMS est indiqué séparément."</string>
+    <string name="setup_apn">"Point d’accès IMS absent ou inconnu."</string>
+    <string name="setup_access">"Accès IMS refusé."</string>
+    <string name="setup_unknown">"Échec de la connexion IMS. Cause exacte inconnue."</string>
+    <string name="retry_reported">"Délai de nouvelle tentative indiqué par Android · %1$s"</string>
+    <string name="setup_help">"Si le problème persiste, demandez à votre opérateur de vérifier l’accès IMS de la ligne. Ne modifiez pas l’APN Internet."</string>
+</resources>

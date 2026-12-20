@@ -123,20 +123,49 @@ internal class VoiceJournal(context: android.content.Context, id: Identity) {
     var entries by mutableStateOf(prefs.getString(key, null)?.lineSequence()
         ?.mapNotNull { Transition.decode(it) }?.take(10)?.toList().orEmpty())
         private set
+    private val failureKey = "failed_" + key
+    private val clearedKey = "cleared_" + key
+    var failures by mutableStateOf(prefs.getString(failureKey, null)?.lineSequence()
+        ?.mapNotNull { ImsFailure.decode(it) }?.take(10)?.toList().orEmpty())
+        private set
+    private var cleared = prefs.getLong(clearedKey, 0)
+    private var priorFailures = emptyList<ImsFailure>()
+
+    // Keep confirmed failures separate from measured successful changes.
+    // The watermark stops a new read of Android's rolling log undoing a clear.
+    fun importFailures(incoming: List<ImsFailure>) {
+        val merged = (incoming.filter { it.at > cleared } + failures)
+            .groupBy { it.at to it.route }.values.map { group ->
+                group.firstOrNull { it.retryMs != null } ?: group.first()
+            }.sortedByDescending { it.at }.take(10)
+        if (merged != failures) {
+            failures = merged
+            persist()
+        }
+    }
+
+    fun expireUndo() { priorFailures = emptyList() }
+
     fun append(change: Transition) {
         entries = entries.prepend(change)
         persist()
     }
     fun undo(previous: List<Transition>) {
         entries = (entries + previous).take(10)
+        failures = (failures + priorFailures).distinctBy { it.at to it.route }.take(10)
+        priorFailures = emptyList()
         persist()
     }
     private fun persist() {
-        prefs.edit().putString(key, entries.joinToString("\n") { it.encode() }).apply()
+        prefs.edit().putString(key, entries.joinToString("\n") { it.encode() })
+            .putString(failureKey, failures.joinToString("\n") { it.encode() }).apply()
     }
     fun clear() {
         entries = emptyList()
-        prefs.edit().remove(key).apply()
+        priorFailures = failures
+        failures = emptyList()
+        cleared = System.currentTimeMillis()
+        prefs.edit().remove(key).remove(failureKey).putLong(clearedKey, cleared).apply()
     }
 }
 
@@ -246,9 +275,13 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) { progress.animateTo(1f, tween(360)) }
     var removed by remember(journal) { mutableStateOf<List<Transition>?>(null) }
+    DisposableEffect(journal) {
+        onDispose { journal.expireUndo() }
+    }
     LaunchedEffect(removed) {
         if (removed != null) {
             kotlinx.coroutines.delay(8000)
+            journal.expireUndo()
             removed = null
         }
     }
@@ -295,11 +328,19 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, back: () -> Unit) {
                 Text(localized(R.string.history_undo, "Отменить очистку"))
             }
         }
-        if (entries.isEmpty()) {
+        if (journal.failures.isNotEmpty()) {
+            SettingsGroup(androidx.compose.ui.res.stringResource(R.string.failed_setups)) {
+                journal.failures.forEachIndexed { index, failure ->
+                    if (index != 0) HorizontalDivider(color = c.outlineVariant)
+                    FailureRow(failure)
+                }
+            }
+        }
+        if (entries.isEmpty() && journal.failures.isEmpty()) {
             Text(localized(R.string.history_empty, "Переходов пока нет"), style = t.bodyLarge,
                 modifier = Modifier.padding(12.dp))
         } else {
-            SettingsGroup(localized(R.string.history_recent, "Последние переходы")) {
+            if (entries.isNotEmpty()) SettingsGroup(localized(R.string.history_recent, "Последние переходы")) {
                 entries.forEachIndexed { index, change ->
                     if (index != 0) HorizontalDivider(color = c.outlineVariant)
                     Column(Modifier.padding(vertical = 12.dp).semantics(mergeDescendants = true) {}) {

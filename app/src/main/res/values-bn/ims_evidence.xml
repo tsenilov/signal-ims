@@ -1,0 +1,11 @@
+<resources>
+    <string name="mobile_wait">"Android এখনও ভয়েস সংযোগ নিশ্চিত করেনি। Wi-Fi এ বিস্তারিত দেখুন।"</string>
+    <string name="failed_setups">"ব্যর্থ IMS সংযোগ"</string>
+    <string name="mobile_evidence">"LTE তে ভয়েস"</string>
+    <string name="network_supports_lte_voice">"LTE নেটওয়ার্ক ভয়েস সমর্থন করে। IMS নিবন্ধন আলাদা দেখানো হয়।"</string>
+    <string name="setup_apn">"IMS অ্যাক্সেস পয়েন্ট নেই বা অজানা।"</string>
+    <string name="setup_access">"IMS অ্যাক্সেস প্রত্যাখ্যাত হয়েছে।"</string>
+    <string name="setup_unknown">"IMS সংযোগ ব্যর্থ। সঠিক কারণ অজানা।"</string>
+    <string name="retry_reported">"Android অনুযায়ী পুনরায় চেষ্টার বিরতি · %1$s"</string>
+    <string name="setup_help">"বারবার হলে অপারেটরকে নম্বরের IMS পরিষেবা পরীক্ষা করতে বলুন। ইন্টারনেট APN বদলাবেন না।"</string>
+</resources>

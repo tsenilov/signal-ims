@@ -10,8 +10,8 @@ android {
         applicationId = "win.tshm.signalims"
         minSdk = 31
         targetSdk = 36
-        versionCode = 39
-        versionName = "0.11.16"
+        versionCode = 40
+        versionName = "0.11.17"
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true

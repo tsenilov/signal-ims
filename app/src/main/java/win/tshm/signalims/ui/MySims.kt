@@ -274,6 +274,10 @@ internal fun MySims(
     val observedLine by rememberUpdatedState(line)
     val journal = remember(context, identity) { identity?.let { VoiceJournal(context, it) } }
     val recording = resumed && visible && requested
+    val failures = line?.findings?.failures.orEmpty()
+    LaunchedEffect(journal, recording, failures) {
+        if (recording && failures.isNotEmpty()) journal?.importFailures(failures)
+    }
     // A first reading can arrive while the subscription list is still loading.
     // Accept it only from this foreground interval, never from a previous visit.
     DisposableEffect(identity, journal, recording, foregroundSince) {

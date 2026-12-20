@@ -1,0 +1,11 @@
+<resources>
+    <string name="mobile_wait">"Android has not reported a mobile voice connection. Check again on Wi-Fi for details."</string>
+    <string name="failed_setups">"Failed IMS connections"</string>
+    <string name="mobile_evidence">"Voice over LTE"</string>
+    <string name="network_supports_lte_voice">"The LTE network reports voice support. Registration is shown separately."</string>
+    <string name="setup_apn">"IMS access point missing or unknown."</string>
+    <string name="setup_access">"IMS access was denied."</string>
+    <string name="setup_unknown">"IMS connection failed. No specific cause was given."</string>
+    <string name="retry_reported">"Retry delay reported by Android · %1$s"</string>
+    <string name="setup_help">"If this happens again, ask your carrier to check IMS access for your line. Do not edit the internet APN."</string>
+</resources>

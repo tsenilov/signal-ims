@@ -1,0 +1,11 @@
+<resources>
+    <string name="mobile_wait">"Android نے ابھی وائس کنکشن کی تصدیق نہیں کی۔ Wi-Fi پر تفصیل دیکھیں۔"</string>
+    <string name="failed_setups">"ناکام IMS کنکشن"</string>
+    <string name="mobile_evidence">"LTE پر آواز"</string>
+    <string name="network_supports_lte_voice">"LTE نیٹ ورک وائس کی سہولت دیتا ہے۔ IMS رجسٹریشن الگ دکھائی جاتی ہے۔"</string>
+    <string name="setup_apn">"IMS رسائی پوائنٹ موجود نہیں یا نامعلوم ہے۔"</string>
+    <string name="setup_access">"IMS تک رسائی مسترد ہوئی۔"</string>
+    <string name="setup_unknown">"IMS کنکشن ناکام ہوا۔ اصل وجہ نامعلوم ہے۔"</string>
+    <string name="retry_reported">"Android کی بتائی ہوئی دوبارہ کوشش کی مہلت · %1$s"</string>
+    <string name="setup_help">"اگر مسئلہ برقرار رہے تو آپریٹر سے نمبر کی IMS سروس چیک کرنے کو کہیں۔ انٹرنیٹ APN تبدیل نہ کریں۔"</string>
+</resources>

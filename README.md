@@ -80,11 +80,13 @@ Tap **Run diagnostics** below the IMS card to check the selected SIM profile, An
 | --- | --- |
 | **IMS registered** | The phone has registered with IMS. If no voice service is confirmed yet, wait for the card to refresh. |
 | **IMS not registered** | Check the profile and calling switches. The LTE check and last known Wi-Fi calling rejection have separate timestamps. A past rejection may refer to an earlier attempt. |
-| **Checks paused** | For a full check, connect to Wi-Fi and enable wireless debugging. Android may withhold IMS events if the app opens offline. |
+| **Voice not confirmed** | For a full check, connect to Wi-Fi and enable wireless debugging. Android may withhold IMS events if the app opens offline. |
 
 If registration fails, tap **Show network codes**. **Copy message for carrier** places a message on the clipboard without your phone number or SIM identifiers. You decide whether to send it.
 
 Tap the **IMS card** to see the last ten switches for this SIM. While open, the app can follow the switch from Wi-Fi to LTE if Android keeps sending events. History is available offline. Where both measurements are available, the chart separates Wi-Fi connection time from the wait for voice service.
+
+**Failed IMS connections.** LTE voice support, IMS connectivity and voice registration are distinct. With debugging available, the app filters the last day of Android telephony events. Each SIM keeps up to ten failed attempts with transport, time, reason and a retry delay when a corresponding modem log entry is available. The delay can change. A 3G error does not imply an LTE rejection. Failures are excluded from switching averages. Clearing history removes both groups. Raw logs are not stored.
 
 **Returning to the app.** If the display stays on, signal-ims may keep existing IMS listeners for up to 20 seconds after you go home. During this pause it does not record history or poll the phone. When you return within 30 seconds, the app checks the Wi-Fi network, active SIMs and voice policies. If a SIM has no new Android event, it can show the previous reading with its original time. A network or profile change, expired data or a manual check can require an ADB connection and a system notification.
 

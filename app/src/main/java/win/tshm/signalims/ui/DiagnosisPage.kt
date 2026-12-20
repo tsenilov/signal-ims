@@ -67,7 +67,7 @@ internal fun Diagnosis.withVoice(id: Identity, line: LineState?): Diagnosis {
         offlineEventOrder = if (issue == DiagnosticIssue.OFFLINE && line.offlineLive) line.voiceOrder else 0L,
         network = if (line.registered == false && issue == null)
             line.findings.forCalls((allowed ?: 0) and Settings(volte == true, vowifi == true).bits)
-            else NetworkFindings())
+            else network.historyOnly())
 }
 
 // A handover can deliver a validated mobile route without any settings
@@ -269,6 +269,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
         }
     }
     if (isYandex) directory()
+    if (report.issue == null) MobileEvidence(report, now, settingsAge == ReadingAge.CURRENT)
     fun answer(value: Boolean?) = when (value) {
         true -> localized(R.string.cap_yes, "Да")
         false -> localized(R.string.cap_no, "Нет")

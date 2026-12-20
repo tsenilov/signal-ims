@@ -1,0 +1,11 @@
+<resources>
+    <string name="mobile_wait">"Android ने वॉइस कनेक्शन की पुष्टि नहीं की है। Wi-Fi पर विवरण देखें।"</string>
+    <string name="failed_setups">"असफल IMS कनेक्शन"</string>
+    <string name="mobile_evidence">"LTE पर वॉइस"</string>
+    <string name="network_supports_lte_voice">"LTE नेटवर्क वॉइस का समर्थन करता है। IMS पंजीकरण अलग दिखाया जाता है।"</string>
+    <string name="setup_apn">"IMS एक्सेस पॉइंट नहीं मिला या अज्ञात है।"</string>
+    <string name="setup_access">"IMS की अनुमति नहीं मिली।"</string>
+    <string name="setup_unknown">"IMS कनेक्शन विफल। सटीक कारण अज्ञात है।"</string>
+    <string name="retry_reported">"Android के अनुसार फिर कोशिश करने का अंतराल · %1$s"</string>
+    <string name="setup_help">"समस्या बनी रहे तो ऑपरेटर से नंबर की IMS सेवा जाँचने को कहें। इंटरनेट APN न बदलें।"</string>
+</resources>
