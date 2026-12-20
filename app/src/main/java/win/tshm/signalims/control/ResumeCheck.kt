@@ -47,6 +47,7 @@ internal fun Context.sameWifi(network: Network): Boolean {
 internal suspend fun Context.verifyResume(network: Network, gapMs: Long, known: Map<Int, Identity>,
                                          rows: Map<Int, LineState>): Map<Int, LineState>? {
     if (!sameWifi(network) || !mayResume(gapMs, System.currentTimeMillis(), known, activeLines(), rows)) return null
+    val boundary = ImsEvents.stoppedAt
     val ids = known.values.toSet()
     if (!idle()) return null
     for (id in ids) {
@@ -62,6 +63,6 @@ internal suspend fun Context.verifyResume(network: Network, gapMs: Long, known: 
         row.confirmResume(id, event, type, voicePolicy(subId).confirmed) ?: return null
     }
     if (!sameWifi(network) || !mayResume(gapMs, System.currentTimeMillis(), known, activeLines(), rows) ||
-        ImsEvents.current(ids) != events) return null
+        !ImsEvents.confirmContinuity(events, boundary)) return null
     return updated
 }

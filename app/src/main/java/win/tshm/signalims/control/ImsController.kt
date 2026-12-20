@@ -846,7 +846,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                             profilePending = profile?.pending == true || check?.effective == false || check?.changedExtension != null,
                             profileBase = profile?.base ?: check?.base, profileError = problem, externalProfile = external,
                             initialCalls = profile?.initial,
-                            profileMissing = profile != null && check?.base == profile.base && check?.changedExtension == null,
+                            profileMissing = profile != null && check?.base == profile.base && check.changedExtension == null,
                             nextCode = profile?.next?.code ?: 0,
                             lastFailure = visible?.render(), legacyDenied = visible?.kind == NoticeKind.LEGACY_DENIED,
                             autoPaused = boot.paused(id),

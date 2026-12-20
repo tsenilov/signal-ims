@@ -89,6 +89,9 @@ internal fun withinBriefReturn(since: Long, now: Long) = now - since in 0L..BRIE
 internal fun uninterrupted(eventOrder: Long, stopped: Long, retained: Long, dirty: Boolean): Boolean =
     eventOrder > stopped || (retained > 0 && retained == stopped && !dirty)
 
+internal fun keepListenerState(order: Long?, stop: Long, verified: Long): Boolean =
+    order != null && (order > stop || (stop > 0L && verified == stop))
+
 internal object ImsEvents {
     private val data = MutableStateFlow<LiveIms?>(null)
     private val revision = MutableStateFlow(0L)
@@ -173,6 +176,15 @@ internal object ImsEvents {
         return result
     }
 
+    // The full set was checked against both subscription identities and
+    // service policies. Preserve the bearer for a subsequent capability-only
+    // callback, without making the previous reading appear newer.
+    @Synchronized fun confirmContinuity(events: Map<Identity, LiveIms>, boundary: Long): Boolean {
+        if (stoppedAt != boundary || current(events.keys) != events) return false
+        for (listener in listeners.values) listener.verified = boundary
+        return true
+    }
+
     suspend fun currentOrAwait(ids: Set<Identity>): Map<Identity, LiveIms>? =
         kotlinx.coroutines.withTimeoutOrNull(900L) {
             revision.first { current(ids) != null }
@@ -225,7 +237,8 @@ internal object ImsEvents {
 
     private class Listener(val id: Identity, val manager: ImsMmTelManager) {
         @Volatile var enabled = false
-        var last: LiveIms? = null
+        @Volatile var verified = -1L
+        @Volatile var last: LiveIms? = null
         var hasCapability = false
         var registered: Boolean? = null
         var bearer: Bearer? = null
@@ -241,7 +254,7 @@ internal object ImsEvents {
         // A fast stop/start can reuse a listener before deferred cleanup.
         // Never pair a new capability with the previous session's bearer.
         private fun clearPreviousSession() {
-            if ((last?.order ?: 0L) > stoppedAt) return
+            if (keepListenerState(last?.order, stoppedAt, verified)) return
             registered = null
             bearer = null
             voice = null

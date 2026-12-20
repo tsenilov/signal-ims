@@ -36,6 +36,8 @@ To explore the controls without changing your phone, open **⋮ → About → De
 
 ## 5G and video calls
 
+[View the 5G controls in the Russian interface](docs/media/5g-ru.png)
+
 Version **0.11.11** adds optional settings for each SIM. Under **5G network**, choose **Carrier default** to let your carrier select the modes. The other options below are off by default.
 
 | Option | What it does |

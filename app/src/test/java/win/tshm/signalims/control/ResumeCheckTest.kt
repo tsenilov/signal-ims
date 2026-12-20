@@ -70,4 +70,12 @@ class ResumeCheckTest {
         for (mask in 0..15) assertEquals(mask == 11, retainForReturn(
             mask and 1 != 0, mask and 2 != 0, mask and 4 != 0, mask and 8 != 0))
     }
+
+    @Test fun capabilityAlonePreservesOnlyACheckedContinuousBearer() {
+        assertTrue(keepListenerState(7L, 10L, 10L))
+        assertTrue(keepListenerState(11L, 10L, -1L))
+        assertFalse(keepListenerState(null, 10L, 10L))
+        assertFalse(keepListenerState(7L, 10L, -1L))
+        assertFalse(keepListenerState(7L, 12L, 10L))
+    }
 }
