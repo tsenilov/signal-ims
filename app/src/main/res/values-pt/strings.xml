@@ -442,4 +442,8 @@
     <string name="diagnose_wait">"Verifique novamente em um minuto. Se a voz continuar indisponível, consulte sua operadora."</string>
     <string name="history_undo">"Desfazer limpeza"</string>
     <string name="update_hours">"%1$s h"</string>
+    <string name="no_voice_lte">"VoLTE indisponível nesta rede."</string>
+    <string name="no_voice_wifi">"A rede não reconheceu o assinante ao conectar o VoWiFi."</string>
+    <string name="no_voice_enabled">"Ajustes ativados. Abra o autodiagnóstico."</string>
+    <string name="no_voice_contact">"Confirme com a operadora se VoLTE e VoWiFi estão ativos para este número e este SIM."</string>
 </resources>

@@ -442,4 +442,8 @@
     <string name="diagnose_wait">"Подождите минуту и проверьте снова. Если голоса всё ещё нет, уточните доступность услуги у оператора."</string>
     <string name="history_undo">"Отменить очистку"</string>
     <string name="update_hours">"%1$s ч"</string>
+    <string name="no_voice_lte">"VoLTE недоступен в текущей сети."</string>
+    <string name="no_voice_wifi">"При подключении VoWiFi сеть не распознала абонента."</string>
+    <string name="no_voice_enabled">"Настройки включены. Откройте самодиагностику."</string>
+    <string name="no_voice_contact">"Уточните у оператора, подключены ли VoLTE и VoWiFi для этого номера и SIM."</string>
 </resources>

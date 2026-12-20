@@ -306,6 +306,23 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
 
     fun refresh() = execute(null)
 
+    // A single optional read for the visible SIM after a negative registration.
+    // Recheck identity on both sides of the read. No work is scheduled in the background.
+    internal suspend fun explainRegistration(id: Identity): NetworkFindings = withContext(Dispatchers.IO) {
+        val empty = NetworkFindings()
+        try {
+            radioLock.withLock {
+                val state = data.value
+                val port = state.connectPort
+                if (port == null || !state.connected || state.busy || state.watching != null ||
+                    wifiPowerOff || !matches(id) || !id.stillActive { app.activeLines() }) return@withLock empty
+                val hints = withDevice(app, port) { it.networkFindings(id) }
+                if (!wifiPowerOff && matches(id) && id.stillActive { app.activeLines() }) hints else empty
+            }
+        } catch (e: CancellationException) { throw e }
+          catch (_: Exception) { empty }
+    }
+
     // One foreground request on the selected line. Never initiate pairing,
     // modify the profile or replace editor state with a diagnostic result.
     internal suspend fun diagnose(id: Identity, online: Boolean): Diagnosis? = withContext(Dispatchers.IO) {
@@ -316,8 +333,14 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 val port = state.connectPort?.takeIf { online && !wifiPowerOff && state.connected &&
                     !state.busy && state.watching == null && identities[id.subId] == id }
                 val start = VoiceStamp()
+                var hints = NetworkFindings()
                 val live = try {
-                    port?.let { withDevice(app, it) { adb -> Device(app, adb, id).snapshot() } }
+                    port?.let { withDevice(app, it) { adb ->
+                        Device(app, adb, id).snapshot().also { sample ->
+                            if (sample.registered == false && (sample.volte == true || sample.vowifi == true))
+                                hints = adb.networkFindings(id)
+                        }
+                    } }
                 } catch (e: CancellationException) { throw e }
                   catch (_: Exception) { null }
                 val event = ImsEvents.latest.value?.takeIf { it.identity == id && ImsEvents.attached(id) }
@@ -346,7 +369,10 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     else -> null
                 }
                 Diagnosis(allowed, live?.volte, live?.vowifi, voice, boot.enabled(id), boot.paused(id),
-                    order = maxOf(start.order, fallback?.order ?: 0L), issue = issue)
+                    order = maxOf(start.order, fallback?.order ?: 0L), issue = issue,
+                    network = if (issue == null && voice?.registered == false)
+                        hints.forCalls(requireNotNull(allowed) and requireNotNull(live?.settings).bits)
+                        else NetworkFindings())
             }
         } catch (e: CancellationException) { throw e }
           catch (_: Exception) { null }

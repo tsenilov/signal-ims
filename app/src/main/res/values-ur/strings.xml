@@ -442,4 +442,8 @@
     <string name="diagnose_wait">"ایک منٹ بعد دوبارہ جانچیں۔ اگر آواز دستیاب نہ ہو تو آپریٹر سے رابطہ کریں۔"</string>
     <string name="history_undo">"حذف کرنا کالعدم کریں"</string>
     <string name="update_hours">"%1$s گھنٹے"</string>
+    <string name="no_voice_lte">"اس نیٹ ورک پر VoLTE دستیاب نہیں۔"</string>
+    <string name="no_voice_wifi">"VoWiFi سے جڑتے وقت نیٹ ورک صارف کو نہیں پہچان سکا۔"</string>
+    <string name="no_voice_enabled">"ترتیبات فعال ہیں۔ خود تشخیص کھولیں۔"</string>
+    <string name="no_voice_contact">"آپریٹر سے پوچھیں کہ کیا اس نمبر اور سم کے لیے VoLTE اور VoWiFi فعال ہیں۔"</string>
 </resources>

@@ -117,6 +117,7 @@ class CarrierScreenTest {
     fun englishCalls() = render("english", false, false, 1f)
 
     @Test fun partialDiagnosisLargeText() = render("diagnosisLarge", false, true, 1.4f, 340)
+    @Test fun dualFailureAtLargeText() = render("diagnosisFailure", false, false, 1.25f, 360)
     @Test fun oneTapDiagnosisResults() = render("diagnosis", false, false, 1f)
     @Test fun diagnosticsGroupsAndBackNavigation() = render("tools", false, false, 1f)
     @Test fun tenSwitchesWithLargeText() = render("historyLarge", false, true, 1.4f, 340)
@@ -246,8 +247,14 @@ class CarrierScreenTest {
                             if (name.startsWith("diagnosis")) {
                                 val report = Diagnosis(3, true, true, Snapshot(true, true, true, wifiVoice = true),
                                     true, false, 1736158544000L)
-                                DiagnosisScreen(sim.name, false, if (name == "diagnosis") report
-                                    else report.copy(volte = null, vowifi = null, voice = null), {}, {})
+                                val result = when (name) {
+                                    "diagnosis" -> report
+                                    "diagnosisFailure" -> report.copy(voice = Snapshot.parse("SIGNAL2 110000"),
+                                        network = NetworkFindings(true, true))
+                                    else -> report.copy(volte = null, vowifi = null, voice = null)
+                                }
+                                DiagnosisScreen(if (name == "diagnosisFailure") "Яндекс" else sim.name,
+                                    false, result, {}, {})
                             } else if (name == "operators") {
                                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                                     operators.values.distinct().filter { it.logo != null }.chunked(5).forEach { group ->
@@ -464,7 +471,11 @@ class CarrierScreenTest {
                 assertNotNull(tag("repeatCheck"))
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
                 assertEquals(name == "diagnosis", labels.any { it.text == "IMS зарегистрирован" })
-                assertEquals(name != "diagnosis", labels.any { it.text == "Нет данных" })
+                assertEquals(name == "diagnosisLarge", labels.any { it.text == "Нет данных" })
+                if (name == "diagnosisFailure") {
+                    assertTrue(labels.any { it.text.contains("IWLAN_USER_UNKNOWN") })
+                    assertTrue(labels.any { it.text.contains("VOPS_NOT_SUPPORTED") })
+                }
                 assertNull(tag("apply"))
             }
             if (name == "arabic") {

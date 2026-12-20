@@ -442,4 +442,8 @@
     <string name="diagnose_wait">"Праз хвіліну праверце зноў. Калі выклікі недаступныя, удакладніце наяўнасць паслугі ў аператара."</string>
     <string name="history_undo">"Адмяніць ачыстку"</string>
     <string name="update_hours">"%1$s гадз"</string>
+    <string name="no_voice_lte">"У гэтай сетцы VoLTE недаступны."</string>
+    <string name="no_voice_wifi">"Пры падключэнні VoWiFi сетка не распазнала абанента."</string>
+    <string name="no_voice_enabled">"Налады ўключаны. Адкрыйце самадыягностыку."</string>
+    <string name="no_voice_contact">"Удакладніце ў аператара, ці падключаны VoLTE і VoWiFi для гэтага нумара і SIM."</string>
 </resources>

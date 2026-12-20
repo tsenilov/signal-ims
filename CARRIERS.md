@@ -6,6 +6,7 @@
 
 | Бренд | Значок |
 | --- | --- |
+| Яндекс | [Значок с сайта Яндекса](https://yastatic.net/s3/home-static/_/f0/f0597b6727cc67dceebc4e3a87caf571.png) |
 | МегаФон | [Источник](https://trace-logos.ru/assets/logos/previews/megafon.webp?v=20261216) |
 | МТС | [Источник](https://static.mts.ru/mts_rf/images/favicon-eco/apple-touch-icon.png) |
 | билайн | [Источник](https://trace-logos.ru/assets/logos/previews/beeline.webp?v=20261216) |

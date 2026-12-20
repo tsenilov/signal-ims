@@ -30,6 +30,8 @@ internal val operators = buildMap<String, Operator> {
             check(previous == null || previous == operator) { "Ambiguous carrier alias" }
         }
     }
+    add("Яндекс", "Yandex", R.drawable.carrier_yandex,
+        aliases = listOf("Яндекс Мобайл", "Yandex Mobile", "Яндекс Связь", "Yandex RU"))
     add("МегаФон", "MegaFon", R.drawable.carrier_megafon, aliases = listOf("megafon", "megafonrus", "rusmegafon", "megafonru", "мегафонрус", "megafonrussia"))
     add("МТС", "MTS", R.drawable.carrier_mts, aliases = listOf("mtsrus", "rusmts", "mtsru", "mtsrussia", "мтсрус"))
     add("билайн", "Beeline", R.drawable.carrier_beeline, aliases = listOf("beelineru", "beelinerus", "rusbeeline", "beelinerussia", "bee line gsm", "билайнрус", "vimpelcom"))

@@ -442,4 +442,8 @@
     <string name="diagnose_wait">"Бір минуттан кейін қайта тексеріңіз. Дауыс әлі қолжетімсіз болса, оператордан сұраңыз."</string>
     <string name="history_undo">"Тазалауды болдырмау"</string>
     <string name="update_hours">"%1$s сағ"</string>
+    <string name="no_voice_lte">"Қазіргі желіде VoLTE қолжетімсіз."</string>
+    <string name="no_voice_wifi">"VoWiFi қосылғанда желі абонентті танымады."</string>
+    <string name="no_voice_enabled">"Параметрлер қосулы. Диагностиканы ашыңыз."</string>
+    <string name="no_voice_contact">"Оператордан осы нөмір мен SIM үшін VoLTE және VoWiFi қосылғанын сұраңыз."</string>
 </resources>

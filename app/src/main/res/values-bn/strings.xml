@@ -442,4 +442,8 @@
     <string name="diagnose_wait">"এক মিনিট পরে আবার পরীক্ষা করুন। ভয়েস না এলে অপারেটরের কাছে পরিষেবা সম্পর্কে জানুন।"</string>
     <string name="history_undo">"মোছা পূর্বাবস্থায় ফেরান"</string>
     <string name="update_hours">"%1$s ঘণ্টা"</string>
+    <string name="no_voice_lte">"এই নেটওয়ার্কে VoLTE পাওয়া যাচ্ছে না।"</string>
+    <string name="no_voice_wifi">"VoWiFi সংযোগের সময় নেটওয়ার্ক গ্রাহককে শনাক্ত করতে পারেনি।"</string>
+    <string name="no_voice_enabled">"সেটিংস চালু আছে। স্ব-পরীক্ষা খুলুন।"</string>
+    <string name="no_voice_contact">"এই নম্বর ও সিমের জন্য VoLTE ও VoWiFi চালু আছে কি না অপারেটরকে জিজ্ঞাসা করুন।"</string>
 </resources>

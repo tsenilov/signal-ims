@@ -442,4 +442,8 @@
     <string name="diagnose_wait">"एक मिनट बाद फिर जाँचें। आवाज़ अब भी उपलब्ध नहीं है तो ऑपरेटर से सेवा के बारे में पूछें।"</string>
     <string name="history_undo">"मिटाना पूर्ववत करें"</string>
     <string name="update_hours">"%1$s घंटे"</string>
+    <string name="no_voice_lte">"इस नेटवर्क पर VoLTE उपलब्ध नहीं है।"</string>
+    <string name="no_voice_wifi">"VoWiFi से जुड़ते समय नेटवर्क ग्राहक को पहचान नहीं पाया।"</string>
+    <string name="no_voice_enabled">"सेटिंग चालू हैं। स्वयं जाँच खोलें।"</string>
+    <string name="no_voice_contact">"ऑपरेटर से पूछें कि इस नंबर और सिम के लिए VoLTE और VoWiFi चालू हैं या नहीं।"</string>
 </resources>

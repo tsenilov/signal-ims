@@ -442,4 +442,8 @@
     <string name="diagnose_wait">"أعد الفحص بعد دقيقة. إذا استمر غياب الصوت، فتحقق من توفر الخدمة لدى المشغل."</string>
     <string name="history_undo">"التراجع عن المسح"</string>
     <string name="update_hours">"%1$s س"</string>
+    <string name="no_voice_lte">"خدمة VoLTE غير متاحة على هذه الشبكة."</string>
+    <string name="no_voice_wifi">"لم تتعرّف الشبكة على المشترك عند الاتصال عبر VoWiFi."</string>
+    <string name="no_voice_enabled">"الإعدادات مفعّلة. افتح التشخيص الذاتي."</string>
+    <string name="no_voice_contact">"تحقّق من المشغّل من تفعيل VoLTE وVoWiFi لهذا الرقم وبطاقة SIM."</string>
 </resources>

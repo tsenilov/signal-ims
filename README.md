@@ -35,6 +35,8 @@ On supported devices the open app can follow the switch to LTE when Wi-Fi drops.
 
 Tap **Run diagnostics** below the IMS card to check SIM policy, Android calling switches, IMS registration and automatic restore without changing settings. The voice route updates as Android reports new data. Tap a service name for help and use its switch to change the selection.
 
+If IMS does not register, signal-ims can show when the current LTE network reports no voice support or a recent Wi-Fi calling attempt returned `IWLAN_USER_UNKNOWN`. It filters Android diagnostics on the phone for the selected SIM. These hints are temporary. They do not prove that the SIM needs replacing. Ask your carrier to check both services for your number.
+
 Tap the **IMS card** to see the last ten switches for this SIM, even offline. While the app is open, it can record confirmed switches without debugging if Android continues to deliver IMS events. Bars show measured time, split into Wi-Fi connection and voice confirmation when both are known. The mean, minimum and maximum for each direction cover only voice confirmation and exclude unknown times (—). You can undo a clear for eight seconds.
 
 In **Updates**, choose 6, 12 or 24 hours between automatic Wi-Fi checks. Disable automatic downloads for manual checks only.

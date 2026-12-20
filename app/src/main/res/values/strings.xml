@@ -442,4 +442,8 @@
     <string name="diagnose_wait">"Check again in a minute. If voice is still unavailable, ask your carrier about service availability."</string>
     <string name="history_undo">"Undo clear"</string>
     <string name="update_hours">"%1$s h"</string>
+    <string name="no_voice_lte">"VoLTE is unavailable on this network."</string>
+    <string name="no_voice_wifi">"The network did not recognise this subscriber for Wi-Fi calling."</string>
+    <string name="no_voice_enabled">"Settings are on. Tap Run diagnostics for details."</string>
+    <string name="no_voice_contact">"Ask your carrier whether VoLTE and Wi-Fi calling are active for this number and SIM."</string>
 </resources>

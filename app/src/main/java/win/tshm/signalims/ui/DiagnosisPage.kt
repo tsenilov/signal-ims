@@ -38,6 +38,10 @@ internal fun Diagnosis.advice(): String? = when {
     allowed == 0 -> localized(R.string.diagnose_profile, "Выберите нужные услуги в профиле SIM и нажмите «Применить».")
     allowed and Settings(volte, vowifi).bits == 0 ->
         localized(R.string.diagnose_calls, "Включите звонки по 4G или Wi-Fi в настройках SIM в Android.")
+    voice?.registered == false -> listOfNotNull(
+        network.reasons(codes = true).takeIf { network.any },
+        localized(R.string.no_voice_contact, "Уточните у оператора, подключены ли VoLTE и VoWiFi для этого номера и SIM.")
+    ).joinToString("\n")
     else -> localized(R.string.diagnose_wait, "Подождите минуту и проверьте снова. Если голоса всё ещё нет, уточните доступность услуги у оператора.")
 }
 
@@ -45,7 +49,8 @@ internal fun Diagnosis.advice(): String? = when {
 // voice from Wi-Fi or launch a full diagnostic read on each IMS callback.
 internal fun Diagnosis.withVoice(id: Identity, line: LineState?): Diagnosis {
     if (line == null || line.slot != id.slot || line.voiceOrder <= order) return this
-    return copy(voice = line.voiceSnapshot(), at = line.checkedAt ?: at, order = line.voiceOrder)
+    return copy(voice = line.voiceSnapshot(), at = line.checkedAt ?: at, order = line.voiceOrder,
+        network = if (line.registered == false && voice?.registered == false) network else NetworkFindings())
 }
 
 @Composable
@@ -58,11 +63,20 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
     LaunchedEffect(owner, id, online, attempt) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             loading = true
-            result = controller.diagnose(id, online)
+            result = null
+            result = kotlinx.coroutines.withTimeoutOrNull(12_000) { controller.diagnose(id, online) }
             loading = false
         }
     }
-    DiagnosisScreen(name, loading, result?.withVoice(id, line), back) { attempt++ }
+    // A vendor shell may be blocked in socket I/O beyond the coroutine deadline.
+    var expired by remember(id, online, attempt, loading) { mutableStateOf(false) }
+    LaunchedEffect(id, online, attempt, loading) {
+        if (loading) {
+            kotlinx.coroutines.delay(12_000)
+            expired = true
+        }
+    }
+    DiagnosisScreen(name, loading && !expired, result?.withVoice(id, line), back) { attempt++ }
 }
 
 @Composable

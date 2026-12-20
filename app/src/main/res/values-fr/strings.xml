@@ -442,4 +442,8 @@
     <string name="diagnose_wait">"Réessayez dans une minute. Si la voix reste indisponible, contactez votre opérateur."</string>
     <string name="history_undo">"Annuler l’effacement"</string>
     <string name="update_hours">"%1$s h"</string>
+    <string name="no_voice_lte">"VoLTE est indisponible sur ce réseau."</string>
+    <string name="no_voice_wifi">"Le réseau n’a pas reconnu cet abonné pour les appels Wi-Fi."</string>
+    <string name="no_voice_enabled">"Réglages activés. Ouvrez le diagnostic."</string>
+    <string name="no_voice_contact">"Demandez à votre opérateur si VoLTE et VoWiFi sont activés pour ce numéro et cette SIM."</string>
 </resources>

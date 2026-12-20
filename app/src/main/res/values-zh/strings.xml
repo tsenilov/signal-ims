@@ -442,4 +442,8 @@
     <string name="diagnose_wait">"请稍等一分钟再检查。如果仍无法通话，请向运营商确认服务是否可用。"</string>
     <string name="history_undo">"撤销清除"</string>
     <string name="update_hours">"%1$s 小时"</string>
+    <string name="no_voice_lte">"当前网络不支持 VoLTE。"</string>
+    <string name="no_voice_wifi">"连接 VoWiFi 时，网络无法识别此用户。"</string>
+    <string name="no_voice_enabled">"设置已开启。请打开自检查看详情。"</string>
+    <string name="no_voice_contact">"请向运营商确认此号码和 SIM 卡是否已开通 VoLTE 和 VoWiFi。"</string>
 </resources>
