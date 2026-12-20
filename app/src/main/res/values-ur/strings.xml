@@ -384,7 +384,7 @@
     <string name="installer_file_and_signature_verified">"فائل اور دستخط کی تصدیق"</string>
     <string name="installer_server_certificate_unverified_download_stopped">"سرور سرٹیفکیٹ کی تصدیق نہیں ہوئی۔ ڈاؤن لوڈ روک دیا گیا۔"</string>
     <string name="installer_update_verification_failed_installation_stopped">"اپ ڈیٹ کی تصدیق ناکام ہوئی۔ انسٹالیشن روک دی گئی۔"</string>
-    <string name="installer_github_unavailable">"GitHub Releases تک رسائی نہیں ہو سکی۔ Wi-Fi چیک کریں اور دوبارہ کوشش کریں۔"</string>
+    <string name="installer_github_unavailable">"GitHub Releases سے رابطہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔"</string>
     <string name="installer_update_failed_check_installation_permission_and">"اپ ڈیٹ ناکام. تنصیب کی اجازت اور خالی جگہ چیک کریں."</string>
     <string name="installer_android_is_already_installing_an_update">"اینڈروئیڈ پہلے ہی ایک اپ ڈیٹ انسٹال کر رہا ہے۔ اطلاعات چیک کریں۔"</string>
     <string name="installer_preparing_update">"اپ ڈیٹ کی تیاری..."</string>
@@ -414,7 +414,8 @@
     <string name="restore_result">"آخری خودکار بحالی"</string>
     <string name="offline_no_ims">"IMS کا ڈیٹا دستیاب نہیں۔ پہلے Wi-Fi پر ایپ کھولیں۔"</string>
     <string name="update_release_notes">"نیا کیا ہے"</string>
-    <string name="update_no_wifi">"اپ ڈیٹس چیک کرنے کے لیے Wi-Fi سے جڑیں۔"</string>
+    <string name="update_no_network">"انٹرنیٹ کنکشن چیک کریں۔"</string>
+    <string name="update_manual_hint">"اگر اپ ڈیٹ دستیاب ہوئی تو Wi-Fi یا موبائل ڈیٹا کے ذریعے ڈاؤن لوڈ ہو جائے گی۔"</string>
     <string name="update_withdrawn">"ورژن بدل گیا ہے یا دستیاب نہیں۔ دوبارہ چیک کریں۔"</string>
     <string name="update_attempt">"آخری کوشش"</string>
     <string name="update_success">"آخری کامیاب جانچ"</string>

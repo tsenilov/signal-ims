@@ -384,7 +384,7 @@
     <string name="installer_file_and_signature_verified">"Файл мен қолтаңба тексерілді"</string>
     <string name="installer_server_certificate_unverified_download_stopped">"Сервер сертификаты расталмады. Жүктеу тоқтатылды."</string>
     <string name="installer_update_verification_failed_installation_stopped">"Жаңарту тексеруден өтпеді. Орнату тоқтатылды."</string>
-    <string name="installer_github_unavailable">"GitHub Releases қолжетімсіз. Wi-Fi желісін тексеріп, қайталаңыз."</string>
+    <string name="installer_github_unavailable">"GitHub Releases қызметіне қосылу мүмкін болмады. Қайталап көріңіз."</string>
     <string name="installer_update_failed_check_installation_permission_and">"Жаңарту сәтсіз аяқталды, орнату рұқсатын және бос орынды тексеріңіз."</string>
     <string name="installer_android_is_already_installing_an_update">"Android жаңартуды орнатып жатыр."</string>
     <string name="installer_preparing_update">"Жаңартуды дайындау..."</string>
@@ -414,7 +414,8 @@
     <string name="restore_result">"Соңғы автоматты қалпына келтіру"</string>
     <string name="offline_no_ims">"IMS деректері жоқ. Алдымен қолданбаны Wi-Fi желісінде ашыңыз."</string>
     <string name="update_release_notes">"Не жаңалық бар"</string>
-    <string name="update_no_wifi">"Жаңартуларды тексеру үшін Wi-Fi желісіне қосылыңыз."</string>
+    <string name="update_no_network">"Интернет байланысын тексеріңіз."</string>
+    <string name="update_manual_hint">"Жаңарту бар болса, ол Wi-Fi немесе мобильді интернет арқылы жүктеледі."</string>
     <string name="update_withdrawn">"Нұсқа өзгерген немесе қолжетімсіз. Қайта тексеріңіз."</string>
     <string name="update_attempt">"Соңғы әрекет"</string>
     <string name="update_success">"Сәтті тексеру"</string>

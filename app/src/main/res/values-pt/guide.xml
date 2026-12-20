@@ -10,7 +10,7 @@
     <string name="nr_after_reset">"Após aplicar, verifique quais modos 5G a operadora restaurou."</string>
     <string name="yandex_note">"De acordo com a seção 5.1.2 dos termos do Yandex SIM de 11 de outubro de 2026, a operadora não oferece VoLTE nem chamadas por Wi-Fi. As configurações do telefone, por si sós, não podem ativar esses serviços."</string>
     <string name="yandex_terms">"Termos do Yandex SIM"</string>
-    <string name="update_auto_info">"O app verifica atualizações por Wi-Fi e baixa o APK. A instalação só começa quando você toca para instalar. Mesmo com os downloads automáticos desativados, é possível verificar atualizações manualmente."</string>
+    <string name="update_auto_info">"O download automático exige Wi-Fi sem limite de dados. Você também pode baixar manualmente com dados móveis. A instalação só começa após sua confirmação."</string>
     <string name="nr_bars_same">"O perfil já usa esta escala"</string>
     <string name="nr_icon_same">"O perfil já usa esta regra de ícone"</string>
     <string name="nr_bars_title">"Barras de sinal 5G"</string>

@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.Job
 import win.tshm.signalims.updates.UpdateState
+import win.tshm.signalims.updates.UpdateTrigger
 import win.tshm.signalims.updates.checkOnOpen
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -77,7 +78,7 @@ internal fun UpdatePanel(about: () -> Unit) {
         if (installing) {
             scope.launch { Updater.reconcile(context) }
         } else if (state.checkOnOpen(System.currentTimeMillis())) {
-            scope.launch { Updater.check(context, manual = true, onOpen = true) }
+            scope.launch { Updater.check(context, UpdateTrigger.PANEL) }
         }
     }
     fun close() {
@@ -129,7 +130,9 @@ internal fun UpdatePanel(about: () -> Unit) {
                 }
                 if (preparing || installing) return@Column
                 if (ready == null && idle) {
-                    OutlinedButton(onClick = { scope.launch { Updater.check(context, true) } },
+                    Text(androidx.compose.ui.res.stringResource(R.string.update_manual_hint),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick = { scope.launch { Updater.check(context, UpdateTrigger.MANUAL) } },
                         modifier = Modifier.fillMaxWidth()) { Text(localized(R.string.update_check_now, "Проверить сейчас")) }
                 }
                 TextButton(onClick = {
@@ -140,7 +143,7 @@ internal fun UpdatePanel(about: () -> Unit) {
                 HorizontalDivider()
                 SettingRow(localized(R.string.update_download_over_wi_fi, "Автозагрузка по Wi-Fi"),localized(R.string.update_github_source, "Установка после подтверждения"),
                     state.automatic, idle, inset = false, help = {
-                        localized(R.string.update_auto_info, "Загрузка по Wi-Fi. Установка после подтверждения.")
+                        localized(R.string.update_auto_info, "Автозагрузка только по Wi-Fi без тарификации. Вручную можно скачать и по мобильной сети.")
                     }) { Updater.preferences(context,it) }
                 if (state.automatic) {
                     FlowRow(Modifier.fillMaxWidth(),

@@ -10,7 +10,7 @@
     <string name="nr_after_reset">"لاگو کرنے کے بعد چیک کریں کہ آپریٹر نے کون سے 5G موڈ بحال کیے ہیں۔"</string>
     <string name="yandex_note">"11 اکتوبر 2026 کے Yandex SIM کی شرائط کے سیکشن 5.1.2 کے مطابق آپریٹر VoLTE یا Wi-Fi کالنگ فراہم نہیں کرتا۔ صرف فون کی ترتیبات سے یہ خدمات فعال نہیں ہو سکتیں۔"</string>
     <string name="yandex_terms">"Yandex SIM کی شرائط"</string>
-    <string name="update_auto_info">"ایپ Wi-Fi کے ذریعے اپ ڈیٹس چیک کرتی ہے اور APK ڈاؤن لوڈ کرتی ہے۔ انسٹال کرنے کے لیے ٹیپ کرنے پر ہی انسٹالیشن شروع ہوگی۔ خودکار ڈاؤن لوڈ بند ہو تو آپ دستی طور پر اپ ڈیٹ چیک کر سکتے ہیں۔"</string>
+    <string name="update_auto_info">"خودکار ڈاؤن لوڈ صرف غیر محدود Wi-Fi پر ہوتا ہے۔ آپ موبائل ڈیٹا سے بھی دستی طور پر ڈاؤن لوڈ کر سکتے ہیں۔ انسٹالیشن آپ کی تصدیق کے بعد شروع ہو گی۔"</string>
     <string name="nr_bars_same">"پروفائل پہلے ہی یہ پیمانہ استعمال کرتا ہے"</string>
     <string name="nr_icon_same">"پروفائل پہلے ہی آئیکن کا یہ اصول استعمال کرتا ہے"</string>
     <string name="nr_bars_title">"5G سگنل بارز"</string>

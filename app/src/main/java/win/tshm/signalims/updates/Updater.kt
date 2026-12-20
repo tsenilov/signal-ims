@@ -147,7 +147,7 @@ internal object Updater {
     fun report(message: String) = data.update { it.copy(message = message) }
 
     private fun explanation(result: CheckResult): String? = when (result) {
-        CheckResult.NO_WIFI -> localized(R.string.update_no_wifi, "Подключитесь к Wi-Fi для проверки обновлений.")
+        CheckResult.NO_NETWORK -> localized(R.string.update_no_network, "Проверьте подключение к интернету.")
         CheckResult.STORAGE -> localized(R.string.update_storage_error, "Не удалось сохранить обновление. Проверьте свободное место на телефоне.")
         CheckResult.FAILED -> localized(R.string.installer_update_failed_check_installation_permission_and, "Не удалось обновить приложение. Проверьте разрешение и свободное место.")
         CheckResult.NETWORK -> localized(R.string.installer_github_unavailable, "Нет связи с GitHub Releases. Повторите попытку.")
@@ -186,15 +186,15 @@ internal object Updater {
         return outcome
     }
 
-    suspend fun check(context: Context, manual: Boolean, retry: Boolean = false, onOpen: Boolean = false): CheckResult = withContext(Dispatchers.IO) {
+    suspend fun check(context: Context, trigger: UpdateTrigger, retry: Boolean = false): CheckResult = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         init(app)
         if (!lock.tryLock()) return@withContext CheckResult.BUSY
         try {
             reconcileLocked(app)
             val settings = data.value
-            if (onOpen && !settings.checkOnOpen(System.currentTimeMillis())) return@withContext CheckResult.OK
-            if (!manual && !settings.due(System.currentTimeMillis()) &&
+            if (trigger == UpdateTrigger.PANEL && !settings.checkOnOpen(System.currentTimeMillis())) return@withContext CheckResult.OK
+            if (trigger == UpdateTrigger.BACKGROUND && !settings.due(System.currentTimeMillis()) &&
                 !(retry && settings.automatic && settings.failure?.retry(0) == true)) {
                 // A manual read may have finished while this worker was queued.
                 // Keep one periodic job and move only its next invocation.
@@ -202,8 +202,11 @@ internal object Updater {
                 return@withContext CheckResult.OK
             }
             if (data.value.session != null) return@withContext CheckResult.BUSY
-            val feed = GitHubFeed(app, unmeteredOnly = onOpen || !manual)
-            if (onOpen && !feed.canAutoDownload()) return@withContext CheckResult.NO_WIFI
+            val feed = GitHubFeed(app, trigger)
+            // A restricted network is expected for automatic checks. Leave
+            // the last user-visible result and the time of the last attempt intact.
+            if (trigger != UpdateTrigger.MANUAL && feed.availableNetwork() == null)
+                return@withContext CheckResult.NO_NETWORK
             data.update { it.copy(busy = true, message = null) }
             val release = feed.latest()
             val old = data.value.ready
@@ -223,7 +226,7 @@ internal object Updater {
                     val job = currentCoroutineContext()
                     feed.download(release) { progress ->
                         job.ensureActive()
-                        if ((!manual || onOpen) && !data.value.automatic) throw CancellationException()
+                        if (trigger != UpdateTrigger.MANUAL && !data.value.automatic) throw CancellationException()
                         data.update { it.copy(progress = progress) }
                     }
                     app.options().edit().putString("ready",release.line).apply()
@@ -235,11 +238,12 @@ internal object Updater {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            failed(app, e)
+            if (e is NoUpdateNetwork && trigger != UpdateTrigger.MANUAL) CheckResult.NO_NETWORK
+            else failed(app, e)
         } finally {
             data.update { it.copy(busy = false, progress = null) }
             lock.unlock()
-            if (manual && data.value.automatic) schedule(app)
+            if (trigger != UpdateTrigger.BACKGROUND && data.value.automatic) schedule(app)
         }
     }
 
@@ -347,7 +351,7 @@ internal object Updater {
                 }
                 // Never hold the SIM operation lock while waiting for GitHub.
                 try {
-                    GitHubFeed(app).latest().validateListing(BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME,
+                    GitHubFeed(app, UpdateTrigger.MANUAL).latest().validateListing(BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME,
                         selected, installing = true)
                     record(app, CheckResult.OK)
                 } catch (e: CancellationException) {
@@ -484,7 +488,7 @@ internal object Updater {
 
 class HomeCheck(context: Context, params: WorkerParameters) : CoroutineWorker(context,params) {
     override suspend fun doWork(): Result {
-        val result = Updater.check(applicationContext, false, retry = runAttemptCount > 0)
+        val result = Updater.check(applicationContext, UpdateTrigger.BACKGROUND, retry = runAttemptCount > 0)
         return when {
             result == CheckResult.OK -> Result.success()
             result.retry(runAttemptCount) -> Result.retry()

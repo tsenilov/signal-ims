@@ -101,7 +101,9 @@ Tap the **IMS card** to see the last ten switches for this SIM. While open, the 
 
 When the APK is ready, tap **Update to …** on the home screen. Android may ask for permission or confirmation. The app checks file size, SHA-256, package, version and signing certificate. Installation stops if the release changes or is withdrawn.
 
-Open **⋮ → Updates** to check installation status, check manually over Wi-Fi or configure automatic downloads from [GitHub Releases](https://github.com/tsenilov/signal-ims/releases/latest). Background checks run on unmetered Wi-Fi every 6, 12 or 24 hours. The default is 6 hours. You always start the installation.
+Open **⋮ → Updates** and tap **Check now**. If an update is available, the app downloads the APK from [GitHub Releases](https://github.com/tsenilov/signal-ims/releases/latest) over Wi-Fi or mobile data. Data charges may apply, especially when roaming. Tap **Update** to install. The app checks the release again over the current connection.
+
+Automatic downloads when opening the panel and in the background require unmetered Wi-Fi. Background checks run every 6, 12 or 24 hours. The default is 6 hours. You always start the installation.
 
 ## Build
 

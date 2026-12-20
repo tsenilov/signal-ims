@@ -384,7 +384,7 @@
     <string name="installer_file_and_signature_verified">"تم التحقق من الملف والتوقيع"</string>
     <string name="installer_server_certificate_unverified_download_stopped">"تعذر التحقق من شهادة الخادم. توقف التنزيل."</string>
     <string name="installer_update_verification_failed_installation_stopped">"فشل التحقق من التحديث. توقف التثبيت."</string>
-    <string name="installer_github_unavailable">"تعذّر الاتصال بـ GitHub Releases. تحقّق من Wi-Fi وأعِد المحاولة."</string>
+    <string name="installer_github_unavailable">"تعذّر الاتصال بخدمة GitHub Releases. حاول مرة أخرى."</string>
     <string name="installer_update_failed_check_installation_permission_and">"التحديث فشل، تحقق من إذن التثبيت والمساحة المجانية"</string>
     <string name="installer_android_is_already_installing_an_update">"أندرويد تقوم بالفعل بتثبيت تحديث تحقق من الإشعارات"</string>
     <string name="installer_preparing_update">"إعداد تحديث..."</string>
@@ -414,7 +414,8 @@
     <string name="restore_result">"آخر استعادة تلقائية"</string>
     <string name="offline_no_ims">"لا تتوفر بيانات IMS. افتح التطبيق أولًا مع تشغيل Wi-Fi."</string>
     <string name="update_release_notes">"الميزات الجديدة"</string>
-    <string name="update_no_wifi">"اتصل بشبكة Wi-Fi للبحث عن تحديثات."</string>
+    <string name="update_no_network">"تحقّق من الاتصال بالإنترنت."</string>
+    <string name="update_manual_hint">"إذا توفّر تحديث، فسيتم تنزيله عبر Wi-Fi أو بيانات الجوّال."</string>
     <string name="update_withdrawn">"تغيّر الإصدار أو لم يعد متاحًا. تحقق مرة أخرى."</string>
     <string name="update_attempt">"آخر محاولة"</string>
     <string name="update_success">"آخر تحقق ناجح"</string>

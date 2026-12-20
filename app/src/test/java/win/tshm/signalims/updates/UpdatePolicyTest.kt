@@ -122,7 +122,7 @@ class UpdatePolicyTest {
     }
 
     @Test fun onlyTransientFailuresRetryTwice() {
-        for (result in listOf(CheckResult.BUSY, checkFailure(NoWifi()), checkFailure(IOException()),
+        for (result in listOf(CheckResult.BUSY, checkFailure(NoUpdateNetwork()), checkFailure(IOException()),
             checkFailure(HttpFailure(503)), checkFailure(HttpFailure(429)))) {
             assertTrue(result.retry(0))
             assertTrue(result.retry(1))

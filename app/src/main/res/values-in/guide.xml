@@ -10,7 +10,7 @@
     <string name="nr_after_reset">"Setelah menerapkan perubahan, periksa mode 5G yang telah dipulihkan oleh operator."</string>
     <string name="yandex_note">"Menurut bagian 5.1.2 ketentuan Yandex SIM tertanggal 11 Oktober 2026, operator tidak menyediakan VoLTE atau panggilan Wi-Fi. Pengaturan ponsel saja tidak dapat mengaktifkan layanan ini."</string>
     <string name="yandex_terms">"Ketentuan Yandex SIM"</string>
-    <string name="update_auto_info">"Aplikasi memeriksa pembaruan melalui Wi-Fi dan mengunduh APK. Instalasi dimulai hanya saat Anda mengetuk tombol instal. Jika unduhan otomatis dinonaktifkan, pembaruan tetap dapat diperiksa secara manual."</string>
+    <string name="update_auto_info">"Unduhan otomatis hanya melalui Wi-Fi tanpa batas kuota. Anda juga dapat mengunduh secara manual dengan data seluler. Instalasi dimulai setelah konfirmasi Anda."</string>
     <string name="nr_bars_same">"Profil sudah menggunakan skala ini"</string>
     <string name="nr_icon_same">"Profil sudah menggunakan aturan ikon ini"</string>
     <string name="nr_bars_title">"Batang sinyal 5G"</string>

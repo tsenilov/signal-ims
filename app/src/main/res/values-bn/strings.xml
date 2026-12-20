@@ -384,7 +384,7 @@
     <string name="installer_file_and_signature_verified">"ফাইল এবং স্বাক্ষর যাচাই করা হয়েছে"</string>
     <string name="installer_server_certificate_unverified_download_stopped">"সার্ভার সার্টিফিকেট যাচাই হয়নি। ডাউনলোড বন্ধ।"</string>
     <string name="installer_update_verification_failed_installation_stopped">"আপডেট যাচাই ব্যর্থ। ইনস্টল বন্ধ।"</string>
-    <string name="installer_github_unavailable">"GitHub Releases-এর সাথে সংযোগ করা যাচ্ছে না। Wi-Fi পরীক্ষা করে আবার চেষ্টা করুন।"</string>
+    <string name="installer_github_unavailable">"GitHub Releases-এ সংযোগ করা যাচ্ছে না। আবার চেষ্টা করুন।"</string>
     <string name="installer_update_failed_check_installation_permission_and">"আপডেট ব্যর্থ হয়েছে, ইনস্টলেশনের অনুমতি এবং মুক্ত স্থান পরীক্ষা করুন।"</string>
     <string name="installer_android_is_already_installing_an_update">"অ্যান্ড্রয়েড ইতিমধ্যেই একটি আপডেট ইনস্টল করছে. বিজ্ঞপ্তি পরীক্ষা করুন."</string>
     <string name="installer_preparing_update">"আপডেটের প্রস্তুতি..."</string>
@@ -414,7 +414,8 @@
     <string name="restore_result">"শেষ স্বয়ংক্রিয় পুনরুদ্ধার"</string>
     <string name="offline_no_ims">"IMS ডেটা নেই। প্রথমে Wi-Fi চালু করে অ্যাপ খুলুন।"</string>
     <string name="update_release_notes">"নতুন কী আছে"</string>
-    <string name="update_no_wifi">"আপডেট দেখতে Wi-Fi সংযোগ করুন।"</string>
+    <string name="update_no_network">"ইন্টারনেট সংযোগ পরীক্ষা করুন।"</string>
+    <string name="update_manual_hint">"আপডেট থাকলে Wi-Fi বা মোবাইল ডেটা দিয়ে ডাউনলোড হবে।"</string>
     <string name="update_withdrawn">"সংস্করণটি বদলেছে বা পাওয়া যাচ্ছে না। আবার দেখুন।"</string>
     <string name="update_attempt">"শেষ চেষ্টা"</string>
     <string name="update_success">"শেষ সফল পরীক্ষা"</string>

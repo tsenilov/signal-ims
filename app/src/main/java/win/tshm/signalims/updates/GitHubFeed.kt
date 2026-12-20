@@ -55,26 +55,36 @@ internal fun readMetadata(input: InputStream, source: URI): Release {
     return release
 }
 
-internal class GitHubFeed(private val app: Context, private val unmeteredOnly: Boolean = false) {
-    // Bind both requests to the same Wi-Fi network. Losing it cancels
-    // the transfer instead of continuing on a cellular connection.
-    private val network: Network by lazy {
-        val cm = app.getSystemService(ConnectivityManager::class.java) ?: throw IOException()
-        val net = cm.activeNetwork ?: throw NoWifi()
-        val caps = cm.getNetworkCapabilities(net) ?: throw NoWifi()
-        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            (unmeteredOnly && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))) throw NoWifi()
-        net
-    }
+// Only an explicit tap may spend metered data. Opening the panel can
+// automatically fetch an entire APK, so it follows the worker's rules.
+internal enum class UpdateTrigger {
+    MANUAL, PANEL, BACKGROUND;
 
-    fun canAutoDownload(): Boolean = try { network; true } catch (_: NoWifi) { false }
+    fun allows(caps: NetworkCapabilities?): Boolean {
+        if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
+        return this == MANUAL || (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+    }
+}
+
+internal class GitHubFeed(private val app: Context, private val trigger: UpdateTrigger) {
+    private val cm = app.getSystemService(ConnectivityManager::class.java) ?: throw IOException()
+    // Pin metadata, redirects and APK to the same Android network. Check its
+    // policy again before each request, including redirects on a VPN.
+    private val network: Network? by lazy { cm.activeNetwork }
+
+    internal fun availableNetwork(): Network? = network?.takeIf {
+        it == cm.activeNetwork && trigger.allows(cm.getNetworkCapabilities(it))
+    }
 
     private fun <T> read(address: String, max: Long, consume: (InputStream, URI) -> T): T {
         var url = URI(address)
         var source = url
         repeat(5) {
             if (url.host == "github.com") source = url
-            val conn = network.openConnection(url.toURL()) as HttpsURLConnection
+            val net = availableNetwork() ?: throw NoUpdateNetwork()
+            val conn = net.openConnection(url.toURL()) as HttpsURLConnection
             try {
                 conn.connectTimeout = 10000
                 conn.readTimeout = 30000

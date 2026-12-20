@@ -10,7 +10,7 @@
     <string name="nr_after_reset">"应用后，检查运营商恢复了哪些 5G 模式。"</string>
     <string name="yandex_note">"根据 Yandex SIM 于 2026 年 10 月 11 日发布的条款第 5.1.2 节，运营商不提供 VoLTE 或 Wi-Fi 通话。仅修改手机设置无法开通这些服务。"</string>
     <string name="yandex_terms">"Yandex SIM 条款"</string>
-    <string name="update_auto_info">"应用通过 Wi-Fi 检查更新并下载 APK。只有在您点击安装后才会开始安装。关闭自动下载后，仍可手动检查更新。"</string>
+    <string name="update_auto_info">"仅在不按流量计费的 Wi-Fi 网络下自动下载。也可以通过移动数据手动下载。确认后才会开始安装。"</string>
     <string name="nr_bars_same">"当前配置已使用此刻度"</string>
     <string name="nr_icon_same">"当前配置已使用此图标规则"</string>
     <string name="nr_bars_title">"5G 信号格数"</string>

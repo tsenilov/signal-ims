@@ -26,19 +26,19 @@ internal fun publishDownload(part: File, target: File) = localFile {
     cleanUpdates(directory, target.name)
 }
 
-internal class NoWifi : IOException()
+internal class NoUpdateNetwork : IOException()
 internal class MissingRelease : IOException()
 internal class HttpFailure(val status: Int) : IOException()
 
 internal enum class CheckResult {
-    OK, BUSY, NETWORK, NO_WIFI, WITHDRAWN, UNTRUSTED, STORAGE, FAILED;
+    OK, BUSY, NETWORK, NO_NETWORK, WITHDRAWN, UNTRUSTED, STORAGE, FAILED;
 
-    fun retry(attempt: Int) = attempt < 2 && this in setOf(BUSY, NETWORK, NO_WIFI)
+    fun retry(attempt: Int) = attempt < 2 && this in setOf(BUSY, NETWORK, NO_NETWORK)
 }
 
 internal fun checkFailure(error: Exception): CheckResult = when (error) {
     is StorageFailure -> CheckResult.STORAGE
-    is NoWifi -> CheckResult.NO_WIFI
+    is NoUpdateNetwork -> CheckResult.NO_NETWORK
     is MissingRelease -> CheckResult.WITHDRAWN
     is SSLException, is java.nio.charset.CharacterCodingException, is IllegalArgumentException -> CheckResult.UNTRUSTED
     is HttpFailure -> if (error.status == 408 || error.status == 429 || error.status in 500..599)

@@ -384,7 +384,7 @@
     <string name="installer_file_and_signature_verified">"Файл и подпись проверены"</string>
     <string name="installer_server_certificate_unverified_download_stopped">"Сертификат сервера не подтверждён. Загрузка остановлена."</string>
     <string name="installer_update_verification_failed_installation_stopped">"Проверка обновления не пройдена. Установка остановлена."</string>
-    <string name="installer_github_unavailable">"Нет связи с GitHub Releases. Проверьте Wi-Fi и повторите попытку."</string>
+    <string name="installer_github_unavailable">"Нет связи с GitHub Releases. Повторите попытку."</string>
     <string name="installer_update_failed_check_installation_permission_and">"Не удалось обновить приложение. Проверьте доступ к установке и свободное место."</string>
     <string name="installer_android_is_already_installing_an_update">"Android уже устанавливает обновление. Проверьте уведомления."</string>
     <string name="installer_preparing_update">"Подготовка обновления…"</string>
@@ -414,7 +414,8 @@
     <string name="restore_result">"Последнее автоприменение"</string>
     <string name="offline_no_ims">"Нет данных IMS. Сначала откройте приложение с Wi-Fi."</string>
     <string name="update_release_notes">"Что нового"</string>
-    <string name="update_no_wifi">"Подключитесь к Wi-Fi для проверки обновлений."</string>
+    <string name="update_no_network">"Проверьте подключение к интернету."</string>
+    <string name="update_manual_hint">"Если есть обновление, оно скачается по Wi-Fi или через мобильный интернет."</string>
     <string name="update_withdrawn">"Релиз изменён или недоступен. Проверьте обновления снова."</string>
     <string name="update_attempt">"Последняя попытка"</string>
     <string name="update_success">"Успешная проверка"</string>

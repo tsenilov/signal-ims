@@ -384,7 +384,7 @@
     <string name="installer_file_and_signature_verified">"Праверка файла і подпісу"</string>
     <string name="installer_server_certificate_unverified_download_stopped">"Сертыфікат сервера не правераны. Спампоўка спынена."</string>
     <string name="installer_update_verification_failed_installation_stopped">"Абнаўленне не прайшло праверку. Усталяванне спынена."</string>
-    <string name="installer_github_unavailable">"Няма сувязі з GitHub Releases. Праверце Wi-Fi і паспрабуйце зноў."</string>
+    <string name="installer_github_unavailable">"Няма сувязі з GitHub Releases. Паспрабуйце яшчэ раз."</string>
     <string name="installer_update_failed_check_installation_permission_and">"Абнаўленне не атрымалася. Праверце дазвол на ўстаноўку і вольны прастору."</string>
     <string name="installer_android_is_already_installing_an_update">"Android ужо ўсталёўвае абнаўленне. Праверце паведамленні."</string>
     <string name="installer_preparing_update">"Падрыхтоўка абнаўлення..."</string>
@@ -414,7 +414,8 @@
     <string name="restore_result">"Апошняе аўтаматычнае аднаўленне"</string>
     <string name="offline_no_ims">"Няма даных IMS. Спачатку адкрыйце праграму з Wi-Fi."</string>
     <string name="update_release_notes">"Што новага"</string>
-    <string name="update_no_wifi">"Падключыцеся да Wi-Fi для праверкі абнаўленняў."</string>
+    <string name="update_no_network">"Праверце падключэнне да інтэрнэту."</string>
+    <string name="update_manual_hint">"Калі ёсць абнаўленне, яно спампуецца праз Wi-Fi або мабільны інтэрнэт."</string>
     <string name="update_withdrawn">"Версія змянілася або недаступная. Праверце яшчэ раз."</string>
     <string name="update_attempt">"Апошняя спроба"</string>
     <string name="update_success">"Паспяховая праверка"</string>

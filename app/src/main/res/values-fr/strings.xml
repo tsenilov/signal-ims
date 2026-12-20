@@ -384,7 +384,7 @@
     <string name="installer_file_and_signature_verified">"Fichier et signature vérifiés"</string>
     <string name="installer_server_certificate_unverified_download_stopped">"Certificat du serveur non vérifié. Téléchargement arrêté."</string>
     <string name="installer_update_verification_failed_installation_stopped">"Échec de la vérification de la mise à jour. Installation arrêtée."</string>
-    <string name="installer_github_unavailable">"GitHub Releases est inaccessible. Vérifiez le Wi-Fi et réessayez."</string>
+    <string name="installer_github_unavailable">"GitHub Releases est inaccessible. Réessayez."</string>
     <string name="installer_update_failed_check_installation_permission_and">"La mise à jour a échoué, vérifiez les autorisations d\'installation et l\'espace libre."</string>
     <string name="installer_android_is_already_installing_an_update">"Android est déjà en train d\'installer une mise à jour."</string>
     <string name="installer_preparing_update">"Je prépare une mise à jour..."</string>
@@ -414,7 +414,8 @@
     <string name="restore_result">"Dernière restauration automatique"</string>
     <string name="offline_no_ims">"Données IMS indisponibles. Ouvrez d’abord l’appli en Wi-Fi."</string>
     <string name="update_release_notes">"Nouveautés"</string>
-    <string name="update_no_wifi">"Connectez-vous au Wi-Fi pour rechercher des mises à jour."</string>
+    <string name="update_no_network">"Vérifiez votre connexion Internet."</string>
+    <string name="update_manual_hint">"Toute mise à jour disponible sera téléchargée via le Wi-Fi ou les données mobiles."</string>
     <string name="update_withdrawn">"La version a changé ou est indisponible. Relancez la recherche."</string>
     <string name="update_attempt">"Dernière tentative"</string>
     <string name="update_success">"Dernière vérification réussie"</string>

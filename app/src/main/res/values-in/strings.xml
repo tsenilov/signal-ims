@@ -384,7 +384,7 @@
     <string name="installer_file_and_signature_verified">"File dan tanda tangan diverifikasi"</string>
     <string name="installer_server_certificate_unverified_download_stopped">"Sertifikat server tidak terverifikasi. Unduhan dihentikan."</string>
     <string name="installer_update_verification_failed_installation_stopped">"Verifikasi pembaruan gagal. Instalasi dihentikan."</string>
-    <string name="installer_github_unavailable">"Tidak dapat mengakses GitHub Releases. Periksa Wi-Fi dan coba lagi."</string>
+    <string name="installer_github_unavailable">"Tidak dapat mengakses GitHub Releases. Coba lagi."</string>
     <string name="installer_update_failed_check_installation_permission_and">"Update gagal, periksa izin instalasi dan ruang kosong."</string>
     <string name="installer_android_is_already_installing_an_update">"Android sudah menginstal update."</string>
     <string name="installer_preparing_update">"Mempersiapkan update..."</string>
@@ -414,7 +414,8 @@
     <string name="restore_result">"Pemulihan otomatis terakhir"</string>
     <string name="offline_no_ims">"Data IMS tidak tersedia. Buka aplikasi dengan Wi-Fi terlebih dahulu."</string>
     <string name="update_release_notes">"Yang baru"</string>
-    <string name="update_no_wifi">"Hubungkan ke Wi-Fi untuk memeriksa pembaruan."</string>
+    <string name="update_no_network">"Periksa koneksi internet."</string>
+    <string name="update_manual_hint">"Jika pembaruan tersedia, unduhan akan dimulai melalui Wi-Fi atau data seluler."</string>
     <string name="update_withdrawn">"Rilis berubah atau tidak tersedia. Periksa lagi."</string>
     <string name="update_attempt">"Upaya terakhir"</string>
     <string name="update_success">"Pemeriksaan terakhir yang berhasil"</string>

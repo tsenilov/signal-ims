@@ -384,7 +384,7 @@
     <string name="installer_file_and_signature_verified">"Verificación del archivo y la firma"</string>
     <string name="installer_server_certificate_unverified_download_stopped">"No se verificó el certificado del servidor. Descarga detenida."</string>
     <string name="installer_update_verification_failed_installation_stopped">"No se pudo verificar la actualización. Instalación detenida."</string>
-    <string name="installer_github_unavailable">"No se puede acceder a GitHub Releases. Comprueba la red Wi-Fi e inténtalo de nuevo."</string>
+    <string name="installer_github_unavailable">"No se puede acceder a GitHub Releases. Inténtalo de nuevo."</string>
     <string name="installer_update_failed_check_installation_permission_and">"La actualización falló. Compruebe el permiso de instalación y el espacio libre."</string>
     <string name="installer_android_is_already_installing_an_update">"Android ya está instalando una actualización."</string>
     <string name="installer_preparing_update">"Preparando una actualización..."</string>
@@ -414,7 +414,8 @@
     <string name="restore_result">"Última restauración automática"</string>
     <string name="offline_no_ims">"Sin datos de IMS. Abre primero la aplicación con Wi-Fi."</string>
     <string name="update_release_notes">"Novedades"</string>
-    <string name="update_no_wifi">"Conéctate a Wi-Fi para buscar actualizaciones."</string>
+    <string name="update_no_network">"Comprueba la conexión a Internet."</string>
+    <string name="update_manual_hint">"Si hay una actualización, se descargará por Wi-Fi o datos móviles."</string>
     <string name="update_withdrawn">"La versión ha cambiado o no está disponible. Vuelve a comprobarlo."</string>
     <string name="update_attempt">"Último intento"</string>
     <string name="update_success">"Última comprobación correcta"</string>

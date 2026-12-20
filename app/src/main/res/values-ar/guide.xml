@@ -10,7 +10,7 @@
     <string name="nr_after_reset">"بعد التطبيق، تحقّق من أوضاع 5G التي أعاد المشغّل تفعيلها."</string>
     <string name="yandex_note">"وفقًا للبند 5.1.2 من شروط Yandex SIM بتاريخ 11 أكتوبر 2026، لا يقدّم المشغّل خدمة VoLTE أو المكالمات عبر Wi-Fi. لا تكفي إعدادات الهاتف وحدها لتفعيل هاتين الخدمتين."</string>
     <string name="yandex_terms">"شروط Yandex SIM"</string>
-    <string name="update_auto_info">"يتحقّق التطبيق من التحديثات عبر Wi-Fi وينزّل ملف APK. لا يبدأ التثبيت إلا عند الضغط على خيار التثبيت. إذا أوقفت التنزيل التلقائي، فيمكنك التحقّق يدويًا."</string>
+    <string name="update_auto_info">"يتطلب التنزيل التلقائي شبكة Wi-Fi غير محدودة. يمكنك التنزيل يدوياً باستخدام بيانات الجوّال. يبدأ التثبيت بعد موافقتك فقط."</string>
     <string name="nr_bars_same">"يستخدم ملف التعريف هذا المقياس بالفعل"</string>
     <string name="nr_icon_same">"يستخدم ملف التعريف قاعدة الرمز هذه بالفعل"</string>
     <string name="nr_bars_title">"أشرطة إشارة 5G"</string>

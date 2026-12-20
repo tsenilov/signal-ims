@@ -384,7 +384,7 @@
     <string name="installer_file_and_signature_verified">"Arquivo e assinatura verificados"</string>
     <string name="installer_server_certificate_unverified_download_stopped">"Certificado do servidor não verificado. Download interrompido."</string>
     <string name="installer_update_verification_failed_installation_stopped">"Falha ao verificar a atualização. Instalação interrompida."</string>
-    <string name="installer_github_unavailable">"Não foi possível acessar o GitHub Releases. Confira o Wi-Fi e tente de novo."</string>
+    <string name="installer_github_unavailable">"Não foi possível acessar o GitHub Releases. Tente novamente."</string>
     <string name="installer_update_failed_check_installation_permission_and">"A atualização falhou, verifique a permissão de instalação e espaço livre."</string>
     <string name="installer_android_is_already_installing_an_update">"O Android já está a instalar uma atualização."</string>
     <string name="installer_preparing_update">"Preparando uma atualização..."</string>
@@ -414,7 +414,8 @@
     <string name="restore_result">"Última restauração automática"</string>
     <string name="offline_no_ims">"Sem dados de IMS. Abra o app primeiro com Wi-Fi."</string>
     <string name="update_release_notes">"Novidades"</string>
-    <string name="update_no_wifi">"Conecte-se ao Wi-Fi para buscar atualizações."</string>
+    <string name="update_no_network">"Verifique sua conexão com a internet."</string>
+    <string name="update_manual_hint">"Se houver atualização, o download usará Wi-Fi ou dados móveis."</string>
     <string name="update_withdrawn">"A versão mudou ou está indisponível. Verifique novamente."</string>
     <string name="update_attempt">"Última tentativa"</string>
     <string name="update_success">"Última verificação bem-sucedida"</string>
