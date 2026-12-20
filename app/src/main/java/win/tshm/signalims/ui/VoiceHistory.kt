@@ -213,7 +213,8 @@ internal fun DetailPage(title: String, back: () -> Unit, action: @Composable () 
             IconButton(onClick = back, modifier = Modifier.testTag("detailBack")) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, localized(R.string.demo_back, "Назад"))
             }
-            Text(title, style = t.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+            Text(title, style = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f)
+                t.titleMedium else t.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
             action()
         }
         Column(Modifier.weight(1f).fillMaxWidth().testTag("detailBody").verticalScroll(rememberScrollState())

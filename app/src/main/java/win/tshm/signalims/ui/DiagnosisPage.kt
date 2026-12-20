@@ -3,6 +3,8 @@ package win.tshm.signalims.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import android.content.ClipData
@@ -68,7 +70,7 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             loading = true
             result = null
-            result = kotlinx.coroutines.withTimeoutOrNull(12_000) { controller.diagnose(id, online) }
+            result = kotlinx.coroutines.withTimeoutOrNull(12_000) { controller.diagnose(id, online, allowRecent = attempt == 0) }
             loading = false
         }
     }
@@ -90,8 +92,8 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
 internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
                              back: () -> Unit, refresh: () -> Unit) {
     DetailPage(title, back, action = {
-        if (!loading) TextButton(onClick = refresh, modifier = Modifier.testTag("repeatCheck")) {
-            Text(localized(R.string.refresh, "Обновить"))
+        IconButton(onClick = refresh, enabled = !loading, modifier = Modifier.testTag("repeatCheck")) {
+            Icon(Icons.Rounded.Refresh, localized(R.string.refresh, "Обновить"))
         }
     }) {
         if (loading) {
@@ -147,7 +149,8 @@ private fun DiagnosisResults(name: String, report: Diagnosis) {
                     copied = runCatching { requireNotNull(clipboard).setPrimaryClip(clip) }.isSuccess
                 }, modifier = Modifier.fillMaxWidth().testTag("copySupport")) {
                     Text(if (copied) localized(R.string.copied_ims, "Скопировано")
-                        else localized(R.string.copy_ims, "Скопировать обращение оператору"))
+                        else localized(R.string.copy_ims, "Скопировать обращение оператору"),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             } else if (advice != null) Text(advice, style = t.bodyMedium)
         }

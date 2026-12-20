@@ -167,6 +167,7 @@ internal fun MySims(
     val context = LocalContext.current
     val control by controller.state.collectAsStateWithLifecycle()
     val refresh by rememberUpdatedState(onRefresh)
+    var reattach by remember { mutableStateOf(false) }
     var refreshedAt by remember { mutableStateOf<Long?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var visible by remember(lifecycle) { mutableStateOf(false) }
@@ -187,6 +188,7 @@ internal fun MySims(
                 }
                 Lifecycle.Event.ON_STOP -> {
                     visible = false
+                    reattach = true
                     controller.stopObserving()
                 }
                 Lifecycle.Event.ON_RESUME -> {
@@ -391,7 +393,8 @@ internal fun MySims(
                 wifi = WifiPhase.CHECKING
                 delay(1200)
                 controller.wifiReturned()
-            } else if (refreshedAt != foregroundSince) refresh(false)
+            } else if (refreshedAt != foregroundSince) refresh(reattach)
+            reattach = false
             refreshedAt = foregroundSince
             if (controller.wifiPowerOff) return@collectLatest
             session?.network(WifiPhase.ONLINE, monotonicMs())

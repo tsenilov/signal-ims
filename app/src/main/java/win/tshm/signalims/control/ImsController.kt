@@ -129,8 +129,18 @@ internal fun LineState.guardVoice(id: Identity, previous: LineState?, latest: Li
             voiceElapsed = previous?.voiceElapsed ?: 0L)
     else this
 
-// A healthy callback stream already supplies voice evidence. Keep only a few
-// fallback reads for a lost callback, and the full schedule on other devices.
+// Do not open a second connection when the session already read the same
+// SIM. A newer callback, missing switches or a manual refresh invalidates reuse.
+internal fun LineState.recentDiagnosis(id: Identity, event: LiveIms?, now: Long, allowed: Int?): Diagnosis? {
+    if (slot != id.slot || registered == null || checkedAt == null || allowed == null ||
+        volte == null || vowifi == null || pending || profilePending || blocked != null ||
+        voiceOrder <= 0L || now - voiceElapsed !in 0L..15_000L ||
+        (event?.identity == id && event.order > voiceOrder)) return null
+    return Diagnosis(allowed, volte, vowifi, Snapshot(volte, vowifi, registered, lteVoice, wifiVoice, nrVoice),
+        autoRestore, autoPaused, checkedAt, voiceOrder, network = if (registered) NetworkFindings()
+            else findings.forCalls(allowed and Settings(volte, vowifi).bits))
+}
+
 internal fun LiveIms?.hasVoiceFor(id: Identity, line: LineState) =
     this != null && identity == id && registered == true && voice == true &&
         bearer == Bearer.CELL && (order >= line.voiceOrder ||
@@ -308,13 +318,18 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
 
     // One foreground request on the selected line. Never initiate pairing,
     // modify the profile or replace editor state with a diagnostic result.
-    internal suspend fun diagnose(id: Identity, online: Boolean): Diagnosis? = withContext(Dispatchers.IO) {
+    internal suspend fun diagnose(id: Identity, online: Boolean, allowRecent: Boolean = false): Diagnosis? = withContext(Dispatchers.IO) {
         try {
             radioLock.withLock {
                 if (!id.stillActive { app.activeLines() }) return@withLock null
                 val state = data.value
                 val port = state.connectPort?.takeIf { online && !wifiPowerOff && state.connected &&
                     !state.busy && state.watching == null && identities[id.subId] == id }
+                if (allowRecent && port != null) {
+                    val recent = state.lines[id.subId]?.recentDiagnosis(id, ImsEvents.latest.value,
+                        monotonicMs(), app.voicePolicy(id.subId))
+                    if (recent != null && id.stillActive { app.activeLines() }) return@withLock recent
+                }
                 val start = VoiceStamp()
                 var hints = NetworkFindings()
                 val live = try {
@@ -358,7 +373,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                         else NetworkFindings()).also { report ->
                     val row = state.lines[id.subId]
                     if (issue == null && voice?.registered != null && row?.slot == id.slot &&
-                        row.voiceOrder <= report.order && matches(id)) {
+                        row.volte == live?.volte && row.vowifi == live?.vowifi && row.voiceOrder <= report.order && matches(id)) {
                         val updated = row.copy(findings = report.network, registered = voice.registered,
                             lteVoice = voice.lteVoice, wifiVoice = voice.wifiVoice, nrVoice = voice.nrVoice,
                             voiceOrder = report.order, checkedAt = report.at, voiceElapsed = start.elapsed)

@@ -90,4 +90,30 @@ class NetworkFindingsTest {
         assertFalse(line.offline(null).findings.any)
         assertFalse(line.withReadback(Snapshot.parse("SIGNAL2 111010"), null, true, 3).findings.any)
     }
+
+    @Test fun recentSessionIsReusableOnlyForTheRightSimAndOrder() {
+        val row = LineState(0, true, true, false, checkedAt = 2000, voiceElapsed = 100L,
+            voiceOrder = 8, findings = failed.network)
+        val fresh = requireNotNull(row.recentDiagnosis(first, null, 15_100L, 3))
+        assertEquals(failed.network, fresh.network)
+        assertEquals(2000L, fresh.at)
+        assertNull(row.recentDiagnosis(second, null, 200, 3))
+        assertNull(row.recentDiagnosis(first, null, 15_101L, 3))
+        assertNull(row.recentDiagnosis(first, LiveIms(first, true, Bearer.WIFI, true, 2500L, 9), 120, 3))
+        assertNull(row.copy(blocked = NO_WIFI).recentDiagnosis(first, null, 130, 3))
+    }
+
+    @Test fun stoppingTheScreenInvalidatesTheSelectedSubscription() {
+        ImsEvents.start()
+        try {
+            ImsEvents.select(first)
+            assertTrue(ImsEvents.selected(first))
+            ImsEvents.select(second)
+            assertFalse(ImsEvents.selected(first))
+            assertTrue(ImsEvents.selected(second))
+        } finally { ImsEvents.stop() }
+        assertFalse(ImsEvents.accepts(second))
+        assertFalse(ImsEvents.selected(second))
+        assertNull(ImsEvents.latest.value)
+    }
 }

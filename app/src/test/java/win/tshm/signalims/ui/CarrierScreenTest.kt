@@ -117,6 +117,7 @@ class CarrierScreenTest {
     fun englishCalls() = render("english", false, false, 1f)
 
     @Test fun partialDiagnosisLargeText() = render("diagnosisLarge", false, true, 1.4f, 340)
+    @Test fun rejectedProfileOffersDetailsWithoutRestart() = render("rejected", false, false, 1f)
     @Test fun dualFailureAtLargeText() = render("diagnosisFailure", false, false, 1.25f, 360)
     @Test fun oneTapDiagnosisResults() = render("diagnosis", false, false, 1f)
     @Test fun diagnosticsGroupsAndBackNavigation() = render("tools", false, false, 1f)
@@ -223,11 +224,14 @@ class CarrierScreenTest {
                 profileSaved = true, profilePending = true, profileMissing = true,
                 initialCalls = Settings(true,false), nextCode = 3)
             val line = when (name) {
+                "rejected" -> sample.copy(registered = false, vowifi = true, availableVoice = 3,
+                    profileCode = Plan.session(quickMask).code, profileSaved = true, autoRestore = true,
+                    checkedAt = 1736158544000L, findings = NetworkFindings(true, true, 1736158544000L, 1736158444000L))
                 "cell", "registered" -> initialLine.offline(OfflineReading(checkNotNull(sim.identity),
                     Snapshot.parse(if (name == "cell") "SIGNAL2 111100" else "SIGNAL1 111??"), 1736158540000L))
                 else -> initialLine
             }
-            if (!external && !active) assertTrue(line.quickApply(line.initialSelection()))
+            if (!external && !active && name != "rejected") assertTrue(line.quickApply(line.initialSelection()))
             val shown = androidx.compose.runtime.mutableStateOf(line)
             val changing = androidx.compose.runtime.mutableStateOf(checking)
             val reconnecting = androidx.compose.runtime.mutableStateOf(false)
@@ -322,6 +326,12 @@ class CarrierScreenTest {
                 settle()
                 assertNull(tag("readOnly"))
                 assertEquals(top, firstRow(), 0.1f)
+            }
+            if (name == "rejected") {
+                val words = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+                assertTrue("Подробнее" in words)
+                assertFalse("Перезапустить IMS" in words)
+                assertTrue(words.any { "Нет свежих данных" in it })
             }
             if (active || external) assertNull(tag("actions"))
             if (active) {
