@@ -4,23 +4,36 @@
 
 <h3 align="center">Which calling services are available on each SIM?</h3>
 
-<p align="center">Check IMS registration and manage VoLTE, VoWiFi, VoNR and 5G on Android.<br>No root or Shizuku required.</p>
+<p align="center">Check IMS registration, configure VoLTE and VoWiFi, choose 5G modes and save presets.<br>Android 12+　·　No root required　·　13 languages</p>
 
-<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download 0.11.12</strong></a>　·　Android 12+　·　13 languages　·　<a href="#build">Build from source</a></p>
-
-<p align="center">Tested on Google Pixel 11 Pro XL and Google Pixel 10 Pro XL.</p>
+<p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Download APK</strong></a>　·　<a href="#get-started">Get started</a>　·　<a href="docs/compatibility.md">Compatibility</a>　·　<a href="#build">Build</a></p>
 
 <p align="center">
-  <img src="docs/media/wifi-en.png" width="31%" alt="Wi-Fi calling available with the VoWiFi row highlighted">
-  &nbsp;
-  <img src="docs/media/lte-en.png" width="31%" alt="Wi-Fi off. Android confirms voice over LTE and editing is locked">
-  &nbsp;
-  <img src="docs/media/tour-en.gif" width="31%" alt="Animated walkthrough of handover, changing a setting and discarding the edit">
+  <img src="docs/media/wifi-en.png" width="31%" alt="SIM 1 · Voice over Wi-Fi">
+  <img src="docs/media/tour-en.gif" width="31%" alt="A tour of diagnostics, presets and 5G settings">
+  <img src="docs/media/lte-en.png" width="31%" alt="SIM 2 · Voice over 4G">
 </p>
 
-<p align="center"><a href="docs/media/tour-en.mp4">Watch the 13-second screencast · MP4</a>　·　<a href="docs/media/wifi-en.png">Wi-Fi</a>　·　<a href="docs/media/lte-en.png">LTE</a></p>
+<p align="center"><a href="docs/media/tour-en.mp4">Video tour · MP4 · 21 seconds</a></p>
 
-*The screenshots and video use a simulated SIM. The current interface may look different.*
+<details>
+<summary>6 more views · Diagnostics, preferences, presets, 5G and icons</summary>
+
+<p align="center">
+  <img src="docs/media/diagnosis-en.png" width="31%" alt="IMS service availability">
+  <img src="docs/media/priorities-en.png" width="31%" alt="Home and roaming preferences">
+  <img src="docs/media/presets-en.png" width="31%" alt="My presets">
+</p>
+
+<p align="center">
+  <img src="docs/media/5g-en.png" width="31%" alt="Carrier default 5G mode">
+  <img src="docs/media/selected-en.png" width="31%" alt="NSA + SA selection before applying">
+  <img src="docs/media/display-en.png" width="31%" alt="Icons and labels">
+</p>
+
+</details>
+
+*Version 0.11.12 with simulated data for two SIMs. The tour includes full screens and selected sections.*
 
 ## Get started
 
@@ -37,14 +50,14 @@ To explore the controls without changing your phone, open **⋮ → About → De
 ## Per-SIM settings
 
 - **My presets** at the bottom of the screen saves up to 12 selections on this phone. Loading replaces the draft. Review the switches and tap **Apply** to make changes. Automatic restore is configured separately.
-- **Run diagnostics → IMS now** shows whether IMS uses another SIM’s data and whether Android reports video calls and SMS over IMS as available. Unknown means there is no confirmation. The app does not send SMS or place calls.
+- **Run diagnostics → IMS now** shows whether IMS uses another SIM’s data and whether Android reports video calls and SMS over IMS as available. An unknown result means the app has no confirmation. This can happen even when Wi-Fi calling is available. The app does not send SMS or place calls.
 - **Run diagnostics → Call preference** shows the home and roaming preferences. Tap **Choose in Android**, check the SIM and select a priority if allowed by your carrier. Return and tap **Check again**.
 - **Connection and diagnostics → Carrier guide** includes offline notes for 12 carriers in eight countries. Links open on request. Only your carrier can confirm service on your line. [Sources and notes in Russian](docs/carrier-directory.ru.md).
 - **Display** lets you choose the LTE+ icon policy and Wi-Fi calling label. Both affect appearance only. Tap ⓘ for help with each setting.
 
 ## 5G and video calls
 
-[View the 5G controls in the Russian interface](docs/media/5g-ru.png)
+[View the 5G controls](docs/media/5g-en.png)
 
 Under **5G network**, choose **Carrier default** to let your carrier select the modes. The other options below are off by default.
 
@@ -73,7 +86,7 @@ If registration fails, tap **Show network codes**. **Copy message for carrier** 
 
 Tap the **IMS card** to see the last ten switches for this SIM. While open, the app can follow the switch from Wi-Fi to LTE if Android keeps sending events. History is available offline. Where both measurements are available, the chart separates Wi-Fi connection time from the wait for voice service.
 
-**Returning to the app.** When you go to the home screen and leave the display on, signal-ims may keep existing IMS listeners for up to 20 seconds. During this pause it opens no new ADB connection and records no history. A quick return may avoid another connection. An IMS event during the pause triggers a fresh check on return. The app verifies the current settings before making changes.
+**Returning to the app.** When you go to the home screen and leave the display on, signal-ims may keep existing IMS listeners for up to 20 seconds. During this pause it opens no new ADB connection and records no history. Even a quick return can require a new connection and trigger another system debugging notification. An IMS event during the pause triggers a fresh check on return. The app verifies the current settings before making changes.
 
 ## Recovery and privacy
 
@@ -100,6 +113,4 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. A local build
 
 **Contributing a test report?** Include the Android version, the steps you took and the status shown. Remove phone numbers, subscriber IDs, pairing codes and network details. Never attach a raw device dump.
 
-[How IMS is observed](app/src/main/java/win/tshm/signalims/control/LiveIms.kt) · [Boot restore](app/src/main/java/win/tshm/signalims/control/BootRestore.kt) · [Carrier artwork sources](CARRIERS.md)
-
-signal-ims is an independent project inspired by [Pixel IMS](https://github.com/TakaiSaisei/pixel_ims). Carrier marks belong to their respective owners.
+[How IMS is observed](app/src/main/java/win/tshm/signalims/control/LiveIms.kt) · [Boot restore](app/src/main/java/win/tshm/signalims/control/BootRestore.kt) · [Sources and credits](docs/compatibility.md)
