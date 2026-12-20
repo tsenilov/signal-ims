@@ -473,6 +473,9 @@ class CarrierScreenTest {
                 assertTrue(optional.all { toggle(it).config[SemanticsProperties.ToggleableState] ==
                     androidx.compose.ui.state.ToggleableState.Off })
                 assertTrue(checkNotNull(tag("nrModes")).boundsInRoot.height >= 200f)
+                click(checkNotNull(tag("info-" + Option.NR_SA.title)))
+                assertEquals(listOf("carrier"), selected())
+                assertNull(tag("actions"))
             }
             if (name == "restore") {
                 assertTrue(checkNotNull(tag("options")).config[SemanticsActions.ScrollBy].action!!.invoke(0f,2300f))

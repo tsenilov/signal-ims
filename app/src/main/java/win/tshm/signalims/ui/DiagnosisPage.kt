@@ -209,28 +209,29 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
         false -> localized(R.string.policy_off, "Выкл.")
         null -> unknown
     }
-    @Composable fun item(label: String, value: String) {
-        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    @Composable fun item(label: String, value: String, help: String) {
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1.5f), style = t.bodyLarge)
             Text(value, Modifier.weight(1f), style = t.titleSmall,
                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
                 color = if (value == unknown) c.onSurfaceVariant else c.primary)
+            HelpButton(label, help)
         }
     }
     SettingsGroup(localized(R.string.profile_sim, "Профиль SIM")) {
-        item("VoLTE", flag(report.allowed?.let { it and 1 != 0 }))
+        item("VoLTE", flag(report.allowed?.let { it and 1 != 0 }), Option.LTE.explanation)
         HorizontalDivider(color = c.outlineVariant)
-        item("VoWiFi", flag(report.allowed?.let { it and 2 != 0 }))
+        item("VoWiFi", flag(report.allowed?.let { it and 2 != 0 }), Option.WIFI.explanation)
     }
     SettingsGroup(localized(R.string.editor_android_sim_settings, "Настройки SIM в Android")) {
-        item("VoLTE", flag(report.volte))
+        item("VoLTE", flag(report.volte), Option.LTE.explanation + "\n\n" + IMS_HELP)
         HorizontalDivider(color = c.outlineVariant)
-        item("VoWiFi", flag(report.vowifi))
+        item("VoWiFi", flag(report.vowifi), Option.WIFI.explanation + "\n\n" + IMS_HELP)
     }
     NrPolicyGroup(report.nrMode ?: nr)
     SettingsGroup(localized(R.string.boot_after_restart, "После перезагрузки")) {
-        item(localized(R.string.restore_apply_automatically, "Применять автоматически"), flag(report.restore))
+        item(localized(R.string.restore_apply_automatically, "Применять автоматически"), flag(report.restore), AUTO_HELP)
     }
 }
 

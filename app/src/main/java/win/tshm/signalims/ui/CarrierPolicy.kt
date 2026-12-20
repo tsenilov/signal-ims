@@ -66,7 +66,9 @@ private fun observedDisplay(option: Option, value: (String) -> Any?): Boolean? {
 
 private fun Option.readKey() = if (this == Option.ROAM) "carrier_default_wfc_ims_roaming_enabled_bool" else keys.first()
 
-internal fun observedOptions(value: (String) -> Any?): Map<Option, String> = Option.entries.associateWith { option ->
+internal fun observedOptions(value: (String) -> Any?) = readOptions(null, value)
+
+private fun readOptions(matches: MutableSet<Option>?, value: (String) -> Any?): Map<Option, String> = Option.entries.associateWith { option ->
     val actual = when (option) {
         Option.NR_BOTH, Option.NR_NSA, Option.NR_SA -> {
             val mode = nrPolicy(value(option.readKey()) as? IntArray)
@@ -81,7 +83,10 @@ internal fun observedOptions(value: (String) -> Any?): Map<Option, String> = Opt
         // The effective configuration can differ from our template and still
         // display 5G+ or use valid thresholds. This is a comparison, not a switch.
         Option.NR_PLUS, Option.NR_SIGNAL -> return@associateWith when (observedDisplay(option, value)) {
-            true -> localized(R.string.network_display_match, "Как в signal-ims")
+            true -> {
+                matches?.add(option)
+                localized(R.string.network_display_match, "Как в signal-ims")
+            }
             false -> localized(R.string.network_display_other, "Другие значения")
             null -> localized(R.string.editor_unknown, "Нет данных")
         }
@@ -108,10 +113,9 @@ internal fun readSummary(context: Context, subId: Int, slot: Int, carrier: Strin
                          mcc: String?, country: String?): SimSummary {
     val config = context.appliedConfig(subId, *visibleKeys)
     val profile = profileFlags(config != null) { key -> config?.get(key) as? Boolean }
-    return SimSummary(subId, slot, carrier, embedded, profile, observedOptions { config?.get(it) },
+    val matching = mutableSetOf<Option>()
+    return SimSummary(subId, slot, carrier, embedded, profile, readOptions(matching) { config?.get(it) },
         identifyOperator(carrier, mcc, country),
         nr = nrPolicy(config?.getIntArray(CarrierConfigManager.KEY_CARRIER_NR_AVAILABILITIES_INT_ARRAY)),
-        matchingDisplay = displayPolicies.keys.filterTo(mutableSetOf()) { option ->
-            observedDisplay(option) { config?.get(it) } == true
-        })
+        matchingDisplay = matching)
 }
