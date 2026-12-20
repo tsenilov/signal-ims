@@ -8,6 +8,8 @@
 
 <p align="center"><a href="https://github.com/tsenilov/signal-ims/releases/latest"><strong>Скачать 0.11.9</strong></a>　·　Android 12+　·　13 языков　·　<a href="#сборка">Сборка из исходников</a></p>
 
+<p align="center">Приложение протестировано на Google Pixel 11 Pro XL и Google Pixel 10 Pro XL.</p>
+
 <p align="center">
   <img src="docs/media/wifi-ru.png" width="31%" alt="Звонки по Wi-Fi доступны, строка VoWiFi выделена">
   &nbsp;
