@@ -458,4 +458,6 @@
     <string name="update_resume_help">"Android ужо ўсталёўвае абнаўленне. Праверце апавяшчэнні. Калі пацвердзіць не атрымліваецца, скасуйце ўсталяванне і паўтарыце спробу."</string>
     <string name="update_cannot_confirm">"Не ўдалося праверыць усталяванне. Абнавіце стан."</string>
     <string name="update_cancel_install">"Скасаваць усталяванне"</string>
+    <string name="version_installed">Усталявана версія · %1$s</string>
+    <string name="version_downloaded">Версія %1$s спампавана і чакае ўсталявання</string>
 </resources>

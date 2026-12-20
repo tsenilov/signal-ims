@@ -50,9 +50,9 @@ To explore the controls without changing your phone, open **⋮ → About → De
 ## Per-SIM settings
 
 - **My presets** at the bottom of the screen saves up to 12 selections on this phone. Loading replaces the draft. Review the switches and tap **Apply** to make changes. Automatic restore is configured separately.
-- **Run diagnostics → IMS now** shows whether IMS uses another SIM’s data and whether Android reports video calls and SMS over IMS as available. An unknown result means the app has no confirmation. When a single voice network is confirmed, the app also checks SMS and video availability in the same session. The app does not send SMS or place calls.
-- **Run diagnostics → Call preference** shows the home and roaming preferences. Tap **Choose in Android**, check the SIM and select a priority if allowed by your carrier. Return and tap **Check again**.
-- **Connection and diagnostics → Carrier guide** has 38 entries across eight countries. For all 30 Russian brands with logos, diagnostics separate advertised services, explicit exclusions and missing evidence from live Android readings. Links open on request. Only your carrier can confirm service on your line. [Sources and notes in Russian](docs/carrier-directory.ru.md).
+- **Run diagnostics → IMS** shows whether IMS uses another SIM’s data and whether Android reports video calls and SMS over IMS as available. An unknown result means the app has no confirmation. When a single voice network is confirmed, the app also checks SMS and video availability in the same session. The app does not send SMS or place calls.
+- **Run diagnostics → Call preference** shows the home and roaming preferences. Tap **Choose in Android**, check the SIM and select a priority if allowed by your carrier. Return and tap the refresh icon.
+- **Connection and diagnostics → Carrier guide** has 38 entries across eight countries. For all 30 Russian brands with logos, diagnostics separate advertised services, explicit exclusions and missing evidence from live Android readings. Search offline by country, carrier name or alias. Links open on request. Only your carrier can confirm service on your line. [Sources and notes in Russian](docs/carrier-directory.ru.md).
 - **Display** lets you choose the LTE+ icon policy and Wi-Fi calling label. Both affect appearance only. Tap ⓘ for help with each setting.
 
 ## 5G and video calls
@@ -74,7 +74,7 @@ Restricting 5G to one mode may reduce availability. These options cannot add fre
 
 ## Diagnostics and history
 
-Tap **Run diagnostics** below the IMS card to check the selected SIM profile, Android calling switches, IMS registration and automatic restore without changing settings. Check the timestamp on the result. Tap **Check again** for a fresh reading.
+Tap **Run diagnostics** below the IMS card to check the selected SIM profile, Android calling switches, IMS registration and automatic restore without changing settings. Check the timestamp on the result. Tap the refresh icon at the top right for a fresh reading.
 
 | What you see | What to check |
 | --- | --- |
@@ -86,11 +86,13 @@ If registration fails, tap **Show network codes**. **Copy message for carrier** 
 
 Tap the **IMS card** to see the last ten switches for this SIM. While open, the app can follow the switch from Wi-Fi to LTE if Android keeps sending events. History is available offline. Where both measurements are available, the chart separates Wi-Fi connection time from the wait for voice service.
 
-**Returning to the app.** When you go to the home screen and leave the display on, signal-ims may keep existing IMS listeners for up to 20 seconds. During this pause it opens no new ADB connection and records no history. Even a quick return can require a new connection and trigger another system debugging notification. A change to registration or services triggers a fresh check on return. An identical event alone does not require a new connection. The app verifies the current settings before making changes.
+**Returning to the app.** If the display stays on, signal-ims may keep existing IMS listeners for up to 20 seconds after you go home. During this pause it does not record history or poll the phone. When you return within 30 seconds, the app checks the Wi-Fi network, active SIMs and voice policies. If a SIM has no new Android event, it can show the previous reading with its original time. A network or profile change, expired data or a manual check can require an ADB connection and a system notification.
+
+**Reading times.** Results are marked as previous after two minutes. After ten minutes the status is hidden until new data arrives. A registration event can update the voice status independently of your calling switches. In that case the time of the settings check is shown separately. Tap the refresh icon in diagnostics to run a full check.
 
 ## Recovery and privacy
 
-- **After restart.** With **Apply automatically** enabled, Android schedules a limited number of restore attempts after the first unlock. Reapplying a profile requires Wi-Fi and paired wireless debugging. Check **After restart** on each SIM even if notifications are off. After an IMS restart, the app waits 30 seconds before checking both SIMs together. A profile can be restored even if the network does not register IMS.
+- **After restart.** With **Apply automatically** enabled, Android schedules a limited number of restore attempts after the first unlock. Reapplying a profile requires Wi-Fi and paired wireless debugging. Check **After restart** on each SIM even if notifications are off. When no IMS restart is needed, the app checks the result over the existing connection. After an IMS restart, it waits 30 seconds before checking both SIMs together. A profile can be restored even if the network does not register IMS.
 - **Before uninstalling or clearing app data**, open **Connection and diagnostics** for each modified SIM. Tap **Restore carrier settings** or **Restore call settings** and check the result while debugging is still available.
 - **To revoke access**, forget the pairing in Android and turn off wireless debugging. It gives the app elevated shell access. Disabling it also prevents the app from reapplying a profile after restart.
 - **Privacy.** The app discovers debugging services on the local network and connects to this phone. It stores the pairing identity, history and recovery data on the device. It includes no analytics SDK. HTTPS requests to GitHub carry no SIM details or pairing credentials.

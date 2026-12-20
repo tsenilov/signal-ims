@@ -1,0 +1,6 @@
+<resources>
+    <string name="directory_search">देश या ऑपरेटर</string>
+    <string name="directory_clear">खोज मिटाएँ</string>
+    <string name="directory_no_match">कोई ऑपरेटर नहीं मिला</string>
+    <string name="diagnosis_settings_time">सेटिंग की पिछली जाँच</string>
+</resources>

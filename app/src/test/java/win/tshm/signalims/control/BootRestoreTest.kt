@@ -22,6 +22,28 @@ internal class BootRestoreTest {
     private val live = Snapshot.parse("SIGNAL1 11110")
     private val current = { _: Identity, _: BootRecovery.Outcome -> ReadbackLine.CURRENT }
 
+    @Test fun stableLinesUseTheExistingConnectionAndOnlyIncompleteLinesNeedAnotherPass() {
+        val stable = pending.mapValues { it.value.copy(restart = false) }
+        val messages = mutableMapOf<Identity, Notice>()
+        val reads = mutableListOf<Identity>()
+        val retry = initialReadback(stable, messages, current) { id ->
+            reads += id
+            if (id == first) live else null
+        }
+        assertEquals(lines, reads)
+        assertEquals(setOf(second), retry?.keys)
+        assertEquals(NoticeKind.RESTORED, messages[first]?.kind)
+        assertEquals(NoticeKind.READBACK_MISSING, messages[second]?.kind)
+        assertTrue(initialReadback(stable, messages, current) { live }!!.isEmpty())
+    }
+
+    @Test fun evenOneRestartDefersBothReadsUntilTheModemSettles() {
+        val mixed = pending + (first to outcome.copy(restart = false))
+        val messages = mutableMapOf<Identity, Notice>()
+        assertNull(initialReadback(mixed, messages, current) { error("premature read") })
+        assertTrue(messages.isEmpty())
+    }
+
     @Test fun startupWaitsThenSeparatesAnUnloadedSimAndNeverReplaysTheMarkedOne() {
         val app = RuntimeEnvironment.getApplication()
         val plan = BootPlan(app)
@@ -133,6 +155,118 @@ internal class BootRestoreTest {
         assertTrue(messages.values.all { it.kind == NoticeKind.READBACK_MISSING })
         assertThrows(CancellationException::class.java) {
             readBootPass(retry, messages, current) { consume -> consume { throw CancellationException() } }
+        }
+    }
+
+    @Test fun finalWaitOrFailureDropsRegistrationButPreservesSwitchEvidenceAndPeer() {
+        val app = RuntimeEnvironment.getApplication()
+        val plan = BootPlan(app)
+        val messages = lines.associateWith { outcome.notice(live) }
+        for (fail in listOf(false, true)) {
+            lines.forEach { plan.set(it, true); plan.mark(it, plan.boot()) }
+            plan.finish(plan.boot(), messages, emptySet()) { id ->
+                if (id == second) ReadbackLine.CURRENT
+                else if (fail) error("subscription service restarting")
+                else ReadbackLine.WAIT
+            }
+            val saved = BootPlan(app)
+            assertEquals(Notice(NoticeKind.RESTORED, live = Snapshot(true, true, null)), saved.lastFor(first)?.notice)
+            assertEquals(outcome.notice(live), saved.lastFor(second)?.notice)
+            assertEquals(listOf(
+                saved.lastFor(first)!!.notice.copy(slot = 1).render(),
+                saved.lastFor(second)!!.notice.copy(slot = 2).render()
+            ), saved.lastResult()?.lines())
+        }
+    }
+
+    @Test fun finalReplacementSuppressesErrorsAndLoadingForOldSim() {
+        val plan = BootPlan(RuntimeEnvironment.getApplication())
+        lines.forEach { plan.set(it, true) }
+        plan.mark(first, plan.boot())
+        val messages = mapOf(first to Notice(NoticeKind.CONFLICT), second to Notice(NoticeKind.LOADING))
+        plan.finish(plan.boot(), messages, emptySet()) { ReadbackLine.CHANGED }
+        assertEquals(NoticeKind.UNVERIFIED, plan.lastFor(first)?.notice?.kind)
+        assertNull(plan.lastFor(second))
+        assertNull(plan.lastResult())
+    }
+
+    @Test fun cancellationWhileValidatingSecondSimCannotPublishHalfAReport() {
+        val plan = BootPlan(RuntimeEnvironment.getApplication())
+        lines.forEach { plan.set(it, true); plan.mark(it, plan.boot()) }
+        assertThrows(CancellationException::class.java) {
+            plan.finish(plan.boot(), lines.associateWith { outcome.notice(live) }, emptySet()) { id ->
+                if (id == second) throw CancellationException()
+                ReadbackLine.CURRENT
+            }
+        }
+        lines.forEach { assertEquals(NoticeKind.UNVERIFIED, plan.lastFor(it)?.notice?.kind) }
+        assertNull(plan.lastResult())
+    }
+
+    @Test fun manualReenrollmentInvalidatesTheOldWorkerEvenWithIdenticalJournals() {
+        val plan = BootPlan(RuntimeEnvironment.getApplication())
+        val generation = plan.boot()
+        plan.set(first, true)
+        plan.mark(first, generation)
+        assertTrue(plan.ownsAttempt(first, generation))
+        plan.set(first, false)
+        plan.set(first, true)
+        assertFalse(plan.ownsAttempt(first, generation))
+        assertTrue(plan.due(generation).isEmpty())
+    }
+
+    @Test fun statusFailureDoesNotPreventTheOtherSimFromBeingRead() {
+        val messages = mutableMapOf<Identity, Notice>()
+        val retry = readBootPass(pending, messages, { id, _ ->
+            if (id == first) error("binder unavailable")
+            ReadbackLine.CURRENT
+        }) { consume -> consume { id -> assertEquals(second, id); live } }
+        assertEquals(setOf(first), retry.keys)
+        assertEquals(NoticeKind.READBACK_MISSING, messages[first]?.kind)
+        assertEquals(outcome.notice(live), messages[second])
+        assertThrows(CancellationException::class.java) {
+            readBootPass(retry, messages, { _, _ -> throw CancellationException() }) { fail() }
+        }
+    }
+
+    @Test fun replacementDuringConnectionSkipsOnlyThatReader() {
+        val messages = mutableMapOf<Identity, Notice>()
+        var active = lines
+        val retry = readBootPass(pending, messages, { id, _ -> id.readbackLine(active, true) }) { consume ->
+            active = listOf(first.copy(subId = 99), second)
+            consume { id -> assertEquals(second, id); live }
+        }
+        assertEquals(mapOf(second to outcome.notice(live)), messages)
+        assertTrue(retry.isEmpty())
+    }
+
+    @Test fun ambiguousIdentitiesAndUnavailableConfigNeverEnterTheReadyBatch() {
+        val due = lines.map { it.fileName }.toSet()
+        for (other in listOf(first.copy(subId = 99), first.copy(slot = 2))) {
+            val active = lines + other
+            assertEquals(ReadbackLine.CHANGED, first.readbackLine(active, true))
+            assertNull(bootBatch(due, active, false) { true })
+            val batch = requireNotNull(bootBatch(due, active, true) { true })
+            assertEquals(setOf(first.fileName), batch.missing)
+            assertEquals(listOf(second), batch.ready)
+        }
+        val batch = requireNotNull(bootBatch(due, lines, true) { if (it == first) error("no config") else true })
+        assertEquals(setOf(first), batch.waiting.keys)
+        assertEquals(listOf(second), batch.ready)
+    }
+
+    @Test fun closeFailureCannotTriggerASecondWriteOrDiscardCompletedWork() {
+        var attempts = 0
+        withBootSession<Unit>({ run -> run(Unit); error("close") }) { attempts++ }
+        assertEquals(1, attempts)
+        assertThrows(IllegalStateException::class.java) {
+            withBootSession<Unit>({ error("open") }) { fail() }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            withBootSession<Unit>({ it(Unit) }) { error("mark") }
+        }
+        assertThrows(CancellationException::class.java) {
+            withBootSession<Unit>({ run -> run(Unit); throw CancellationException() }) {}
         }
     }
 }

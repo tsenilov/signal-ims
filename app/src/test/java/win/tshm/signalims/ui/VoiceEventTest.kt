@@ -10,6 +10,31 @@ class VoiceEventTest {
     private val event = LiveIms(id, true, Bearer.WIFI, true, 46000L, 2L)
     private val wifi = OfflineReading(id, event.snapshot(0), event.observedAt, event.order)
 
+    @Test fun aLongOpenMainScreenStopsClaimingAnOldRouteWithoutChangingTheEditor() {
+        assertSame(line, line.forDisplay(121_000L))
+        val historical = line.forDisplay(121_001L)
+        assertTrue(historical.previousOnly)
+        assertEquals(0, historical.activeVoiceMask(false))
+        assertTrue(historical.registered == true)
+        assertEquals(line.editBasis(), historical.editBasis())
+        for (now in listOf(999L, 601_000L)) {
+            val hidden = line.forDisplay(now)
+            assertNull(hidden.registered)
+            assertEquals(0, hidden.voiceSnapshot().confirmedVoice)
+            assertEquals(line.editBasis(), hidden.editBasis())
+        }
+        assertTrue(line.withEvent(id, event, wifi).forDisplay(46_001L).activeVoiceMask(false) == 2)
+    }
+
+    @Test fun mobileCardWithoutDebuggingHasTheSameFreshnessLimits() {
+        val cell = event.copy(bearer = Bearer.CELL)
+        val sample = OfflineReading(id, cell.snapshot(13), cell.observedAt, cell.order)
+        val mobile = LineState(1, null, null, null).offline(sample)
+        assertEquals(1, mobile.forDisplay(sample.at + FRESH_MS).activeVoiceMask(false))
+        assertEquals(0, mobile.forDisplay(sample.at + FRESH_MS + 1L).activeVoiceMask(false))
+        assertNull(mobile.forDisplay(sample.at + CACHE_MS).registered)
+    }
+
     @Test fun diagnosisFollowsNewVoiceButNeverReadsDraftSwitches() {
         val report = Diagnosis(3, false, true, line.voiceSnapshot(), true, false, order = 1L)
         val changed = report.withVoice(id, line.withEvent(id, event, wifi))

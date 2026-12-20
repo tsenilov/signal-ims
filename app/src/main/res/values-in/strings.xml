@@ -458,4 +458,6 @@
     <string name="update_resume_help">"Android menangani pembaruan ini. Periksa notifikasi. Jika tidak bisa mengonfirmasi, batalkan penginstalan dan coba lagi."</string>
     <string name="update_cannot_confirm">"Tidak dapat memeriksa penginstalan. Muat ulang status."</string>
     <string name="update_cancel_install">"Batalkan penginstalan"</string>
+    <string name="version_installed">Versi terpasang · %1$s</string>
+    <string name="version_downloaded">Versi %1$s telah diunduh dan siap dipasang</string>
 </resources>

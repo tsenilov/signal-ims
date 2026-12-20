@@ -12,7 +12,7 @@ import androidx.compose.ui.Alignment
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -70,48 +70,92 @@ internal fun Diagnosis.withVoice(id: Identity, line: LineState?): Diagnosis {
             else NetworkFindings())
 }
 
+// A handover can deliver a validated mobile route without any settings
+// read. Do not copy the online switches, previous bearer or service flags.
+internal fun LineState.offlineDiagnosis(id: Identity): Diagnosis? {
+    if (slot != id.slot || !offlineLive || registered == null || checkedAt == null) return null
+    return Diagnosis(null, null, null, voiceSnapshot().copy(volte = null, vowifi = null), autoRestore, autoPaused,
+        at = checkedAt, order = voiceOrder, issue = DiagnosticIssue.OFFLINE,
+        offlineEventOrder = voiceOrder, previousOnly = previousOnly, settingsAt = 0L)
+}
+
+internal fun Diagnosis.canReplace(existing: Diagnosis?, rejectedOrder: Long): Boolean =
+    order > rejectedOrder && (existing == null || order > existing.order ||
+        (order == existing.order && settingsAt >= existing.settingsAt &&
+            (settingsAt > existing.settingsAt || previousOnly != existing.previousOnly ||
+                existing.voice?.registered == null && voice?.registered != null)))
+
 @Composable
 internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController, online: Boolean,
                           line: LineState?, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false, sim: SimSummary? = null, back: () -> Unit) {
     val owner = LocalLifecycleOwner.current
+    val control by controller.state.collectAsStateWithLifecycle()
     var attempt by remember(id, online, owner) { mutableIntStateOf(0) }
-    // Retain a previous read only within this SIM and network. A handover
-    // transitions through offline/checking and discards the previous route.
-    var result by remember(id, online, owner) {
-        mutableStateOf(if (online) controller.cachedDiagnosis(id) else null)
-    }
+    var opened by remember(id, owner) { mutableStateOf(false) }
+    var rejectedOrder by remember(id, owner) { mutableLongStateOf(-1L) }
+    var rejectedOfflineAt by remember(id, owner) { mutableLongStateOf(-1L) }
+    val latestLine by rememberUpdatedState(line)
+    fun recent() = if (online) controller.cachedDiagnosis(id, latestLine)?.takeIf { it.order > rejectedOrder }
+        else latestLine?.offlineDiagnosis(id)?.takeIf { it.at > rejectedOfflineAt }
+    var result by remember(id, online, owner) { mutableStateOf(recent()) }
     var loading by remember(id, online, owner, attempt) { mutableStateOf(attempt > 0 || result == null) }
-    LaunchedEffect(owner, id, online, attempt) {
-        // Refresh is an explicit one-shot request. Resuming the screen later
-        // must never replay it or show readings for a previously selected SIM.
-        var force = attempt > 0
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val allowRecent = !force
-            force = false
-            if (allowRecent) result = if (online) controller.cachedDiagnosis(id) else null
-            loading = !allowRecent || result == null
-            if (loading) {
-                result = kotlinx.coroutines.withTimeoutOrNull(12_000) {
-                    controller.diagnose(id, online, allowRecent = allowRecent)
-                }
-                loading = false
-            }
-        }
-    }
+    var expired by remember(id, online, owner, attempt) { mutableStateOf(false) }
     // A vendor shell may be blocked in socket I/O beyond the coroutine deadline.
-    var expired by remember(id, online, attempt, loading) { mutableStateOf(false) }
-    LaunchedEffect(id, online, attempt, loading) {
+    // Invalidate any superseded reading even if the request eventually returns.
+    fun reject() {
+        rejectedOrder = maxOf(rejectedOrder, result?.order ?: 0L,
+            controller.state.value.lines[id.subId]?.voiceOrder ?: 0L)
+        if (!online) rejectedOfflineAt = maxOf(rejectedOfflineAt, latestLine?.checkedAt ?: 0L)
+        result = null
+    }
+    LaunchedEffect(id, online, owner, attempt, loading) {
         if (loading) {
             kotlinx.coroutines.delay(12_000)
             expired = true
+            reject()
+            loading = false
         }
     }
-    LaunchedEffect(id, line?.voiceOrder, line?.registered, loading) {
-        if (!loading) result = result?.withVoice(id, line)
+    // Only opening diagnostics or explicitly pressing Refresh can request a
+    // read. A resume or handover may adopt a controller update, never replay it.
+    LaunchedEffect(owner, id, online, attempt) {
+        var request = !opened || attempt > 0
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (!request) {
+                result = recent()?.takeIf { !online || it.order >= (result?.order ?: 0L) }
+                    ?: result?.copy(previousOnly = true)
+                loading = false
+                return@repeatOnLifecycle
+            }
+            opened = true
+            request = false
+            if (attempt == 0) result = recent()
+            loading = attempt > 0 || result == null
+            if (loading) {
+                val report = kotlinx.coroutines.withTimeoutOrNull(12_000) {
+                    controller.diagnose(id, online, allowRecent = attempt == 0)
+                }
+                if (!expired) {
+                    if (report != null) result = report else reject()
+                    loading = false
+                }
+            }
+        }
+    }
+    // Resume verification may finish without changing the displayed line.
+    LaunchedEffect(id, online, line, control, loading) {
+        if (!loading) {
+            val current = result
+            val newer = recent()?.takeIf {
+                if (online) it.canReplace(current, rejectedOrder)
+                else current == null || it.at > current.at
+            }
+            result = (newer ?: current)?.withVoice(id, line)
+        }
     }
     val event by ImsEvents.latest.collectAsStateWithLifecycle()
-    val shown = if (expired) null else result?.withVoice(id, line)?.withServices(id, event)
-    DiagnosisScreen(name, loading && !expired, shown, back, nr, isYandex, id.subId, sim) { attempt++ }
+    val shown = result?.withVoice(id, line)?.withServices(id, event)
+    DiagnosisScreen(name, loading, shown, back, nr, isYandex, id.subId, sim) { attempt++ }
 }
 
 @Composable
@@ -120,39 +164,23 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
                              subId: Int = -1, sim: SimSummary? = null, refresh: () -> Unit) {
     val again = localized(R.string.diagnosis_refresh, "Проверить заново")
     val checking = localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
-    @Composable fun check() {
-        TextButton(onClick = refresh, enabled = !loading,
-            modifier = Modifier.testTag("repeatCheck").semantics {
+    DetailPage(title, back, action = {
+        IconButton(onClick = refresh, enabled = !loading,
+            modifier = Modifier.size(48.dp).testTag("repeatCheck").semantics {
+                contentDescription = again
                 if (loading) stateDescription = checking
             }) {
-            if (loading) CircularProgressIndicator(Modifier.size(18.dp).testTag("checkingDiagnosis"),
+            if (loading) CircularProgressIndicator(Modifier.size(20.dp).testTag("checkingDiagnosis"),
                 strokeWidth = 2.dp)
-            else Icon(Icons.Rounded.Refresh, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(again)
+            else Icon(Icons.Rounded.Refresh, null)
         }
-    }
-    // Keep both the title and action readable at large font sizes and in
-    // languages where these labels cannot share one line.
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val measure = androidx.compose.ui.text.rememberTextMeasurer()
-        val type = MaterialTheme.typography
-        val inline = with(androidx.compose.ui.platform.LocalDensity.current) {
-            val heading = if (fontScale > 1.15f) type.titleMedium else type.titleLarge
-            val labels = measure.measure(title, heading, softWrap = false).size.width +
-                measure.measure(again, type.labelLarge, softWrap = false).size.width
-            // Page padding, back button, gap, action padding, icon and spacer.
-            labels + (16 + 48 + 12 + 32 + 20 + 6).dp.roundToPx() <= constraints.maxWidth
-        }
-        DetailPage(title, back, action = { if (inline) check() }) {
-            if (!inline) Box(Modifier.align(Alignment.End)) { check() }
-            if (loading && result == null) Text(checking, Modifier.semantics {
-                liveRegion = LiveRegionMode.Polite
-            })
-            if (result != null) DiagnosisResults(name, result, nr, loading, isYandex, subId, sim)
-            else if (!loading) Text(localized(R.string.device_android_could_not_query_ims_refresh,
-                "Android не выполнил запрос IMS. Обновите состояние."))
-        }
+    }) {
+        if (loading && result == null) Text(checking, Modifier.semantics {
+            liveRegion = LiveRegionMode.Polite
+        })
+        if (result != null) DiagnosisResults(name, result, nr, loading, isYandex, subId, sim)
+        else if (!loading) Text(localized(R.string.device_android_could_not_query_ims_refresh,
+            "Android не выполнил запрос IMS. Обновите состояние."))
     }
 }
 
@@ -161,11 +189,18 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val unknown = localized(R.string.editor_unknown, "Нет данных")
-    val active = report.voice?.technologies.orEmpty()
-    val historical = report.previousOnly
+    val now = checkClock(report.at, report.settingsAt)
+    val voiceAge = readingAge(now - report.at, report.previousOnly)
+    val settingsAge = readingAge(now - report.settingsAt, report.previousOnly)
+    val historical = voiceAge != ReadingAge.CURRENT
+    val expired = voiceAge == ReadingAge.EXPIRED
+    val current = !historical && settingsAge == ReadingAge.CURRENT
+    val previous = localized(R.string.update_last_check, "Последняя проверка").trimEnd()
+    val stale = localized(R.string.no_fresh_result, "Нет свежих данных")
+    val active = report.voice?.technologies.orEmpty().takeUnless { expired }.orEmpty()
     val neutral = historical || active.isEmpty()
-    val registered = report.voice?.registered
-    val status = when (registered) {
+    val registered = report.voice?.registered.takeUnless { expired }
+    val status = if (expired) stale else when (registered) {
         true -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
         false -> localized(R.string.voice_ims_not_registered, "Нет регистрации IMS")
         null -> localized(R.string.boot_ims_unknown, "IMS · Нет данных")
@@ -174,25 +209,20 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
         color = if (neutral) c.surfaceContainerHigh else c.primaryContainer,
         contentColor = if (neutral) c.onSurface else c.onPrimaryContainer) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (historical) Text(localized(R.string.update_last_check, "Последняя проверка").trimEnd(), style = t.labelLarge)
-            CheckTime(report.at, name)
+            if (historical) Text(previous, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = t.labelLarge)
+            CheckTime(report.at, name, now)
             Text(active.ifEmpty { status }, Modifier.semantics {
                 heading()
                 liveRegion = LiveRegionMode.Polite
             }, style = t.headlineSmall)
             if (registered == true) Text(if (active.isEmpty())
                 localized(R.string.voice_unconfirmed, "Голос не подтверждён") else status, style = t.bodyMedium)
-            if (!historical && report.canContactCarrier()) {
-                NetworkReasons(report.network)
-                if (isYandex) {
-                    val uri = LocalUriHandler.current
-                    Text(localized(R.string.yandex_note, "См. условия Яндекс Сим, п. 5.1.2."), style = t.bodyMedium)
-                    TextButton(onClick = {
-                        runCatching { uri.openUri("https://yandex.ru/legal/sim_generalterms/ru/") }
-                    }, modifier = Modifier.testTag("yandexTerms")) {
-                        Text(localized(R.string.yandex_terms, "Условия Яндекс Сим"))
-                    }
-                } else report.advice()?.let { Text(it, style = t.bodyMedium) }
+            if (report.canContactCarrier() && (current || report.network.any))
+                NetworkReasons(report.network, historical, now)
+            if (current && !(isYandex && report.canContactCarrier()))
+                report.advice()?.let { Text(it, style = t.bodyMedium) }
+            if (current && report.canContactCarrier()) {
                 val context = LocalContext.current
                 var copied by remember(report) { mutableStateOf(false) }
                 LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(2400); copied = false } }
@@ -208,7 +238,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
                         else localized(R.string.copy_ims, "Скопировать обращение оператору"),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-            } else if (!historical) report.advice()?.let { Text(it, style = t.bodyMedium) }
+            }
         }
     }
     fun flag(value: Boolean?) = when (value) {
@@ -226,33 +256,28 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
             HelpButton(label, help)
         }
     }
-    if (sim != null) directoryDefault(sim.operator)?.let { entry ->
-        SettingsGroup(localized(R.string.directory_title, "Справочник операторов") + " · " + sim.name) {
+    // Keep the published restriction separate from measured network errors.
+    // Other carriers' public offers follow all the actual phone readings.
+    @Composable fun directory() {
+        val entry = directoryDefault(sim?.operator) ?: return
+        SettingsGroup(localized(R.string.directory_title, "Справочник операторов") + " · " + name) {
             OfferSummary(entry)
             if (entry.note in listOf(R.string.offer_moscow, R.string.offer_beeline, R.string.offer_abroad))
                 Text(androidx.compose.ui.res.stringResource(requireNotNull(entry.note)), style = t.bodySmall)
-            if (entry.url != null) CarrierDirectory(sim, details = true)
+            if (entry.note == R.string.yandex_note) YandexTerms()
+            else CarrierDirectory(requireNotNull(sim), details = true)
         }
     }
-    SettingsGroup(localized(R.string.profile_sim, "Профиль SIM")) {
-        item("VoLTE", flag(report.allowed?.let { it and 1 != 0 }), Option.LTE.explanation)
-        HorizontalDivider(color = c.outlineVariant)
-        item("VoWiFi", flag(report.allowed?.let { it and 2 != 0 }), Option.WIFI.explanation)
-    }
-    SettingsGroup(localized(R.string.editor_android_sim_settings, "Настройки SIM в Android")) {
-        item("VoLTE", flag(report.volte), Option.LTE.explanation + "\n\n" + IMS_HELP)
-        HorizontalDivider(color = c.outlineVariant)
-        item("VoWiFi", flag(report.vowifi), Option.WIFI.explanation + "\n\n" + IMS_HELP)
-    }
-    if (subId >= 0) CallingPreference(subId, report.modes.home, report.modes.roaming)
+    if (isYandex) directory()
     fun answer(value: Boolean?) = when (value) {
         true -> localized(R.string.cap_yes, "Да")
         false -> localized(R.string.cap_no, "Нет")
         null -> unknown
     }
     val measured = sampleTime(report.at)
-    SettingsGroup(if (historical) "IMS · " + localized(R.string.update_last_check, "Последняя проверка").trimEnd() +
-        " · " + measured else "IMS · " + measured) {
+    if (!historical || registered == true) SettingsGroup(
+        if (historical) "IMS · $previous · $measured" else "IMS · $measured"
+    ) {
         if (registered == false) {
             Text(localized(R.string.cap_unregistered, "Нет регистрации IMS. Проверить SMS и видео сейчас нельзя."),
                 style = t.bodyMedium)
@@ -269,26 +294,52 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
                 localized(R.string.cap_sms_help, "Сообщает ли Android о доступности SMS через IMS. Доставка сообщений не проверяется."))
         }
     }
-    NrPolicyGroup(report.nrMode ?: nr)
-    SettingsGroup(localized(R.string.boot_after_restart, "После перезагрузки")) {
-        item(localized(R.string.restore_apply_automatically, "Применять автоматически"), flag(report.restore), AUTO_HELP)
+    if (settingsAge != ReadingAge.CURRENT || report.settingsAt != report.at) {
+        val label = androidx.compose.ui.res.stringResource(R.string.diagnosis_settings_time)
+        val stamp = if (settingsAge == ReadingAge.EXPIRED) stale else sampleTime(report.settingsAt)
+        Text("$label · $stamp", Modifier.padding(start = 12.dp, top = 8.dp).semantics {
+            heading()
+            liveRegion = LiveRegionMode.Polite
+        }, style = t.titleMedium, color = c.onSurfaceVariant)
     }
+    if (report.issue == DiagnosticIssue.OFFLINE && settingsAge == ReadingAge.EXPIRED) {
+        Text(androidx.compose.ui.res.stringResource(R.string.diagnose_partial),
+            Modifier.padding(horizontal = 12.dp), style = t.bodyMedium, color = c.onSurfaceVariant)
+    }
+    if (settingsAge != ReadingAge.EXPIRED) {
+        SettingsGroup(localized(R.string.profile_sim, "Профиль SIM")) {
+            item("VoLTE", flag(report.allowed?.let { it and 1 != 0 }), Option.LTE.explanation)
+            HorizontalDivider(color = c.outlineVariant)
+            item("VoWiFi", flag(report.allowed?.let { it and 2 != 0 }), Option.WIFI.explanation)
+        }
+        SettingsGroup(localized(R.string.editor_android_sim_settings, "Настройки SIM в Android")) {
+            item("VoLTE", flag(report.volte), Option.LTE.explanation + "\n\n" + IMS_HELP)
+            HorizontalDivider(color = c.outlineVariant)
+            item("VoWiFi", flag(report.vowifi), Option.WIFI.explanation + "\n\n" + IMS_HELP)
+        }
+        if (subId >= 0) CallingPreference(subId, report.modes.home, report.modes.roaming)
+        NrPolicyGroup(report.nrMode ?: nr)
+        SettingsGroup(localized(R.string.boot_after_restart, "После перезагрузки")) {
+            item(localized(R.string.restore_apply_automatically, "Применять автоматически"), flag(report.restore), AUTO_HELP)
+        }
+    }
+    if (!isYandex) directory()
 }
 
 
 // Keep the current registration separate from failures retained in Android’s history.
 @Composable
-private fun NetworkReasons(findings: NetworkFindings) {
+private fun NetworkReasons(findings: NetworkFindings, historical: Boolean, now: Long) {
     val t = MaterialTheme.typography
     val c = MaterialTheme.colorScheme
     if (!findings.any) {
         Text(localized(R.string.no_voice_reason, "Android не сообщил причину."), style = t.bodyMedium)
         return
     }
-    val oldLte = staleFinding(findings.lteAt)
-    val oldWifi = staleFinding(findings.wifiAt)
+    val oldLte = staleFinding(findings.lteAt) || isOldFinding(findings.lteAt, now)
+    val oldWifi = staleFinding(findings.wifiAt) || isOldFinding(findings.wifiAt, now)
     if (findings.noLteVoice) {
-        if (oldLte) {
+        if (oldLte || historical) {
             Text(localized(R.string.diagnosis_last_lte, "Последняя проверка VoLTE") +
                 " · " + findingLabel(findings.lteAt, oldLte), style = t.labelMedium, color = c.onSurfaceVariant)
             Text(localized(R.string.diagnosis_lte_past, "Сеть не поддерживала VoLTE."), style = t.bodyMedium)

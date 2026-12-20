@@ -11,6 +11,7 @@ import android.content.pm.PackageInstaller
 import android.content.BroadcastReceiver
 import android.net.Uri
 import android.provider.Settings
+import androidx.core.content.IntentCompat
 import androidx.work.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -397,6 +398,14 @@ internal object Updater {
             }
             return
         }
+        // A missing status or an incomplete pending callback is not a failure.
+        // Preserve the installation guard until Android reports a final result
+        // or reconciliation confirms the session is gone.
+        if (status < PackageInstaller.STATUS_SUCCESS) {
+            data.update { it.copy(session = id, recovered = true,
+                message = localized(R.string.update_cannot_confirm, "Не удалось проверить установку. Проверьте ещё раз.")) }
+            return
+        }
         deferredConfirmation = null
         app.options().edit().remove("session").apply()
         app.getSystemService(NotificationManager::class.java)?.cancel(NOTICE)
@@ -485,13 +494,15 @@ class HomeCheck(context: Context, params: WorkerParameters) : CoroutineWorker(co
 }
 
 class InstallResult : BroadcastReceiver() {
-    @Suppress("DEPRECATION")
     override fun onReceive(context: Context, intent: Intent) {
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, Int.MIN_VALUE)
         val id = intent.getIntExtra(SESSION_KEY, -1)
-        if (id < 0 || intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, id) != id) return
+        if (id < 0 || (intent.hasExtra(PackageInstaller.EXTRA_SESSION_ID) &&
+                intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != id)) return
+        val target = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME)
+        if (target != null && target != PACKAGE) return
         val action = if (status == PackageInstaller.STATUS_PENDING_USER_ACTION)
-            intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) else null
+            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java) else null
         Updater.result(context, id, status, action)
     }
 }

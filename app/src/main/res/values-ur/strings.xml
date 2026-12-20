@@ -458,4 +458,6 @@
     <string name="update_resume_help">"Android اپ ڈیٹ انسٹال کر رہا ہے۔ اطلاعات دیکھیں۔ اگر تصدیق نہیں کر سکتے تو انسٹالیشن منسوخ کر کے دوبارہ کوشش کریں۔"</string>
     <string name="update_cannot_confirm">"انسٹالیشن کی تصدیق نہ ہو سکی۔ حالت ریفریش کریں۔"</string>
     <string name="update_cancel_install">"انسٹالیشن منسوخ کریں"</string>
+    <string name="version_installed">انسٹال شدہ ورژن · %1$s</string>
+    <string name="version_downloaded">ورژن %1$s ڈاؤن لوڈ ہو گیا ہے اور انسٹال کرنے کے لیے تیار ہے</string>
 </resources>

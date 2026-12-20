@@ -1,0 +1,6 @@
+<resources>
+    <string name="directory_search">ملک یا آپریٹر</string>
+    <string name="directory_clear">تلاش صاف کریں</string>
+    <string name="directory_no_match">کوئی آپریٹر نہیں ملا</string>
+    <string name="diagnosis_settings_time">ترتیبات کی آخری جانچ</string>
+</resources>

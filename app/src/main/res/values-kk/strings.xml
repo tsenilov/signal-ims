@@ -458,4 +458,6 @@
     <string name="update_resume_help">"Жаңартуды Android орнатып жатыр. Хабарландыруларды тексеріңіз. Растау мүмкін болмаса, орнатудан бас тартып, әрекетті қайталаңыз."</string>
     <string name="update_cannot_confirm">"Орнатуды тексеру мүмкін болмады. Күйді жаңартыңыз."</string>
     <string name="update_cancel_install">"Орнатудан бас тарту"</string>
+    <string name="version_installed">Орнатылған нұсқа · %1$s</string>
+    <string name="version_downloaded">%1$s нұсқасы жүктелді және орнатуға дайын</string>
 </resources>

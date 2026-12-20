@@ -38,7 +38,7 @@ internal fun redirect(from: URI, location: String): URI {
     return next
 }
 
-internal fun readMetadata(input: InputStream): Release {
+internal fun readMetadata(input: InputStream, source: URI): Release {
     val bytes = ByteArray(257)
     var size = 0
     while (size < bytes.size) {
@@ -48,7 +48,11 @@ internal fun readMetadata(input: InputStream): Release {
         size += n
     }
     require(size in 1..256)
-    return Release.parse(bytes.decodeToString(0, size, throwOnInvalidSequence = true))
+    val release = Release.parse(bytes.decodeToString(0, size, throwOnInvalidSequence = true))
+    // A stale latest.txt copied into a new release must not select an older APK.
+    require(source.toString() == LATEST ||
+        source.toString() == "$RELEASES/download/v${release.version}/latest.txt")
+    return release
 }
 
 internal class GitHubFeed(private val app: Context, private val unmeteredOnly: Boolean = false) {
@@ -65,9 +69,11 @@ internal class GitHubFeed(private val app: Context, private val unmeteredOnly: B
 
     fun canAutoDownload(): Boolean = try { network; true } catch (_: NoWifi) { false }
 
-    private fun <T> read(address: String, max: Long, consume: (InputStream) -> T): T {
+    private fun <T> read(address: String, max: Long, consume: (InputStream, URI) -> T): T {
         var url = URI(address)
+        var source = url
         repeat(5) {
+            if (url.host == "github.com") source = url
             val conn = network.openConnection(url.toURL()) as HttpsURLConnection
             try {
                 conn.connectTimeout = 10000
@@ -82,7 +88,7 @@ internal class GitHubFeed(private val app: Context, private val unmeteredOnly: B
                     200 -> {
                         val length = conn.contentLengthLong
                         require(length == -1L || length in 1..max)
-                        return conn.inputStream.use(consume)
+                        return conn.inputStream.use { consume(it, source) }
                     }
                     404, 410 -> throw MissingRelease()
                     else -> throw HttpFailure(status)
@@ -100,7 +106,7 @@ internal class GitHubFeed(private val app: Context, private val unmeteredOnly: B
         val target = release.file(app)
         val part = File(app.cacheDir, "update-download.apk")
         try {
-            read(release.assetUrl(), release.size) { input ->
+            read(release.assetUrl(), release.size) { input, _ ->
                 val out = localFile { part.outputStream() }
                 java.io.Closeable { localFile { out.close() } }.use {
                     release.stream(input, out, progress)

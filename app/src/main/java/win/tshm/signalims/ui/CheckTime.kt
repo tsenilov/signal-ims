@@ -14,6 +14,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import win.tshm.signalims.R
 import win.tshm.signalims.localized
+import win.tshm.signalims.control.CACHE_MS
+import win.tshm.signalims.control.FRESH_MS
 
 // A display-only clock. Wake at the next visible change, never poll the radio.
 // A backwards clock adjustment cannot make an earlier check look fresh.
@@ -27,19 +29,44 @@ internal fun ageDelay(age: Long): Long {
     return interval - age % interval
 }
 
+internal enum class ReadingAge { CURRENT, PREVIOUS, EXPIRED }
+
+internal fun readingAge(age: Long, previousOnly: Boolean = false): ReadingAge = when {
+    age !in 0L until CACHE_MS -> ReadingAge.EXPIRED
+    previousOnly || age > FRESH_MS -> ReadingAge.PREVIOUS
+    else -> ReadingAge.CURRENT
+}
+
+// Voice callbacks can advance the registration timestamp without reading
+// the switches. Wake for whichever reading changes category first.
+internal fun diagnosisDelay(voiceAge: Long, settingsAge: Long): Long {
+    fun boundary(age: Long) = when (readingAge(age)) {
+        ReadingAge.CURRENT -> FRESH_MS + 1 - age
+        ReadingAge.PREVIOUS -> CACHE_MS - age
+        ReadingAge.EXPIRED -> Long.MAX_VALUE
+    }
+    return minOf(ageDelay(voiceAge), boundary(voiceAge), boundary(settingsAge))
+}
+
 @Composable
-internal fun CheckTime(at: Long, name: String? = null) {
+internal fun checkClock(at: Long, settingsAt: Long? = null): Long {
     val owner = LocalLifecycleOwner.current
-    var now by remember(at) { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(at, owner) {
+    var now by remember(at, settingsAt) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(at, settingsAt, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 val current = System.currentTimeMillis()
                 now = current
-                delay(ageDelay(current - at))
+                delay(if (settingsAt == null) ageDelay(current - at)
+                    else diagnosisDelay(current - at, current - settingsAt))
             }
         }
     }
+    return now
+}
+
+@Composable
+internal fun CheckTime(at: Long, name: String? = null, now: Long = checkClock(at)) {
     val age = remember(at, now, LocalConfiguration.current.locales) {
         when {
             now < at -> localized(R.string.no_fresh_result, "Нет свежих данных")

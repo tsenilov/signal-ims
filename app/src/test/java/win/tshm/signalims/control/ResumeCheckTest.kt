@@ -28,7 +28,9 @@ class ResumeCheckTest {
     @Test fun bothReadingsMustBeFreshAndComplete() {
         assertFalse(mayResume(-1L, 2000L, known, active, lines))
         assertFalse(mayResume(30_001L, 2000L, known, active, lines))
-        assertFalse(mayResume(0L, 121_001L, known, active, lines))
+        assertTrue(mayResume(0L, 121_001L, known, active, lines))
+        assertTrue(mayResume(0L, 600_999L, known, active, lines))
+        assertFalse(mayResume(0L, 601_000L, known, active, lines))
         assertFalse(mayResume(0L, 999L, known, active, lines))
         for (bad in listOf(accepted.copy(registered = null), accepted.copy(volte = null),
             accepted.copy(confirmedPolicy = null), accepted.copy(confirmedPolicy = 1),
@@ -89,6 +91,29 @@ class ResumeCheckTest {
         assertNull(accepted.resumeLine(first, null, 0, 3))
         assertTrue(accepted.resumeLine(second, wifi.copy(registered = false), 0, 3)!!.previousOnly)
         assertFalse(accepted.copy(previousOnly = true).resumeLine(second, wifi, 0, 3)!!.previousOnly)
+    }
+
+    @Test fun oldFullChecksRemainHistoricalEvenOnMatchingRoutes() {
+        assertFalse(accepted.resumeLine(second, wifi, 0, 3, 121_000L)!!.previousOnly)
+        for (now in listOf(121_001L, 600_999L)) {
+            val result = accepted.resumeLine(second, wifi, 0, 3, now)
+            assertEquals(accepted.copy(previousOnly = true), result)
+            assertNull(accepted.resumeLine(second, wifi, 0, 1, now))
+        }
+        assertNull(accepted.resumeLine(second, wifi, 0, 3, 601_000L))
+        assertNull(accepted.resumeLine(second, wifi, 0, 3, 999L))
+    }
+
+    @Test fun newerEventsRemainSelectableEvenIfTheSettingsAreOlderThanTwoMinutes() {
+        val event = wifi.copy(observedAt = 170_000L, order = 30)
+        val historical = requireNotNull(accepted.resumeLine(second, event, 0, 3, 180_000L))
+        assertTrue(historical.previousOnly)
+        assertTrue(historical.keepEvent(second, event))
+        assertTrue(historical.keepEvent(second, event.copy(registered = false)))
+        assertFalse(historical.keepEvent(second, event.copy(order = 9)))
+        assertFalse(historical.keepEvent(first, event))
+        assertFalse(historical.keepEvent(second, event.copy(registered = null)))
+        assertEquals(accepted.checkedAt, historical.checkedAt)
     }
 
     @Test fun aHandoverWithinAServiceReadClearsVoiceWithoutChangingSwitches() {

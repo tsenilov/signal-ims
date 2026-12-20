@@ -56,8 +56,15 @@ internal class BootRecovery(
         if (calls.load() != record || profiles.load() != profile) throw ControlError(NoticeKind.STALE)
         val restored = profile != null && ProfileTransaction(carrier, profiles).restore(sessionOptIn = optedIn)
         if (record != null && record != calls.load()) throw ControlError(NoticeKind.CONFLICT)
-        val changed = record != null && Transaction(radio, calls).reapply(available())
+        // The policy query can block while Android reloads the profile. Never
+        // adopt a different journal as the target of an unattended transition.
+        val changed = if (record == null) false else {
+            val voice = available()
+            if (record != calls.load() || profiles.load() != profile) throw ControlError(NoticeKind.CONFLICT)
+            Transaction(radio, calls).reapply(voice)
+        }
+        if (record != calls.load() || profiles.load() != profile) throw ControlError(NoticeKind.CONFLICT)
         return Outcome(restored || changed, changed || (restored && profile.applied?.affectsIms() == true),
-            profiles.load(), calls.load())
+            profile, record)
     }
 }

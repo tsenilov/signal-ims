@@ -458,4 +458,6 @@
     <string name="update_resume_help">"Установка уже передана Android. Проверьте уведомления. Если подтвердить установку не получается, отмените её и попробуйте снова."</string>
     <string name="update_cannot_confirm">"Не удалось проверить установку. Обновите статус."</string>
     <string name="update_cancel_install">"Отменить установку"</string>
+    <string name="version_installed">Установлена версия · %1$s</string>
+    <string name="version_downloaded">Версия %1$s скачана и ждёт установки</string>
 </resources>

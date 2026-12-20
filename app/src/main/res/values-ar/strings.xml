@@ -458,4 +458,6 @@
     <string name="update_resume_help">"يتولى Android التحديث. راجع الإشعارات. إذا تعذر التأكيد، ألغِ التثبيت وحاول مجددًا."</string>
     <string name="update_cannot_confirm">"تعذر التحقق من التثبيت. حدّث الحالة."</string>
     <string name="update_cancel_install">"إلغاء التثبيت"</string>
+    <string name="version_installed">الإصدار المثبّت · %1$s</string>
+    <string name="version_downloaded">الإصدار %1$s جاهز للتثبيت</string>
 </resources>

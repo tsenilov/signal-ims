@@ -1,0 +1,6 @@
+<resources>
+    <string name="directory_search">País ou operadora</string>
+    <string name="directory_clear">Limpar pesquisa</string>
+    <string name="directory_no_match">Nenhuma operadora encontrada</string>
+    <string name="diagnosis_settings_time">Última verificação das configurações</string>
+</resources>

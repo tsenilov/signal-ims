@@ -1,0 +1,6 @@
+<resources>
+    <string name="directory_search">Страна или оператор</string>
+    <string name="directory_clear">Очистить поиск</string>
+    <string name="directory_no_match">Операторы не найдены</string>
+    <string name="diagnosis_settings_time">Последняя проверка настроек</string>
+</resources>

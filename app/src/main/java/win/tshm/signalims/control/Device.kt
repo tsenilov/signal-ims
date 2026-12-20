@@ -45,7 +45,9 @@ internal data class Diagnosis(val allowed: Int?, val volte: Boolean?, val vowifi
                               val services: ImsServices = ImsServices(),
                               val offlineEventOrder: Long = 0L,
                               val serviceSample: ServiceSample? = null,
-                              val previousOnly: Boolean = false)
+                              val previousOnly: Boolean = false,
+                              // Voice events never change the timestamp of the last settings read.
+                              val settingsAt: Long = at)
 
 internal data class CallingModes(val home: Int? = null, val roaming: Int? = null) {
     companion object {

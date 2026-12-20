@@ -458,4 +458,6 @@
     <string name="update_resume_help">"O Android está a gerir a atualização. Verifique as notificações. Se não conseguir confirmar, cancele a instalação e tente novamente."</string>
     <string name="update_cannot_confirm">"Não foi possível verificar a instalação. Atualize o estado."</string>
     <string name="update_cancel_install">"Cancelar instalação"</string>
+    <string name="version_installed">Versão instalada · %1$s</string>
+    <string name="version_downloaded">Versão %1$s baixada e pronta para instalar</string>
 </resources>

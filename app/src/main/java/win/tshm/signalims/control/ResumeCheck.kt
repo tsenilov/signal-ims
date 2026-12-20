@@ -10,16 +10,21 @@ internal fun sameSubscriptions(known: Map<Int, Identity>, active: List<Identity>
         active.map { it.slot }.distinct().size == active.size &&
         active.map { it.subId }.distinct().size == active.size && active.all { known[it.subId] == it }
 
+internal const val FRESH_MS = 120_000L
+internal const val CACHE_MS = 600_000L
+internal const val QUICK_RETURN_MS = 30_000L
+
 // Accept only a complete, unchanged set, including the inactive tab.
 // elapsedRealtime includes a screen-off interval, unlike System.nanoTime.
 internal fun mayResume(gapMs: Long, now: Long, known: Map<Int, Identity>,
                        active: List<Identity>, lines: Map<Int, LineState>): Boolean {
-    if (gapMs !in 0L..30_000L || !sameSubscriptions(known, active) || lines.keys != known.keys) return false
+    if (gapMs !in 0L..QUICK_RETURN_MS || !sameSubscriptions(known, active) || lines.keys != known.keys) return false
     return active.all { id ->
         val row = lines[id.subId] ?: return@all false
-        row.slot == id.slot && row.checkedAt != null &&
-            now - row.checkedAt in 0L..120_000L && row.voiceOrder > 0L &&
-            row.volte != null && row.vowifi != null && row.registered != null &&
+        val at = row.settingsAt ?: row.checkedAt ?: return@all false
+        row.slot == id.slot && now - at in 0L until CACHE_MS &&
+            (row.settingsOrder > 0L || (row.voiceOrder > 0L && row.registered != null)) &&
+            row.volte != null && row.vowifi != null &&
             row.blocked == null && !row.pending && !row.profilePending && !row.conflict &&
             row.profileError == null && row.confirmedPolicy != null && row.confirmedPolicy == row.availableVoice
     }
@@ -46,12 +51,22 @@ internal fun Context.sameWifi(network: Network): Boolean {
 
 // Failure reasons are fixed labels. Never include a SIM, network or exception message.
 internal enum class ResumeReason { CONTINUOUS, AGE, SUBSCRIPTIONS, INCOMPLETE, IN_CALL, POLICY,
-    NO_EVENT, ROUTE, SUPERSEDED, NETWORK, READ_FAILED, STATE_CHANGED }
+    NO_EVENT, ROUTE, HISTORICAL, SUPERSEDED, NETWORK, READ_FAILED, STATE_CHANGED }
 
-internal fun LineState.resumeLine(id: Identity, event: LiveIms?, type: Int, policy: Int?): LineState? {
+internal fun LineState.resumeLine(id: Identity, event: LiveIms?, type: Int, policy: Int?,
+                                  now: Long = settingsAt ?: checkedAt ?: 0L): LineState? {
     if (slot != id.slot || policy == null || policy != confirmedPolicy) return null
+    val at = settingsAt ?: checkedAt ?: return null
+    if (now - at !in 0L until CACHE_MS) return null
+    if (now - at > FRESH_MS || registered == null) return copy(previousOnly = true)
     return event?.let { confirmResume(id, it, type, policy) } ?: copy(previousOnly = true)
 }
+
+// Even if the settings are historical, a more recent, uninterrupted
+// registration must reach the selected SIM, including after a tab switch.
+internal fun LineState.keepEvent(id: Identity, event: LiveIms): Boolean =
+    event.identity == id && slot == id.slot &&
+        (!previousOnly || (event.order > voiceOrder && event.registered != null))
 
 internal fun Context.verifyResume(network: Network, gapMs: Long, known: Map<Int, Identity>,
                                   rows: Map<Int, LineState>, reason: (ResumeReason) -> Unit): Map<Int, LineState>? {
@@ -59,15 +74,21 @@ internal fun Context.verifyResume(network: Network, gapMs: Long, known: Map<Int,
     if (!sameWifi(network)) return reject(ResumeReason.NETWORK)
     val active = activeLines()
     val now = System.currentTimeMillis()
-    if (gapMs !in 0L..30_000L || rows.values.any { it.checkedAt != null && now - it.checkedAt !in 0L..120_000L })
+    if (gapMs !in 0L..QUICK_RETURN_MS || rows.values.any { row -> (row.settingsAt ?: row.checkedAt)?.let { now - it !in 0L until CACHE_MS } == true })
         return reject(ResumeReason.AGE)
     if (!sameSubscriptions(known, active)) return reject(ResumeReason.SUBSCRIPTIONS)
     if (!mayResume(gapMs, now, known, active, rows)) return reject(ResumeReason.INCOMPLETE)
     if (!idle()) return reject(ResumeReason.IN_CALL)
     val boundary = ImsEvents.stoppedAt
     val ids = known.values.toSet()
-    // Missing callbacks do not warrant a shell. Normal reads can attach privileged
-    // listeners later, on their existing connection.
+    // A listener can have been released while hidden. Try the ordinary
+    // framework API only. A missing permission never starts ADB.
+    for (id in ids) {
+        if (!ImsEvents.visible || ImsEvents.stoppedAt != boundary) return reject(ResumeReason.STATE_CHANGED)
+        if (!ImsEvents.attached(id)) try {
+            ImsEvents.attach(this, id)
+        } catch (_: RuntimeException) { /* Keep the previous reading. */ }
+    }
     val events = ImsEvents.retainedEvents(ids)
     val phone = getSystemService(android.telephony.TelephonyManager::class.java)
     val updated = rows.mapValues { (subId, row) ->
@@ -77,14 +98,20 @@ internal fun Context.verifyResume(network: Network, gapMs: Long, known: Map<Int,
             phone?.createForSubscriptionId(subId)?.voiceNetworkType ?: 0
         } catch (_: SecurityException) { 0 } else 0
         val policy = voicePolicy(subId)
-        val result = row.resumeLine(id, event, type, policy.confirmed) ?: return reject(ResumeReason.POLICY)
-        if (result.previousOnly) reason(if (event == null) ResumeReason.NO_EVENT else ResumeReason.ROUTE)
+        val result = row.resumeLine(id, event, type, policy.confirmed, now) ?: return reject(ResumeReason.POLICY)
+        if (result.previousOnly) reason(when {
+            now - requireNotNull(row.settingsAt ?: row.checkedAt) > FRESH_MS -> ResumeReason.HISTORICAL
+            event == null -> ResumeReason.NO_EVENT
+            else -> ResumeReason.ROUTE
+        })
         result.copy(nrMode = policy.nrMode)
     }
     if (!sameWifi(network)) return reject(ResumeReason.NETWORK)
     if (!mayResume(gapMs, System.currentTimeMillis(), known, activeLines(), rows) ||
         !ImsEvents.visible || ImsEvents.stoppedAt != boundary) return reject(ResumeReason.STATE_CHANGED)
-    val confirmed = ImsEvents.confirmContinuity(events.filterKeys { !updated.getValue(it.subId).previousOnly }, boundary)
+    val confirmed = ImsEvents.confirmContinuity(events.filter { (id, event) ->
+        updated.getValue(id.subId).keepEvent(id, event)
+    }, boundary)
     return updated.mapValues { (subId, result) ->
         if (result.previousOnly || known[subId] in confirmed) result
         else {

@@ -4,11 +4,22 @@ import android.content.Intent
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -105,7 +116,10 @@ internal val carrierEntries = documented + operators.values.distinct()
 @Composable
 internal fun OfferSummary(entry: CarrierEntry) {
     entry.groupedOffers().forEach { (status, names) ->
-        Text(names.joinToString(" / ") + " · " + stringResource(status.title),
+        // The dated terms already name both excluded services.
+        if (entry.note == R.string.yandex_note && status == Offer.EXCLUDED) {
+            Text(stringResource(R.string.yandex_note), style = MaterialTheme.typography.bodyMedium)
+        } else Text(names.joinToString(" / ") + " · " + stringResource(status.title),
             style = MaterialTheme.typography.bodyMedium,
             color = if (status == Offer.UNKNOWN) MaterialTheme.colorScheme.onSurfaceVariant
                 else MaterialTheme.colorScheme.onSurface)
@@ -116,43 +130,138 @@ internal fun OfferSummary(entry: CarrierEntry) {
 internal fun directoryDefault(operator: Operator?) =
     carrierEntries.firstOrNull { it.country == "RU" && it.brand == operator?.international }
 
+// Search across localized country names and both spellings of a brand without
+// changing SIM identification or conflating brands in different markets.
+internal data class DirectoryRow(val entry: CarrierEntry, val label: String, val keywords: List<String>) {
+    val country = label.substringBefore(" · ")
+    val name = label.substringAfter(" · ")
+    val operator = if (entry.country == "RU")
+        operators.values.firstOrNull { it.international == entry.brand } else null
+}
+
+private fun String.searchKey() = lowercase(Locale.ROOT).replace('ё', 'е')
+    .filterNot { it.isWhitespace() || it in "-‐‑–—" }
+
+internal fun directoryRows(locale: Locale): List<DirectoryRow> {
+    val collator = java.text.Collator.getInstance(locale)
+    val ru = Locale.forLanguageTag("ru")
+    return carrierEntries.map { entry ->
+        val label = entry.label(locale)
+        val aliases = if (entry.country == "RU")
+            operators.filterValues { it.international == entry.brand }.keys else emptySet()
+        val words = listOf(label, entry.country, entry.label(ru), entry.label(Locale.ENGLISH)) + aliases
+        DirectoryRow(entry, label, words.map { it.searchKey() }.distinct())
+    }.sortedWith { a, b -> collator.compare(a.label, b.label) }
+}
+
+internal fun List<DirectoryRow>.matchingCarriers(query: String): List<DirectoryRow> {
+    val terms = query.trim().split(Regex("""\s+""")).map { it.searchKey() }
+    return filter { row -> terms.all { term -> row.keywords.any { term in it } } }
+}
+
+@Composable
+private fun CarrierPicker(current: CarrierEntry?, dismiss: () -> Unit, choose: (CarrierEntry) -> Unit) {
+    Dialog(onDismissRequest = dismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        CarrierPickerContent(current, dismiss, choose)
+    }
+}
+
+@Composable
+internal fun CarrierPickerContent(current: CarrierEntry?, dismiss: () -> Unit, choose: (CarrierEntry) -> Unit) {
+    val locale = LocalConfiguration.current.locales[0]
+    val rows = remember(locale) { directoryRows(locale) }
+    var query by remember { mutableStateOf("") }
+    val groups = remember(rows, query, current) {
+        rows.matchingCarriers(query)
+            .sortedBy { when {
+                it.entry == current -> 0
+                it.entry.country == current?.country -> 1
+                else -> 2
+            } }
+            .groupBy { it.country }
+    }
+    val title = stringResource(R.string.directory_title)
+    Surface(Modifier.fillMaxSize().semantics { paneTitle = title }) {
+        Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = dismiss) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.demo_back))
+                }
+                OutlinedTextField(query, { query = it.take(96) }, singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("carrierSearch"),
+                    label = { Text(stringResource(R.string.directory_search)) },
+                    trailingIcon = if (query.isEmpty()) null else ({
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Rounded.Close, stringResource(R.string.directory_clear))
+                        }
+                    }))
+            }
+            if (groups.isEmpty()) Text(stringResource(R.string.directory_no_match),
+                Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            key(query) {
+                LazyColumn(Modifier.fillMaxWidth()) {
+                    groups.forEach { (country, matches) ->
+                        item(key = "country:$country") {
+                            Text(country, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).semantics { heading() },
+                                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        items(matches, key = { it.label }) { row ->
+                            val chosen = row.entry == current
+                            Surface(shape = MaterialTheme.shapes.large,
+                                color = if (chosen) MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surface) {
+                                Row(Modifier.fillMaxWidth().testTag("brand-" + row.entry.country + "-" + row.entry.brand)
+                                    .clickable(role = Role.Button) { choose(row.entry) }
+                                    .semantics { selected = chosen }.heightIn(min = 56.dp)
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    row.operator?.let {
+                                        OperatorMark(it, row.name, compact = true)
+                                        Spacer(Modifier.width(14.dp))
+                                    }
+                                    Text(row.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                    if (chosen) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun CarrierDirectory(sim: SimSummary, details: Boolean = false) {
     val title = stringResource(R.string.directory_title)
     var open by remember(sim.subId, sim.operator) { mutableStateOf(false) }
-    TextButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+    TextButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().testTag("carrierDirectory")) {
         Text(if (details) stringResource(R.string.more_ims) else title, Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
     }
     if (!open) return
 
     val locale = LocalConfiguration.current.locales[0]
-    val labels = remember(locale) {
-        val collator = java.text.Collator.getInstance(locale)
-        carrierEntries.map { it to it.label(locale) }.sortedWith { a, b -> collator.compare(a.second, b.second) }
-    }
     var selected by remember { mutableStateOf(directoryDefault(sim.operator)) }
-    var menu by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(selected == null) }
+    if (picking) {
+        CarrierPicker(selected, dismiss = { if (selected == null) open = false else picking = false }) {
+            selected = it
+            picking = false
+        }
+        return
+    }
     HelpDialog(title, { open = false }) {
-        Box {
-            OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(selected?.label(locale) ?: stringResource(R.string.directory_select), Modifier.weight(1f))
-                Icon(Icons.Default.ArrowDropDown, null)
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                labels.forEach { (entry, label) ->
-                    DropdownMenuItem(text = { Text(label) }, onClick = {
-                        selected = entry
-                        menu = false
-                    })
-                }
-            }
+        OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(selected?.label(locale) ?: stringResource(R.string.directory_select), Modifier.weight(1f))
+            Icon(Icons.Default.ArrowDropDown, null)
         }
         Text(stringResource(R.string.directory_scope), Modifier.padding(vertical = 12.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         selected?.let { entry ->
             key(entry) {
                 if (entry.country == "RU") OfferSummary(entry)
-                entry.note?.let { Text(stringResource(it), Modifier.padding(top = 8.dp)) }
+                entry.note?.takeUnless { it == R.string.yandex_note }?.let { Text(stringResource(it), Modifier.padding(top = 8.dp)) }
                 entry.url?.let { DirectoryLink(entry.topic, it) }
                 entry.lteSource?.let { DirectoryLink("VoLTE", it) }
                 entry.extra5g?.let { url ->
@@ -167,12 +276,19 @@ internal fun CarrierDirectory(sim: SimSummary, details: Boolean = false) {
 }
 
 @Composable
-private fun DirectoryLink(topic: String, url: String) {
+internal fun YandexTerms() {
+    val entry = carrierEntries.single { it.note == R.string.yandex_note }
+    DirectoryLink(entry.topic, requireNotNull(entry.url), stringResource(R.string.yandex_terms))
+}
+
+@Composable
+private fun DirectoryLink(topic: String, url: String, label: String? = null) {
     val context = LocalContext.current
     val uri = remember(url) { Uri.parse(url) }
     var failed by remember(url) { mutableStateOf(false) }
-    TextButton(onClick = { failed = !context.openSettings(Intent(Intent.ACTION_VIEW, uri)) }) {
-        Text("$topic · ${uri.host} ↗")
+    TextButton(onClick = { failed = !context.openSettings(Intent(Intent.ACTION_VIEW, uri)) },
+        modifier = if (label == null) Modifier else Modifier.testTag("yandexTerms")) {
+        Text((label ?: "$topic · ${uri.host}") + " ↗")
     }
     if (failed) androidx.compose.foundation.text.selection.SelectionContainer { Text(url) }
 }

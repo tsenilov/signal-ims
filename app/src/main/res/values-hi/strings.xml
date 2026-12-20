@@ -458,4 +458,6 @@
     <string name="update_resume_help">"Android अपडेट इंस्टॉल कर रहा है। सूचनाएँ देखें। पुष्टि न हो पाए तो इंस्टॉलेशन रद्द करें और फिर से कोशिश करें।"</string>
     <string name="update_cannot_confirm">"इंस्टॉलेशन की जाँच नहीं हो सकी। स्थिति रीफ़्रेश करें।"</string>
     <string name="update_cancel_install">"इंस्टॉलेशन रद्द करें"</string>
+    <string name="version_installed">इंस्टॉल किया गया वर्शन · %1$s</string>
+    <string name="version_downloaded">वर्शन %1$s डाउनलोड हो गया है और इंस्टॉल के लिए तैयार है</string>
 </resources>

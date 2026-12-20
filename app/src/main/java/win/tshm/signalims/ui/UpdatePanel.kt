@@ -91,9 +91,11 @@ internal fun UpdatePanel(about: () -> Unit) {
         title = { Text(localized(R.string.update_updates, "Обновления")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("signal-ims · ${BuildConfig.VERSION_NAME} · GitHub Releases", style = MaterialTheme.typography.titleMedium)
-                if (ready != null && (!permitted || preparing) && !installing) {
-                    Text(localized(R.string.update_new_version_1, "Новая версия · ${ready.version}", ready.version), color = MaterialTheme.colorScheme.primary)
+                Text(androidx.compose.ui.res.stringResource(R.string.version_installed, BuildConfig.VERSION_NAME),
+                    style = MaterialTheme.typography.titleMedium)
+                if (ready != null && !installing && !state.busy) {
+                    Text(androidx.compose.ui.res.stringResource(R.string.version_downloaded, ready.version),
+                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                 }
                 if (!idle && !state.recovered) {
                     val progress = state.progress
@@ -161,7 +163,7 @@ internal fun UpdatePanel(about: () -> Unit) {
                         format.format(Date(state.attempted)), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error)
                 }
-                if (state.last > 0) Text(localized(R.string.update_success, "Успешная проверка") + " · " +
+                if (state.last > 0) Text("GitHub Releases · " + localized(R.string.update_success, "Успешная проверка") + " · " +
                     format.format(Date(state.last)), style = MaterialTheme.typography.bodySmall)
             }
         },

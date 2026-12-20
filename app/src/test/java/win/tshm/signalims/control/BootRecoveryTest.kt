@@ -113,6 +113,25 @@ internal class BootRecoveryTest : Radio, CarrierPort {
         assertThrows(ControlError::class.java) { restore.restore(true) { 1 } }
         assertTrue(events.isEmpty())
     }
+    @Test fun policyReadCannotRetargetRecoveryToADifferentJournal() {
+        overlay = desired
+        val old = calls.load()
+        assertThrows(ControlError::class.java) {
+            restore.restore(true) {
+                calls.save(Record(before, Settings(false, false)))
+                3
+            }
+        }
+        calls.save(old)
+        assertThrows(ControlError::class.java) {
+            restore.restore(true) {
+                profiles.save(null)
+                3
+            }
+        }
+        assertEquals(before, service)
+        assertTrue(events.isEmpty())
+    }
     @Test fun cosmeticOnlyDoesNotRestartAndNoDataDoesNotClaimVoice() {
         profiles.save(profiles.load()!!.copy(applied = Plan.session(Option.FOUR_G.bit)))
         calls.save(null)

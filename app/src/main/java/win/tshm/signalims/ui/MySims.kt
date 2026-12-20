@@ -192,7 +192,7 @@ internal fun MySims(
                 Lifecycle.Event.ON_STOP -> {
                     visible = false
                     controller.stopObserving(briefReturn = wifi == WifiPhase.ONLINE &&
-                        (context as? android.app.Activity)?.isFinishing == false)
+                        (context as? android.app.Activity)?.isFinishing == false, network = previousWifi)
                 }
                 Lifecycle.Event.ON_RESUME -> {
                     val since = pausedAt
@@ -404,7 +404,7 @@ internal fun MySims(
                 wifi = WifiPhase.CHECKING
                 delay(1200)
                 controller.wifiReturned()
-            } else if (initial && controller.state.value.connected) controller.refresh()
+            } else if (initial && controller.state.value.connected) controller.screenRecreated(network)
             if (controller.wifiPowerOff) return@collectLatest
             session?.network(WifiPhase.ONLINE, monotonicMs())
             wifi = WifiPhase.ONLINE
@@ -469,9 +469,14 @@ internal fun MySims(
                 val display = if (reconnecting) line.offline(cell)
                     else if (wifi == WifiPhase.OFFLINE) line.offline(local)
                     else line.withEvent(identity, event, reading)
-                val lastCheck = times.latest(identity, display.checkedAt)
+                // A later timestamp from another route can label a gap, but
+                // must never make an earlier voice reading appear current.
+                val lastCheck = if (display.registered == null) times.latest(identity, display.checkedAt)
+                    else display.checkedAt
                 SideEffect { times.record(identity, lastCheck) }
-                CarrierEditor(sim, display.copy(checkedAt = lastCheck), control, controller, reload, { onNetwork(sim.subId) },
+                val now = lastCheck?.let { checkClock(it, it) }
+                val timed = display.copy(checkedAt = lastCheck).forDisplay(now)
+                CarrierEditor(sim, timed, control, controller, reload, { onNetwork(sim.subId) }, displayTime = now,
                     hasSecondSim = items.size > 1, checking = checking, journal = journal, reconnecting = reconnecting,
                     resolving = resolving && display.voiceSnapshot().confirmedVoice == 0)
             }
@@ -489,8 +494,10 @@ internal fun MySims(
                 }
             }
             if (wifi == WifiPhase.OFFLINE) {
-                VoiceHeader(sim, LineState(sim.slot, null, null, null).offline(local),
-                    busy = false, watching = false, checking = false, refresh = reload,
+                val mobile = LineState(sim.slot, null, null, null).offline(local)
+                val now = mobile.checkedAt?.let { checkClock(it, it) }
+                VoiceHeader(sim, mobile.forDisplay(now),
+                    busy = false, watching = false, checking = false, refresh = reload, displayTime = now,
                     openHistory = { localHistory = true })
             } else TextButton(onClick = { localHistory = true }) {
                 Text(localized(R.string.history_title, "История переключений") + " · " + sim.name)
@@ -554,6 +561,17 @@ internal fun LineState.withEvent(id: Identity?, event: LiveIms?, reading: Offlin
         wifiVoice = fresh?.wifiVoice, nrVoice = fresh?.nrVoice,
         checkedAt = if (fresh?.registered == null) checkedAt else event.observedAt,
         voiceOrder = event.order)
+}
+
+// View only. Expiry never clears the edit basis, triggers ADB or rewrites history.
+internal fun LineState.forDisplay(now: Long?): LineState {
+    if (now == null || checkedAt == null || registered == null) return this
+    return when (readingAge(now - checkedAt, previousOnly)) {
+        ReadingAge.CURRENT -> this
+        ReadingAge.PREVIOUS -> if (previousOnly) this else copy(previousOnly = true)
+        ReadingAge.EXPIRED -> copy(previousOnly = true, registered = null, lteVoice = null, wifiVoice = null,
+            nrVoice = null, serviceSample = null)
+    }
 }
 
 internal class CheckTimes {

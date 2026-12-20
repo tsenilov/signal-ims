@@ -458,4 +458,6 @@
     <string name="update_resume_help">"Android আপডেটটি ইনস্টল করছে। বিজ্ঞপ্তি দেখুন। নিশ্চিত করতে না পারলে ইনস্টলেশন বাতিল করে আবার চেষ্টা করুন।"</string>
     <string name="update_cannot_confirm">"ইনস্টলেশন যাচাই করা যায়নি। স্ট্যাটাস রিফ্রেশ করুন।"</string>
     <string name="update_cancel_install">"ইনস্টলেশন বাতিল করুন"</string>
+    <string name="version_installed">ইনস্টল করা সংস্করণ · %1$s</string>
+    <string name="version_downloaded">%1$s সংস্করণ ডাউনলোড হয়েছে এবং ইনস্টলের জন্য প্রস্তুত</string>
 </resources>

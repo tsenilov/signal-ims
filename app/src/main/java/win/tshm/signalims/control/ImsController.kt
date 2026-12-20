@@ -35,7 +35,7 @@ internal suspend fun readSession(
     } catch (e: ControlError) {
         throw e
     } catch (e: Exception) {
-        val updated = discover() ?: throw e
+        val updated = discover()?.takeIf { it != port } ?: throw e
         read(updated)
     }
 }
@@ -100,6 +100,9 @@ data class LineState(
     val roamingMode: Int? = null,
     val serviceSample: ServiceSample? = null,
     val previousOnly: Boolean = false,
+    // Preserve the full settings sample across later voice-only callbacks.
+    val settingsAt: Long? = null,
+    val settingsOrder: Long = 0L,
 )
 
 // A single modem sample is authoritative for both switch positions and voice.
@@ -110,6 +113,8 @@ internal fun LineState.withReadback(live: Snapshot?, record: Record?, idle: Bool
     return copy(previousOnly = false, serviceSample = null, findings = NetworkFindings(), confirmedPolicy = null, nrMode = null, volte = live?.volte, vowifi = live?.vowifi, registered = live?.registered,
         lteVoice = live?.lteVoice, wifiVoice = live?.wifiVoice, availableVoice = allowed,
         nrVoice = live?.nrVoice,
+        settingsAt = if (settings != null) stamp.at else null,
+        settingsOrder = if (settings != null) stamp.order else 0L,
         checkedAt = if (live?.registered != null) stamp.at else checkedAt,
         voiceOrder = if (live?.registered != null) stamp.order else voiceOrder,
         voiceElapsed = if (live?.registered != null) stamp.elapsed else voiceElapsed,
@@ -129,7 +134,7 @@ internal fun LineState.cleanStart() = profileMissing && profileSaved && profileB
     initialCalls != Settings(volte, vowifi)
 
 // Only measured voice and time can change without invalidating an open confirmation.
-internal fun LineState.editBasis() = copy(previousOnly = false, serviceSample = null, findings = NetworkFindings(), confirmedPolicy = null, checkedAt = null, voiceOrder = 0, voiceElapsed = 0, lteVoice = null, wifiVoice = null,
+internal fun LineState.editBasis() = copy(settingsAt = null, settingsOrder = 0L, previousOnly = false, serviceSample = null, findings = NetworkFindings(), confirmedPolicy = null, checkedAt = null, voiceOrder = 0, voiceElapsed = 0, lteVoice = null, wifiVoice = null,
     nrVoice = null, registered = null, homeMode = null, roamingMode = null)
 
 // Do not accept the voice part of a stale read, even when the profile
@@ -146,12 +151,13 @@ internal fun LineState.guardVoice(id: Identity, previous: LineState?, latest: Li
 internal fun LineState.recentDiagnosis(id: Identity, event: LiveIms?, now: Long, allowed: Int?): Diagnosis? {
     if (slot != id.slot || registered == null || checkedAt == null || allowed == null ||
         volte == null || vowifi == null || pending || profilePending || blocked != null ||
-        voiceOrder <= 0L || isOldFinding(voiceElapsed, now) ||
+        voiceOrder <= 0L || now - voiceElapsed !in 0L until CACHE_MS ||
         (event?.identity == id && event.order > voiceOrder)) return null
     return Diagnosis(allowed, volte, vowifi, Snapshot(volte, vowifi, registered, lteVoice, wifiVoice, nrVoice),
         autoRestore, autoPaused, checkedAt, voiceOrder, network = if (registered) NetworkFindings()
             else findings.forCalls(allowed and Settings(volte, vowifi).bits), nrMode = nrMode,
-        modes = CallingModes(homeMode, roamingMode), serviceSample = serviceSample, previousOnly = previousOnly || now - voiceElapsed > 120_000L)
+        modes = CallingModes(homeMode, roamingMode), serviceSample = serviceSample,
+        settingsAt = settingsAt ?: checkedAt, previousOnly = previousOnly || now - voiceElapsed > FRESH_MS)
 }
 
 // Pure memory lookup for the first frame. No Binder, disk or radio lock on
@@ -163,6 +169,42 @@ internal fun ControlState.cachedDiagnosis(id: Identity, owner: Identity?, event:
     if (row.voiceOrder <= after) return null
     return row.recentDiagnosis(id, event, now, row.confirmedPolicy)
 }
+
+// A newer complete callback is sufficient to open diagnostics. Reuse only
+// the settings from the previous check. Do not mix two transports or service
+// samples, or propagate old network failure reasons into a new registration.
+internal fun Diagnosis.withFrameworkReading(id: Identity, event: LiveIms, reading: OfflineReading,
+                                            now: Long): Diagnosis? {
+    if (event.identity != id || reading.id != id || event.order <= order || event.order != reading.order ||
+        reading.at != event.observedAt || now - event.elapsed !in 0L..FRESH_MS || issue != null ||
+        event.registered == null || event.registered != reading.snapshot.registered) return null
+    if (event.registered && (event.voice == null || event.bearer == null ||
+            event.bearer == Bearer.OTHER || (event.voice && event.bearer != Bearer.CROSS_SIM &&
+                reading.snapshot.confirmedVoice == 0))) return null
+    return copy(voice = reading.snapshot, at = reading.at, order = reading.order, previousOnly = false,
+        network = NetworkFindings(), serviceSample = null, services = ImsServices())
+}
+
+// A framework event can beat the end of the ADB read. guardVoice drops
+// the obsolete bearer, but the verified switches still have a valid stamp.
+internal fun ControlState.settingsForEvent(id: Identity, owner: Identity?, event: LiveIms,
+                                           after: Long, now: Long): Diagnosis? {
+    if (!connected || connectPort == null || busy || searching || watching != null ||
+        owner != id || event.identity != id) return null
+    val row = lines[id.subId] ?: return null
+    val stamp = row.settingsAt ?: return null
+    if (row.slot != id.slot || row.settingsOrder <= after || event.order <= row.settingsOrder ||
+        event.order <= row.voiceOrder || now - stamp !in 0L until CACHE_MS ||
+        row.blocked != null || row.profilePending || row.pending || row.conflict ||
+        row.confirmedPolicy == null || row.volte == null || row.vowifi == null) return null
+    return Diagnosis(row.confirmedPolicy, row.volte, row.vowifi, null, row.autoRestore, row.autoPaused,
+        stamp, row.settingsOrder, nrMode = row.nrMode, modes = CallingModes(row.homeMode, row.roamingMode))
+}
+
+// A manual refresh without Wi-Fi can only have the last Android event.
+// Never credit an old registration with the timestamp of a button tap.
+internal fun VoiceStamp.measuredVoice(reading: OfflineReading?): VoiceStamp =
+    if (reading == null) this else copy(at = reading.at, order = reading.order.takeIf { it > 0L } ?: order)
 
 internal fun LiveIms?.hasVoiceFor(id: Identity, line: LineState) =
     this != null && identity == id && registered == true && voice == true &&
@@ -337,10 +379,23 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
 
     internal fun matches(id: Identity) = identities[id.subId] == id
 
-    internal fun cachedDiagnosis(id: Identity): Diagnosis? {
+    private fun cacheBoundary() =
+        maxOf(ImsEvents.stoppedAt.takeUnless { it == verifiedStop } ?: 0L, handoverBoundary)
+
+    internal fun cachedDiagnosis(id: Identity, display: LineState? = null): Diagnosis? {
         if (wifiPowerOff || !ImsEvents.selected(id)) return null
-        return data.value.cachedDiagnosis(id, identities[id.subId], ImsEvents.latest.value, monotonicMs(),
-            maxOf(ImsEvents.stoppedAt.takeUnless { it == verifiedStop } ?: 0L, handoverBoundary))
+        val state = data.value
+        val event = ImsEvents.latest.value
+        val owner = identities[id.subId]
+        val boundary = cacheBoundary()
+        val now = monotonicMs()
+        state.cachedDiagnosis(id, owner, event, now, boundary)?.let { return it }
+        if (event == null || display == null || display.slot != id.slot ||
+            display.voiceOrder != event.order || display.checkedAt != event.observedAt) return null
+        val reading = OfflineReading(id, Snapshot(null, null, display.registered, display.lteVoice,
+            display.wifiVoice, display.nrVoice), event.observedAt, display.voiceOrder)
+        return state.settingsForEvent(id, owner, event, boundary, System.currentTimeMillis())
+            ?.withFrameworkReading(id, event, reading, now)
     }
 
     fun refresh() = execute(null)
@@ -402,13 +457,28 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     !state.busy && state.watching == null && identities[id.subId] == id }
                 if (allowRecent && port != null) {
                     // A concurrent session may have completed while we waited for the lock.
-                    val recent = cachedDiagnosis(id)
-                    if (recent != null) {
+                    val boundary = cacheBoundary()
+                    val event = ImsEvents.latest.value?.takeIf { it.identity == id }
+                    val prior = state.cachedDiagnosis(id, identities[id.subId], null, monotonicMs(), boundary)
+                        ?: event?.let { state.settingsForEvent(id, identities[id.subId], it, boundary, System.currentTimeMillis()) }
+                    if (prior != null) {
+                        val recent = if (event == null || event.order <= prior.order) prior
+                            else if (ImsEvents.attached(id)) app.voiceReading(id, event)?.let {
+                                prior.withFrameworkReading(id, event, it, monotonicMs())
+                            } else null
                         val policy = app.voicePolicy(id.subId)
-                        if (recent.allowed == policy.confirmed && id.stillActive { app.activeLines() } &&
-                            recent == cachedDiagnosis(id)) return@withLock recent.copy(nrMode = policy.nrMode)
+                        if (recent != null && recent.allowed == policy.confirmed &&
+                            id.stillActive { app.activeLines() } && ImsEvents.visible &&
+                            boundary == cacheBoundary() && state === data.value && !wifiPowerOff &&
+                            ImsEvents.latest.value?.takeIf { it.identity == id } == event)
+                            return@withLock recent.copy(nrMode = policy.nrMode)
                     }
                 }
+                // A diagnosis can queue behind a refresh. Do not open a
+                // connection if its screen was dismissed in the meantime.
+                if (port != null && (!ImsEvents.visible || wifiPowerOff || !matches(id) ||
+                        state !== data.value || win.tshm.signalims.updates.Updater.pendingInstall(app)))
+                    return@withLock null
                 val start = VoiceStamp()
                 var hints = NetworkFindings()
                 var modes = CallingModes()
@@ -451,8 +521,10 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     live.settings == null -> DiagnosticIssue.SWITCHES
                     else -> null
                 }
+                val measured = start.measuredVoice(fallback?.takeIf { voice != null })
                 Diagnosis(allowed, live?.volte, live?.vowifi, voice, boot.enabled(id), boot.paused(id),
-                    order = maxOf(start.order, fallback?.order ?: 0L), issue = issue, nrMode = policy.nrMode,
+                    at = measured.at, order = measured.order, issue = issue, nrMode = policy.nrMode,
+                    settingsAt = if (issue == DiagnosticIssue.OFFLINE) 0L else start.at,
                     offlineEventOrder = if (issue == DiagnosticIssue.OFFLINE && voice != null) fallback?.order ?: 0L else 0L,
                     serviceSample = capabilities.takeIf { live != null && fallback == null && issue == null },
                     modes = if (live != null && online && !wifiPowerOff) modes else CallingModes(),
@@ -466,6 +538,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                             confirmedPolicy = allowed, nrMode = policy.nrMode,
                             serviceSample = report.serviceSample, homeMode = report.modes.home, roamingMode = report.modes.roaming,
                             lteVoice = voice.lteVoice, wifiVoice = voice.wifiVoice, nrVoice = voice.nrVoice,
+                            settingsAt = report.settingsAt, settingsOrder = start.order,
                             voiceOrder = report.order, checkedAt = report.at, voiceElapsed = start.elapsed)
                         data.compareAndSet(state, state.copy(lines = state.lines + (id.subId to updated)))
                     } else if (port != null && row?.confirmedPolicy != null && matches(id)) {
@@ -511,13 +584,28 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    internal fun stopObserving(briefReturn: Boolean = false) {
+    // A configuration change recreates Compose but keeps this ViewModel.
+    // Reuse the normal verified return path. Never persist a network handle.
+    private var stoppedWifi: android.net.Network? = null
+    private var stoppedElapsed = 0L
+
+    internal fun screenRecreated(network: android.net.Network) {
+        val known = stoppedWifi
+        stoppedWifi = null
+        val gap = android.os.SystemClock.elapsedRealtime() - stoppedElapsed
+        if (known == network && gap in 0L..QUICK_RETURN_MS) resumeOnWifi(network, gap)
+        else refresh()
+    }
+
+    internal fun stopObserving(briefReturn: Boolean = false, network: android.net.Network? = null) {
         pauseResumeCheck()
         val state = data.value
         val brief = briefReturn && retainForReturn(
             app.getSystemService(android.os.PowerManager::class.java)?.isInteractive == true,
             state.connected, state.busy || state.watching != null,
             identities.isNotEmpty() && identities.size == state.lines.size)
+        stoppedWifi = network.takeIf { brief }
+        stoppedElapsed = android.os.SystemClock.elapsedRealtime()
         ImsEvents.stop(brief)
         poll?.cancel()
         ImsEvents.releaseListeners()
@@ -587,6 +675,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 state.watching != null || identities[id.subId] != id ||
                 !shouldReadVoice(line, requested, id, ImsEvents.latest.value, trigger, wifiPowerOff, validatedOrder)) return@withLock
             if (trigger == null && !missingCallback(ImsEvents.attached(id), ImsEvents.latest.value, id, boundary)) return@withLock
+            if (win.tshm.signalims.updates.Updater.pendingInstall(app)) return@withLock
             val fresh = readLine(id, port, line)
             if (!wifiPowerOff && identities[id.subId] == id)
                 data.compareAndSet(state, state.copy(lines = state.lines + (id.subId to fresh)))

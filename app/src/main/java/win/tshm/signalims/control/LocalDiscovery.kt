@@ -63,8 +63,18 @@ internal class Announcements<T> {
     }
 
     fun ports(): Ports {
-        // A conflicting local announcement is ambiguous. Never guess a port.
-        fun port(kind: AdbService) = local.filterKeys { it.kind == kind }.values.distinct().singleOrNull()
+        // The first resolution is provisional while another advertisement
+        // of the same kind is pending. Pairing and connection are independent.
+        fun port(kind: AdbService): Int? {
+            if (pending.keys.any { it.kind == kind }) return null
+            var candidate: Int? = null
+            for ((id, port) in local) {
+                if (id.kind != kind) continue
+                if (candidate != null && candidate != port) return null
+                candidate = port
+            }
+            return candidate
+        }
         return Ports(port(AdbService.PAIRING), port(AdbService.CONNECT))
     }
 }

@@ -48,7 +48,7 @@ internal fun Snapshot.voiceTitle() = when {
 // Full-bleed app marks and transparent symbols need different optical insets.
 // The adjacent heading already supplies the accessible name.
 @Composable
-internal fun OperatorMark(operator: Operator, name: String) {
+internal fun OperatorMark(operator: Operator, name: String, compact: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val logo = operator.logo
     val background = when (logo) {
@@ -59,8 +59,8 @@ internal fun OperatorMark(operator: Operator, name: String) {
         else -> Color.White
     }
     Surface(
-        modifier = Modifier.size(50.dp),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.size(if (compact) 36.dp else 50.dp),
+        shape = RoundedCornerShape(if (compact) 12.dp else 16.dp),
         color = background,
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -68,14 +68,14 @@ internal fun OperatorMark(operator: Operator, name: String) {
                 // The symbol occupies the left 46 x 51 px of the official horizontal logo.
                 Image(painterResource(logo), contentDescription = null,
                     contentScale = ContentScale.Crop, alignment = AbsoluteAlignment.CenterLeft,
-                    modifier = Modifier.size(width = 29.dp, height = 32.dp))
+                    modifier = if (compact) Modifier.size(21.dp, 23.dp) else Modifier.size(29.dp, 32.dp))
             } else if (logo != null) {
                 val inset = when (logo) {
                     R.drawable.carrier_mts, R.drawable.carrier_next -> 6.dp
                     else -> if (operator.inset) 9.dp else 0.dp
                 }
                 Image(painterResource(logo), contentDescription = null,
-                    modifier = Modifier.fillMaxSize().padding(inset))
+                    modifier = Modifier.fillMaxSize().padding(if (compact) inset * .72f else inset))
             } else {
                 Text(name.take(1), style = MaterialTheme.typography.headlineSmall,
                     color = colors.onSecondaryContainer, fontWeight = FontWeight.Medium)
@@ -102,7 +102,7 @@ internal fun sampleTime(at: Long): String {
 internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watching: Boolean,
                          checking: Boolean, refresh: () -> Unit, resolving: Boolean = false,
                          openHistory: (() -> Unit)? = null, refreshing: Boolean = false,
-                         findings: NetworkFindings = NetworkFindings()) {
+                         findings: NetworkFindings = NetworkFindings(), displayTime: Long? = null) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val voice = line.voiceSnapshot()
@@ -157,6 +157,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     checking -> localized(R.string.voice_switching, "Переключаем сеть…")
                     resolving -> localized(R.string.voice_resolving, "Уточняем сеть звонков…")
                     paused -> localized(R.string.check_paused, "Проверка приостановлена")
+                    line.previousOnly && line.registered == null -> localized(R.string.no_fresh_result, "Нет свежих данных")
                     line.previousOnly -> localized(R.string.update_last_check, "Последняя проверка").trimEnd()
                     else -> voice.voiceTitle()
                 }
@@ -189,7 +190,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     else -> localized(R.string.voice_check_service_availability, "Проверьте доступность услуг")
                 }
                 Text(detail, style = t.bodyMedium)
-                if (checkedAt != null) CheckTime(checkedAt)
+                if (checkedAt != null) CheckTime(checkedAt, now = displayTime ?: checkClock(checkedAt))
             }
             val help = if (paused) localized(R.string.offline_no_ims,
                 "Нет данных IMS. Сначала откройте приложение с Wi-Fi.") + "\n\n" + IMS_HELP else IMS_HELP

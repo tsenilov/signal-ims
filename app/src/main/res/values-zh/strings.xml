@@ -458,4 +458,6 @@
     <string name="update_resume_help">"Android 正在处理本次更新。请查看通知。若无法确认，请取消安装并重试。"</string>
     <string name="update_cannot_confirm">"无法检查安装状态，请刷新。"</string>
     <string name="update_cancel_install">"取消安装"</string>
+    <string name="version_installed">已安装版本 · %1$s</string>
+    <string name="version_downloaded">版本 %1$s 已下载，等待安装</string>
 </resources>

@@ -5,7 +5,7 @@
     <string name="route_wifi">Сначала Wi-Fi</string>
     <string name="route_home">В домашней сети</string>
     <string name="route_roaming">В роуминге</string>
-    <string name="route_note">Сверьте SIM в настройках Android. Оператор может ограничить выбор. После изменения нажмите «Проверить заново».</string>
+    <string name="route_note">Сверьте SIM в настройках Android. Оператор может ограничить выбор. После изменения нажмите значок обновления вверху справа.</string>
     <string name="route_choose">Выбрать в Android</string>
     <string name="preset_title">Мои наборы</string>
     <string name="preset_info">Наборы хранятся на телефоне. Загрузка заменит черновик выбранной SIM. Проверьте выбор и нажмите «Применить». Автовосстановление настраивается отдельно.</string>

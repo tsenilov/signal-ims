@@ -87,6 +87,37 @@ class LocalDiscoveryTest {
         assertEquals(Ports(connect = 30001), services.ports())
     }
 
+    @Test fun noPartialPortWhileAnotherPhoneIsBeingResolved() {
+        val peer = connect.copy(name = "peer")
+        services.found(pairing, "p")
+        services.found(connect, "local")
+        services.found(peer, "other")
+        services.resolved(checkNotNull(services.next())) { 31000 }
+        services.resolved(checkNotNull(services.next())) { 32000 }
+        assertEquals(Ports(pairing = 31000), services.ports())
+        services.resolved(checkNotNull(services.next())) { null }
+        assertEquals(Ports(31000, 32000), services.ports())
+        services.found(peer, "other")
+        assertNull(services.ports().connect)
+        services.lost(peer)
+        assertEquals(Ports(31000, 32000), services.ports())
+        services.found(pairing.copy(network = 2L), "second")
+        assertEquals(Ports(connect = 32000), services.ports())
+    }
+
+    @Test fun discoveryCannotImmediatelyRetryTheSameBrokenEndpoint() {
+        val tried = mutableListOf<Int>()
+        assertThrows(IOException::class.java) {
+            runBlocking {
+                readSession(31000, { 31000 }) {
+                    tried += it
+                    throw IOException()
+                }
+            }
+        }
+        assertEquals(listOf(31000), tried)
+    }
+
     @Test fun failedNeighbourDoesNotPreventLocalResolution() {
         services.found(connect.copy(name = "neighbour"), "unreachable")
         services.found(connect, "local")

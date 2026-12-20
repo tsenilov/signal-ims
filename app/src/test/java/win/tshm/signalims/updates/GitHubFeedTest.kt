@@ -15,10 +15,18 @@ class GitHubFeedTest {
         assertEquals("$root/latest/download/latest.txt", LATEST)
         val versioned = redirect(latest, "$tag/latest.txt")
         assertEquals(URI(asset), redirect(versioned, asset))
-        val release = readMetadata((line + "\n").byteInputStream())
+        val release = readMetadata((line + "\n").byteInputStream(), versioned)
+        assertEquals(release, readMetadata(line.byteInputStream(), latest))
         assertEquals("$tag/signal-ims-0.11.0.apk", release.assetUrl())
         assertEquals(URI(asset), redirect(URI(release.assetUrl()), asset))
         assertEquals("$root/tag/v0.11.0", releasePage(release.version))
+    }
+
+    @Test fun staleMetadataCannotSelectAnApkFromAnotherTag() {
+        val newerTag = redirect(latest, "$root/download/v0.11.1/latest.txt")
+        assertThrows(IllegalArgumentException::class.java) {
+            readMetadata(line.byteInputStream(), newerTag)
+        }
     }
 
     @Test fun noHostConfusionOrCrossRepositoryRedirects() {
@@ -33,7 +41,7 @@ class GitHubFeedTest {
 
     @Test fun rejectsOversizeChunkedMetadataAndMalformedRecords() {
         for (bad in listOf("", line + "\n" + line, line + " ".repeat(512), line.replace(" 23 ", " -2 "))) {
-            assertThrows(IllegalArgumentException::class.java) { readMetadata(bad.byteInputStream()) }
+            assertThrows(IllegalArgumentException::class.java) { readMetadata(bad.byteInputStream(), latest) }
         }
     }
 }

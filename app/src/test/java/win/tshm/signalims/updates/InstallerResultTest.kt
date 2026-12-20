@@ -28,6 +28,44 @@ class InstallerResultTest {
     private fun request(id: Int = 119) =
         Updater.result(app, id, PackageInstaller.STATUS_PENDING_USER_ACTION, action)
     private fun finish() = Updater.result(app, 119, PackageInstaller.STATUS_FAILURE_ABORTED, null)
+    private fun callback() = Intent().putExtra("win.tshm.signalims.INSTALL_SESSION", 119)
+        .putExtra(PackageInstaller.EXTRA_SESSION_ID, 119)
+        .putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, PACKAGE)
+
+    @Test fun incompleteCallbacksKeepTheSessionUntilAFinalResultArrives() {
+        start()
+        val receiver = InstallResult()
+        val prefs = app.getSharedPreferences("updates-v1", Context.MODE_PRIVATE)
+        val pending = callback().putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+        val seen = mutableListOf<Intent>()
+        val detach = Updater.attach { seen.add(it) }
+        try {
+            for (incomplete in listOf(callback(), pending, Intent(pending).putExtra(Intent.EXTRA_INTENT, android.os.Bundle()))) {
+                receiver.onReceive(app, incomplete)
+                assertEquals(119, prefs.getInt("session", -1))
+                assertEquals(119, Updater.state.value.session)
+                assertTrue(Updater.state.value.recovered)
+                assertTrue(seen.isEmpty())
+            }
+            receiver.onReceive(app, pending.putExtra(Intent.EXTRA_INTENT, action))
+            assertEquals(listOf(action), seen)
+            receiver.onReceive(app, callback().putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_ABORTED))
+            assertFalse(prefs.contains("session"))
+            assertNull(Updater.state.value.session)
+        } finally { detach() }
+    }
+
+    @Test fun conflictingSessionOrPackageCannotClearAnInstall() {
+        start()
+        val receiver = InstallResult()
+        val prefs = app.getSharedPreferences("updates-v1", Context.MODE_PRIVATE)
+        val result = callback().putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_SUCCESS)
+        receiver.onReceive(app, Intent(result).putExtra(PackageInstaller.EXTRA_SESSION_ID, 120))
+        receiver.onReceive(app, Intent(result).putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, "another.app"))
+        assertEquals(119, prefs.getInt("session", -1))
+        receiver.onReceive(app, result)
+        assertFalse(prefs.contains("session"))
+    }
 
     @Test fun onlyForegroundReceivesMatchingConfirmation() {
         start()

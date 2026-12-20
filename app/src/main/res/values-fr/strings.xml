@@ -458,4 +458,6 @@
     <string name="update_resume_help">"Android gère la mise à jour. Consultez vos notifications. Si la confirmation est impossible, annulez l’installation et réessayez."</string>
     <string name="update_cannot_confirm">"Vérification impossible. Actualisez le statut."</string>
     <string name="update_cancel_install">"Annuler l’installation"</string>
+    <string name="version_installed">Version installée · %1$s</string>
+    <string name="version_downloaded">Version %1$s téléchargée et prête à installer</string>
 </resources>

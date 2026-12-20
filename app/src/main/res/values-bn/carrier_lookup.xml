@@ -1,0 +1,6 @@
+<resources>
+    <string name="directory_search">দেশ বা অপারেটর</string>
+    <string name="directory_clear">সার্চ মুছুন</string>
+    <string name="directory_no_match">কোনও অপারেটর পাওয়া যায়নি</string>
+    <string name="diagnosis_settings_time">সেটিংস শেষবার পরীক্ষা করা হয়েছে</string>
+</resources>

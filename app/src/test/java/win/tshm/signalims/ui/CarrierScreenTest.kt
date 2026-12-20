@@ -134,6 +134,8 @@ class CarrierScreenTest {
     @Test fun tenSwitchesWithLargeText() = render("historyLarge", false, true, 1.4f, 340)
     @Test fun historyWithMeasuredAndUnknownTime() = render("history", false, false, 1f)
 
+    @Test fun guideFindsCarriersWithoutChangingTheSim() = render("directory", true, false, 1f)
+    @Test fun guideWithLargeTextAndDarkTheme() = render("directoryLarge", true, true, 1.4f, 340)
     @Test fun operatorExamples() = render("operators", false, false, 1f, 600)
 
     @Test fun presetOnCleanProfile() = render("preset", false, false, 1f)
@@ -263,7 +265,9 @@ class CarrierScreenTest {
                 }
             }
             val refreshingDiagnosis = androidx.compose.runtime.mutableStateOf(false)
-            val checkedAt = System.currentTimeMillis() - 3_000
+            val diagnosisAt = androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis() - 3_000)
+            val settingsAt = androidx.compose.runtime.mutableLongStateOf(diagnosisAt.longValue)
+            var selectedGuide: CarrierEntry? = null
             var installs = 0
             var details = 0
             activity.setContent(parent = recomposer) {
@@ -271,13 +275,18 @@ class CarrierScreenTest {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                         Surface(Modifier.fillMaxSize()) {
                             if (name.startsWith("diagnosis")) {
+                                val checkedAt = diagnosisAt.longValue
                                 val report = Diagnosis(3, true, true, Snapshot(true, true, true, wifiVoice = true),
-                                    true, false, checkedAt)
+                                    true, false, checkedAt, settingsAt = settingsAt.longValue)
                                 val result = when (name) {
                                     "diagnosisServices" -> report.copy(
                                         modes = win.tshm.signalims.control.CallingModes(2, 1),
                                         services = win.tshm.signalims.control.ImsServices(false, false, true))
-                                    "diagnosis" -> report
+                                    "diagnosis" -> if (report.settingsAt == 0L)
+                                        report.copy(allowed = null, volte = null, vowifi = null,
+                                            voice = Snapshot(null, null, true, lteVoice = true),
+                                            issue = win.tshm.signalims.control.DiagnosticIssue.OFFLINE)
+                                        else report
                                     "diagnosisFailure" -> report.copy(voice = Snapshot.parse("SIGNAL2 110000"),
                                         network = NetworkFindings(true, true, checkedAt, checkedAt - 1_200_000L))
                                     else -> report.copy(volte = null, vowifi = null, voice = null)
@@ -287,6 +296,8 @@ class CarrierScreenTest {
                                     sim = if (name == "diagnosisFailure") sim.copy(operator = identifyOperator("Яндекс Сим", "250", "ru")) else sim) {
                                     refreshingDiagnosis.value = true
                                 }
+                            } else if (name.startsWith("directory")) {
+                                CarrierPickerContent(directoryDefault(sim.operator), {}) { selectedGuide = it }
                             } else if (name == "operators") {
                                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
                                     operators.values.distinct().filter { it.logo != null }.chunked(5).forEach { group ->
@@ -562,6 +573,28 @@ class CarrierScreenTest {
             content.draw(Canvas(frame))
             val output = ByteArrayOutputStream()
             assertTrue(frame.compress(Bitmap.CompressFormat.PNG,100,output))
+            if (name.startsWith("directory")) {
+                val selected = checkNotNull(tag("brand-RU-MegaFon"))
+                assertTrue(selected.config[SemanticsProperties.Selected])
+                assertTrue(selected.boundsInRoot.height >= 48f)
+                fun search(query: String) {
+                    val field = checkNotNull(tag("carrierSearch"))
+                    assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(
+                        androidx.compose.ui.text.AnnotatedString(query)))
+                    settle()
+                }
+                search("Яндекс")
+                assertNull(tag("brand-RU-MegaFon"))
+                click(checkNotNull(tag("brand-RU-Yandex")))
+                assertEquals("Yandex", selectedGuide?.brand)
+                assertEquals("MegaFon", sim.operator?.international)
+                search("Tele2")
+                assertNotNull(tag("brand-KZ-Tele2"))
+                assertNotNull(tag("brand-LV-Tele2"))
+                search("no-such-provider")
+                assertTrue(nodes().any { node -> node.config.getOrNull(SemanticsProperties.Text)
+                    .orEmpty().any { it.text == "Операторы не найдены" } })
+            }
             if (name.startsWith("history")) {
                 val detail = checkNotNull(tag("detailBody"))
                 detail.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 3500f)
@@ -605,7 +638,12 @@ class CarrierScreenTest {
                     node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Самодиагностика" }
                 }
                 assertTrue("Header must fit one line", heading.boundsInRoot.height <= 44f)
-                assertTrue(labels.any { it.text == "Проверить заново" })
+                assertEquals("ru", win.tshm.signalims.appLanguage())
+                assertEquals("Страна или оператор", activity.getString(R.string.directory_search))
+                val refresh = checkNotNull(tag("repeatCheck"))
+                assertTrue(refresh.config[SemanticsProperties.ContentDescription].contains("Проверить заново"))
+                assertTrue(refresh.boundsInRoot.height >= 48f)
+                assertTrue(refresh.boundsInRoot.bottom <= checkNotNull(tag("detailBody")).boundsInRoot.top)
                 assertTrue(labels.any { it.text == "5G NSA + SA" })
                 assertTrue(labels.any { "только что" in it.text })
                 assertEquals(name == "diagnosis" || name == "diagnosisServices", labels.any { it.text == "IMS зарегистрирован" })
@@ -619,6 +657,7 @@ class CarrierScreenTest {
                 if (name == "diagnosisServices") {
                     assertTrue(labels.any { "VoLTE / VoWiFi" in it.text && "Заявлено" in it.text })
                     assertEquals(0, unknown)
+                    assertTrue(labels.any { "значок обновления" in it.text })
                     assertTrue(labels.any { it.text == "Сначала мобильная сеть" })
                     assertTrue(labels.any { it.text == "Сначала Wi-Fi" })
                 }
@@ -626,7 +665,9 @@ class CarrierScreenTest {
                 assertEquals(name == "diagnosisFailure", tag("yandexTerms") != null)
                 if (name == "diagnosisFailure") {
                     assertTrue(labels.any { it.text == "Нет регистрации IMS" })
-                    assertTrue(labels.any { "VoLTE / VoWiFi" in it.text && "Исключено" in it.text })
+                    assertEquals(1, labels.count { it.text == activity.getString(R.string.yandex_note) })
+                    assertFalse(labels.any { "Исключено условиями" in it.text })
+                    assertTrue(labels.any { "VoNR" in it.text && "Нет подтверждения" in it.text })
                     assertTrue(labels.any { "Проверить SMS и видео сейчас нельзя" in it.text })
                     assertFalse(labels.any { it.text == "SMS через IMS" })
                     assertFalse(labels.any { it.text == "Голос не подтверждён" })
@@ -640,6 +681,42 @@ class CarrierScreenTest {
                     click(checkNotNull(tag("networkCodes")))
                     assertTrue(visibleCodes().isEmpty())
                 } else assertNull(tag("networkCodes"))
+                if (name == "diagnosis" || name == "diagnosisFailure") {
+                    fun words() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                        .map { it.text }
+                    settingsAt.longValue = System.currentTimeMillis() - 130_000L
+                    diagnosisAt.longValue = settingsAt.longValue
+                    settle()
+                    assertTrue("Последняя проверка" in words())
+                    assertNull(tag("copySupport"))
+                    if (name == "diagnosisFailure") {
+                        assertNotNull(tag("networkCodes"))
+                        assertTrue("Сеть не поддерживала VoLTE." in words())
+                        assertFalse("VoLTE недоступен в текущей сети." in words())
+                    }
+                    settingsAt.longValue = System.currentTimeMillis() - 610_000L
+                    diagnosisAt.longValue = settingsAt.longValue
+                    settle()
+                    assertTrue("Нет свежих данных" in words())
+                    assertFalse("IMS зарегистрирован" in words())
+                    assertNull(tag("chooseCallRoute"))
+                    diagnosisAt.longValue = System.currentTimeMillis() - 3_000L
+                    settle()
+                    assertNull(tag("chooseCallRoute"))
+                    assertNull(tag("copySupport"))
+                    assertEquals(name == "diagnosis", "IMS зарегистрирован" in words())
+                    if (name == "diagnosis") {
+                        settingsAt.longValue = 0L
+                        settle()
+                        assertTrue("VoLTE" in words())
+                        assertTrue(activity.getString(R.string.diagnose_partial) in words())
+                        assertNull(tag("chooseCallRoute"))
+                    }
+                    settingsAt.longValue = diagnosisAt.longValue
+                    settle()
+                    assertFalse(activity.getString(R.string.diagnose_partial) in words())
+                    assertNotNull(tag("chooseCallRoute"))
+                }
                 val stamp = checkNotNull(tag("checkTime")).config[SemanticsProperties.Text]
                 click(checkNotNull(tag("repeatCheck")))
                 assertNotNull(tag("diagnosisResult"))

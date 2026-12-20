@@ -17,6 +17,25 @@ class CarrierDirectoryTest {
         }
     }
 
+    @Test fun searchKeepsMarketsSeparateAcrossScriptsAndAliases() {
+        for (locale in listOf(Locale.ENGLISH, Locale.forLanguageTag("ru"), Locale.forLanguageTag("ar"))) {
+            val rows = directoryRows(locale)
+            fun find(query: String) = rows.matchingCarriers(query).map { it.entry }
+            assertEquals(38, find("  ").size)
+            assertEquals(carrierEntries.toSet(), find("").toSet())
+            for (query in listOf("Мега фон", "megafon", "Mega‑Fon", "мегафонрус"))
+                assertEquals("MegaFon", find(query).single().brand)
+            assertEquals("MTS", find("мтс").single().brand)
+            assertEquals(find("ёта"), find("Ета"))
+            assertTrue(find("Ета").any { it.brand == "Yota" })
+            assertEquals("t2", find("теле2").single().brand)
+            assertEquals(setOf("KZ", "LV", "RU"), find("Tele2").map { it.country }.toSet())
+            assertEquals("KZ", find("tele2   Казахстан").single().country)
+            assertEquals("UZ", find("UZ Beeline").single().country)
+            assertTrue(find("unknown carrier").isEmpty())
+        }
+    }
+
     @Test fun allLogoBrandsHaveExplicitEvidenceOrUnknowns() {
         val russian = carrierEntries.filter { it.country == "RU" }
         assertEquals(30, russian.size)
