@@ -69,7 +69,13 @@ class InstallerResultTest {
 
     @Test fun staleIdAfterProcessRestartCannotBlockOrRepeatAnInstall() {
         val prefs = app.getSharedPreferences("updates-v1", Context.MODE_PRIVATE)
-        prefs.edit().putInt("session", 750).commit()
+        // Robolectric clears app storage between tests but may reuse Kotlin
+        // objects. Recreate cold initialization even after other callback tests.
+        Updater::class.java.getDeclaredField("initialized").apply {
+            isAccessible = true
+            setBoolean(Updater, false)
+        }
+        assertTrue(prefs.edit().putInt("session", 750).commit())
         Updater.init(app)
         assertEquals(750, Updater.state.value.session)
         kotlinx.coroutines.runBlocking { Updater.reconcile(app) }
