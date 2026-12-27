@@ -112,7 +112,7 @@ class LocalDiscoveryTest {
             runBlocking {
                 readSession(31000, { 31000 }) {
                     tried += it
-                    throw IOException()
+                    throw java.net.ConnectException()
                 }
             }
         }
@@ -143,7 +143,7 @@ class LocalDiscoveryTest {
             Ports(), Ports(connect = 32000), Ports(connect = 33000))
         val accepted = readSession(31000, { announcements.connectionPort(excluding = 31000) }) {
             tried += it
-            if (it == 31000) throw IOException()
+            if (it == 31000) throw java.net.ConnectException()
             false // e.g. an update began during rediscovery
         }
         assertFalse(accepted)
@@ -160,14 +160,14 @@ class LocalDiscoveryTest {
         val tried = mutableListOf<Int>()
         readSession<Unit>(31000, { 32000 }) {
             tried += it
-            if (it == 31000) throw IOException()
+            if (it == 31000) throw java.net.ConnectException()
         }
         assertEquals(listOf(31000,32000), tried)
         readSession(31000, { error("unexpected search") }) { assertEquals(31000, it) }
     }
 
     @Test fun noRetryLoopOrRetryAfterCancellationOrControlRefusal() {
-        for (error in listOf(CancellationException(), ControlError("stop"), IOException())) {
+        for (error in listOf(CancellationException(), ControlError("stop"), java.net.ConnectException())) {
             var attempts = 0
             assertThrows(error.javaClass) {
                 runBlocking { readSession(31000, { 32000 }) { attempts++; throw error } }

@@ -65,7 +65,11 @@ internal suspend fun <T> readSession(
         throw e
     } catch (e: Exception) {
         currentCoroutineContext().ensureActive()
-        if (accessFailure(e) != AccessFailure.CONNECTION) throw e
+        // A storage or installer error cannot be repaired by looking for another port.
+        if (accessFailure(e) != AccessFailure.CONNECTION ||
+            generateSequence<Throwable>(e) { it.cause }.take(12).none {
+                it is java.net.SocketException || it is java.net.SocketTimeoutException || it is java.io.EOFException
+            }) throw e
         val updated = discover()?.takeIf { it != port } ?: throw e
         currentCoroutineContext().ensureActive()
         read(updated)
@@ -419,7 +423,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 search?.cancel()
                 search = null
                 data.update { it.copy(pairingPort = null, searching = false) }
-                val connected = if (automatic && code == null && manual == null && data.value.knownPair)
+                val connected = if (code == null && manual == null && data.value.knownPair)
                     readWithDiscovery(port) else session(port, null)
                 if (!connected) return@launch
                 secureFailures = 0

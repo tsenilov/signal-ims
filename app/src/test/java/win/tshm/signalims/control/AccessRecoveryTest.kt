@@ -30,10 +30,29 @@ internal class AccessRecoveryTest {
         launch {
             readSession(31000, { cancel(); 32000 }) {
                 ports += it
-                throw IOException()
+                throw java.net.ConnectException()
             }
         }.join()
         assertEquals(listOf(31000), ports)
+    }
+
+    @Test fun localFailuresDoNotStartAnotherSearch() {
+        for (error in listOf(IllegalStateException(), IOException(), java.io.FileNotFoundException(),
+            SSLHandshakeException("connection reset"))) {
+            assertSame(error, assertThrows(error.javaClass) {
+                runBlocking { readSession<Unit>(31000, { fail("unexpected discovery"); null }) { throw error } }
+            })
+        }
+    }
+
+    @Test fun wrappedTransportFailureCanRecoverOnce() = runBlocking {
+        var count = 0
+        val port = readSession(31000, { count++; 32000 }) {
+            if (it == 31000) throw IOException(java.net.SocketTimeoutException())
+            it
+        }
+        assertEquals(32000, port)
+        assertEquals(1, count)
     }
 
     @Test fun delayedHistoryCannotReplaceNewerVoiceOrCrossSubscriptions() {
