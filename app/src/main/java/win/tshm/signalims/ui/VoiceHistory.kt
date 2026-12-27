@@ -128,16 +128,9 @@ internal data class PastVoice(val at: Long, val mask: Int) {
     }
 }
 
+internal fun Long?.observedBy(now: Long): Long = this?.takeIf { it in 1L..now } ?: 0L
+
 internal class VoiceJournal(context: android.content.Context, val id: Identity) {
-    // A later Wi-Fi callback must not revive an already superseded retry.
-    var lastLteSuccess by mutableLongStateOf(0L)
-        private set
-
-    fun recordNetwork(network: NetworkFindings) {
-        lastLteSuccess = maxOf(lastLteSuccess, network.lastLteSuccess ?: 0L)
-        if (network.failures.isNotEmpty()) importFailures(network.failures)
-    }
-
     private val prefs = context.applicationContext.getSharedPreferences("voice_history_v1", 0)
     private val key = id.fileName
     var entries by mutableStateOf(prefs.getString(key, null)?.lineSequence()
@@ -159,12 +152,39 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
         private set
     private var priorStatus: PastVoice? = null
 
+    // Wi-Fi can replace lastStatus before the next launch. Keep only the
+    // LTE timestamp for this SIM, never use it to infer a current bearer.
+    private val successKey = "lte_success_" + key
+    private var priorSuccess = 0L
+    var lastLteSuccess by mutableLongStateOf(System.currentTimeMillis().let { now ->
+        maxOf(prefs.getLong(successKey, 0L).observedBy(now),
+            lastStatus?.takeIf { it.mask in 1..7 && it.mask and 1 != 0 }?.at.observedBy(now))
+    })
+        private set
+
+    fun recordNetwork(network: NetworkFindings) {
+        val now = System.currentTimeMillis()
+        val success = network.lastLteSuccess.observedBy(now)
+        if (success > cleared && success > lastLteSuccess.observedBy(now)) {
+            lastLteSuccess = success
+            prefs.edit().putLong(successKey, success).apply()
+        }
+        if (network.failures.isNotEmpty()) importFailures(network.failures)
+    }
+
     fun rememberStatus(at: Long, voice: Snapshot) {
-        if (voice.registered == true && voice.lteVoice == true) lastLteSuccess = maxOf(lastLteSuccess, at)
-        if (at <= cleared || voice.registered == null || at <= (lastStatus?.at ?: 0L)) return
+        val now = System.currentTimeMillis()
+        if (at <= cleared || voice.registered == null) return
+        if (voice.registered && voice.lteVoice == true && at <= now && at > lastLteSuccess.observedBy(now)) {
+            lastLteSuccess = at
+            if (at <= lastStatus?.at.observedBy(now)) prefs.edit().putLong(successKey, at).apply()
+        }
+        if (at <= lastStatus?.at.observedBy(now)) return
         val mask = if (voice.registered) voice.confirmedVoice else -1
         lastStatus = PastVoice(at, mask)
-        prefs.edit().putString(lastKey, "$at,$mask").apply()
+        val edit = prefs.edit().putString(lastKey, "$at,$mask")
+        if (lastLteSuccess.observedBy(now) > cleared) edit.putLong(successKey, lastLteSuccess)
+        edit.apply()
     }
 
     // Keep confirmed failures separate from measured successful changes.
@@ -180,7 +200,7 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
         }
     }
 
-    fun expireUndo() { priorFailures = emptyList(); priorStatus = null }
+    fun expireUndo() { priorFailures = emptyList(); priorStatus = null; priorSuccess = 0L }
 
     fun append(change: Transition) {
         entries = entries.prepend(change)
@@ -193,6 +213,9 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
             lastStatus = it
             prefs.edit().putString(lastKey, "${it.at},${it.mask}").apply()
         }
+        val now = System.currentTimeMillis()
+        lastLteSuccess = maxOf(lastLteSuccess.observedBy(now), priorSuccess.observedBy(now))
+        if (lastLteSuccess > 0L) prefs.edit().putLong(successKey, lastLteSuccess).apply()
         expireUndo()
         persist()
     }
@@ -204,10 +227,12 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
         entries = emptyList()
         priorStatus = lastStatus
         lastStatus = null
+        priorSuccess = lastLteSuccess
+        lastLteSuccess = 0L
         priorFailures = failures
         failures = emptyList()
         cleared = System.currentTimeMillis()
-        prefs.edit().remove(key).remove(lastKey).remove(failureKey).putLong(clearedKey, cleared).apply()
+        prefs.edit().remove(key).remove(lastKey).remove(failureKey).remove(successKey).putLong(clearedKey, cleared).apply()
     }
 }
 

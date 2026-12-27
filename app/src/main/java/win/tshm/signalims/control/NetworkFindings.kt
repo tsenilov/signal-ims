@@ -77,6 +77,7 @@ internal fun networkCommand(ids: List<Identity>): String {
 }
 
 internal fun networkFindings(id: Identity, output: String, now: LocalDateTime,
+                             initialScan: Boolean = false,
                              onMissingSetup: (Identity) -> Unit = {}): NetworkFindings {
     val rows = output.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
     val section = rows.indices.singleOrNull { rows[it] == "slot ${id.slot}" }
@@ -95,17 +96,19 @@ internal fun networkFindings(id: Identity, output: String, now: LocalDateTime,
     return NetworkFindings(noVoice, rejection != null,
         if (noVoice) now.atZone(zone).toInstant().toEpochMilli() else null,
         rejection?.atZone(zone)?.toInstant()?.toEpochMilli(),
-        section != null && rows.getOrNull(section + 1) == "lte 2", events.failures, events.lteSuccess)
+        section != null && rows.getOrNull(section + 1) == "lte 2", events.failures, events.lteSuccess,
+        retryLookupPending = initialScan && events.latestNeedsSetup)
 }
 
 internal fun splitFindings(ids: List<Identity>, output: String, now: LocalDateTime,
+                           initialScan: Boolean = false,
                            onMissingSetup: (Identity) -> Unit = {}): Map<Identity, NetworkFindings> {
     val rows = output.lines()
     val headers = rows.takeWhile { !it.startsWith("line ") }
     return ids.associateWith { id ->
         val marker = "line ${id.slot} ${id.subId}"
         val selected = rows.dropWhile { it != marker }.drop(1).takeWhile { !it.startsWith("line ") }
-        networkFindings(id, (headers + selected).joinToString("\n"), now, onMissingSetup)
+        networkFindings(id, (headers + selected).joinToString("\n"), now, initialScan, onMissingSetup)
     }
 }
 
@@ -135,7 +138,7 @@ internal fun readFindings(ids: List<Identity>, now: () -> LocalDateTime,
     val output = read(networkCommand(ids)) ?: return emptyMap()
     val observed = now()
     val missing = mutableListOf<Identity>()
-    val primary = splitFindings(ids, output, observed) { missing.add(it) }
+    val primary = splitFindings(ids, output, observed, initialScan) { missing.add(it) }
     if (missing.isEmpty()) return primary
 
     // A truncated dump can hide a second matching record. Never use partial
@@ -155,19 +158,8 @@ internal fun readFindings(ids: List<Identity>, now: () -> LocalDateTime,
     fun hasTime() = clock() - startedAt < 8_000L
     var setup = if (hasTime()) lookup() else null
     if (setup == null && hasTime()) setup = lookup()
-    val enriched = if (setup.isNullOrEmpty()) primary else
-        primary + splitFindings(missing, "$setup\n$output", observed)
-    if (!initialScan) return enriched
-
-    // A first visit to diagnostics may refresh a missing estimate once.
-    // Do not repeatedly bypass the cache on devices without this log.
-    return enriched.mapValues { (id, finding) ->
-        val latest = finding.failures.firstOrNull { it.route in mobileAttempts }
-        if (id in missing && latest?.route == SetupRoute.LTE && latest.retryMs == null &&
-            latest.cause in setupCauses && latest.at > (finding.lastLteSuccess ?: 0L))
-            finding.copy(retryLookupPending = true)
-        else finding
-    }
+    return if (setup.isNullOrEmpty()) primary else
+        primary + splitFindings(missing, "$setup\n$output", observed, initialScan)
 }
 
 internal fun Kadb.scanFindings(ids: List<Identity>, startedAt: Long = monotonicMs(),

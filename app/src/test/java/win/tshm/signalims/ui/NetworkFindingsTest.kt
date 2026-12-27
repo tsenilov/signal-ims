@@ -180,6 +180,32 @@ class NetworkFindingsTest {
         assertNull(event.copy(at = Long.MAX_VALUE, retryMs = 50).retryAt())
     }
 
+    @Test fun wifiAfterLteRecoveryNeverRevivesAWaitOrAnOperatorRequest() {
+        val event = ImsFailure(100_000L, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 13_111_000L)
+        val read = NetworkFindings(lteSupported = true, failures = listOf(event.copy(retryMs = null)))
+        fun report(saved: List<ImsFailure>, recovered: Long = 0L) =
+            failed.copy(voice = Snapshot.parse("SIGNAL2 111010"),
+                network = read.forMobileDisplay(saved, recovered, 102_000L))
+        assertEquals(13_211_000L, report(listOf(event)).partialFailure(102_000L)?.retryAt())
+        val newer = event.copy(at = 101_000L, route = SetupRoute.WIFI_TO_CELL, retryMs = null)
+        for (superseded in listOf(report(listOf(event), 101_000L), report(listOf(event, newer)))) {
+            assertTrue(superseded.network.lteSupported)
+            assertNull(superseded.partialFailure(102_000L))
+            assertEquals("", superseded.supportText(102_000L))
+            assertFalse(superseded.copy(voice = failed.voice).supportText(102_000L).contains("ERROR_UNSPECIFIED"))
+        }
+        assertEquals(event, report(listOf(event, newer.copy(route = SetupRoute.WIFI))).partialFailure(102_000L))
+        assertEquals(event, report(listOf(event), 99_999L).partialFailure(102_000L))
+        val future = 102_001L
+        val rolledBack = read.copy(lastLteSuccess = future)
+            .forMobileDisplay(listOf(event, newer.copy(at = future)), future, 102_000L)
+        assertEquals(event, rolledBack.recentLteFailures(102_000L).single())
+        val latest = read.copy(failures = listOf(newer, event))
+            .forMobileDisplay(listOf(event), event.at, 102_000L)
+        assertEquals(newer, latest.recentLteFailures(102_000L).single())
+        assertTrue(NetworkFindings().forMobileDisplay(listOf(event), 0L, 102_000L).failures.isEmpty())
+    }
+
     @Test fun immediateDuplicateChecksWaitOnlyForRemainingTime() {
         assertEquals(0L, refreshWait(null, 5000))
         assertEquals(0L, refreshWait(10_000, 9000))

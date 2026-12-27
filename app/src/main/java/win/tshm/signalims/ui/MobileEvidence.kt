@@ -40,9 +40,8 @@ internal fun retryDisplayDelay(remaining: Long, active: Boolean): Long = when {
 // Saved history can fill in its exact delay, never supply a missing event.
 internal fun LineState.mobileRetry(saved: List<ImsFailure>, recoveredAt: Long, now: Long): ImsFailure? {
     if (blocked != null || enabledCalls() and 1 == 0 || (registered == true && lteVoice == true)) return null
-    val latest = findings.withSavedDelays(saved).recentLteFailures(now).maxByOrNull { it.at } ?: return null
-    if (latest.at <= recoveredAt || saved.any { it.route in mobileAttempts && it.at > latest.at && it.at <= now })
-        return null
+    val latest = findings.forMobileDisplay(saved, recoveredAt, now)
+        .recentLteFailures(now).maxByOrNull { it.at } ?: return null
     return latest.takeIf { (it.retryAt() ?: 0L) > now }
 }
 

@@ -98,6 +98,16 @@ internal fun NetworkFindings.withSavedDelays(saved: List<ImsFailure>) = copy(fai
     } ?: event
 })
 
+// A shorter registry read must not revive an older attempt in diagnostics,
+// the SIM card or the message to the carrier. Keep the journal itself intact.
+internal fun NetworkFindings.forMobileDisplay(saved: List<ImsFailure>, recoveredAt: Long, now: Long): NetworkFindings {
+    val newest = saved.filter { it.route in mobileAttempts && it.at <= now }.maxOfOrNull { it.at } ?: 0L
+    val success = maxOf(lastLteSuccess.observedBy(now), recoveredAt.observedBy(now))
+    return copy(lastLteSuccess = success.takeIf { it > 0L }, failures = failures.filter {
+        it.route !in mobileAttempts || it.at >= newest
+    }).withSavedDelays(saved)
+}
+
 @Composable
 internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController, online: Boolean,
                           line: LineState?, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false, sim: SimSummary? = null, journal: VoiceJournal? = null, back: () -> Unit) {
@@ -173,7 +183,8 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
     LaunchedEffect(history, result?.network) {
         result?.network?.let { history?.recordNetwork(it) }
     }
-    val enriched = shown?.let { it.copy(network = it.network.withSavedDelays(history?.failures.orEmpty())) }
+    val enriched = shown?.let { it.copy(network = it.network.forMobileDisplay(
+        history?.failures.orEmpty(), history?.lastLteSuccess ?: 0L, System.currentTimeMillis())) }
     val stamp = enriched?.takeIf { online && it.issue == null && !it.previousOnly && it.voice?.registered != null }?.settingsAt
     var cooldown by remember(id, stamp) { mutableStateOf(refreshWait(stamp, System.currentTimeMillis()) > 0) }
     LaunchedEffect(id, stamp) {

@@ -28,7 +28,8 @@ data class ImsFailure(val at: Long, val route: SetupRoute, val cause: SetupCause
     }
 }
 
-internal data class ConnectionLog(val failures: List<ImsFailure>, val lteSuccess: Long?, val needsSetup: Boolean)
+internal data class ConnectionLog(val failures: List<ImsFailure>, val lteSuccess: Long?,
+                                  val needsSetup: Boolean, val latestNeedsSetup: Boolean)
 private val radioStamp = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss.SSS", java.util.Locale.ROOT)
 
 private data class Attempt(val time: LocalDateTime, val handover: Boolean,
@@ -134,7 +135,11 @@ internal fun connectionLog(id: Identity, rows: List<String>, now: LocalDateTime)
         val missing = candidates.isEmpty() && event.route == SetupRoute.LTE && cause in setupCauses && event.retryMs == null
         event to missing
     }.distinctBy { it.first.at to it.first.route }.sortedByDescending { it.first.at }.take(10)
-    return ConnectionLog(events.map { it.first }, success, events.any { it.second })
+    // Older failures can still be enriched for history. Only a genuinely
+    // missing delay on the newest unresolved attempt can bypass the cache.
+    val latest = events.firstOrNull { it.first.route in mobileAttempts }
+    return ConnectionLog(events.map { it.first }, success, events.any { it.second },
+        latest != null && latest.second && latest.first.at > (success ?: 0L))
 }
 
 internal fun NetworkFindings.recentLteFailures(now: Long): List<ImsFailure> =

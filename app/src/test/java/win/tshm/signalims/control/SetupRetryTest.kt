@@ -106,6 +106,23 @@ class SetupRetryTest {
         }
     }
 
+    @Test fun missingOlderDelayCannotForceARefreshForAnAmbiguousLatestAttempt() {
+        val latest = registry.substringAfter("\n").replace("10:20:", "10:21:")
+        val duplicate = radio.replace("10:20:", "10:21:")
+        val other = id.copy(slot = 0, subId = 12)
+        val records = "$registry\n$latest\n$duplicate\n$duplicate\n" + registry.replace("1 31", "0 12")
+        var calls = 0
+        val results = readFindings(listOf(id, other), { now }) {
+            if (++calls == 1) records else "$setup\nsetup-complete"
+        }
+        assertEquals(2, calls)
+        assertTrue(results.getValue(other).retryLookupPending)
+        val first = results.getValue(id)
+        assertNull(first.failures.first().retryMs)
+        assertEquals(10_800_000L, first.failures.last().retryMs)
+        assertFalse(first.retryLookupPending)
+    }
+
     @Test fun slowPrimaryReadKeepsTheObservationAndSkipsTheServiceDump() {
         for (elapsed in listOf(7_999L, 8_000L, 11_000L)) {
             var calls = 0
