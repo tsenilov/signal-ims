@@ -330,6 +330,11 @@ internal fun MySims(
                 if (signal.registered != true) {
                     tracker.sample(id, signal.order, signal.elapsed, signal.observedAt, 0, true)
                 } else if (identity != id && signal.voice == true) {
+                    val history = journals[id] ?: return@collectLatest
+                    fun current() = sessions[id] === tracker && ImsEvents.historyEvents.value[id] == signal &&
+                        ImsEvents.attached(id) && tracker.accepts(id, signal.order, signal.elapsed) &&
+                        signal.order > (controller.state.value.lines[id.subId]?.voiceOrder ?: 0L)
+                    if (!current()) return@collectLatest
                     suspend fun readRoute() = withContext(Dispatchers.IO) {
                         try { context.voiceReading(id, signal) } catch (_: RuntimeException) { null }
                     }
@@ -337,14 +342,10 @@ internal fun MySims(
                     if (signal.bearer == win.tshm.signalims.control.Bearer.CELL &&
                         sample.snapshot.confirmedVoice == 0) {
                         delay(850)
-                        if (sessions[id] !== tracker || ImsEvents.historyEvents.value[id] != signal ||
-                            !ImsEvents.attached(id)) return@collectLatest
+                        if (!current()) return@collectLatest
                         sample = readRoute() ?: return@collectLatest
                     }
-                    if (sessions[id] === tracker && ImsEvents.historyEvents.value[id] == signal &&
-                        sample.snapshot.confirmedVoice != 0 && ImsEvents.attached(id))
-                        tracker.sample(id, signal.order, signal.elapsed, signal.observedAt,
-                            sample.snapshot.confirmedVoice, false)
+                    if (current()) tracker.otherLine(signal, sample, history)
                 }
             }
         }

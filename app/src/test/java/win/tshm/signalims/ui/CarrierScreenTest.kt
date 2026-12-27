@@ -80,6 +80,85 @@ class CarrierScreenTest {
         assertEquals(now - 500L, VoiceJournal(app, second).lastLteSuccess)
     }
 
+    @Test fun clearingHidesCachedFailuresAndUndoRestoresTheOriginalWatermark() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val id = Identity(41, 1, 21, true)
+        val journal = VoiceJournal(app, id)
+        fun advance(): Long {
+            shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+            return System.currentTimeMillis()
+        }
+        journal.clear()
+        journal.expireUndo()
+        val baseline = journal.clearedAt
+        val event = ImsFailure(advance(), SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 60_000L)
+        val network = NetworkFindings(failures = listOf(event))
+        val row = LineState(1, true, true, true, wifiVoice = true, availableVoice = 3, findings = network)
+        fun retry(history: VoiceJournal) = row.mobileRetry(history.failures, history.lastLteSuccess,
+            System.currentTimeMillis(), history.clearedAt)
+        journal.recordNetwork(network)
+        assertEquals(event, retry(journal))
+        journal.clear()
+        journal.recordNetwork(network)
+        assertNull(retry(journal))
+        assertNull(retry(VoiceJournal(app, id)))
+        assertTrue(journal.failures.isEmpty())
+        val next = event.copy(at = advance())
+        journal.importFailures(listOf(next))
+        val recovery = advance()
+        journal.rememberStatus(recovery, Snapshot.parse("SIGNAL2 111100"))
+        journal.clear()
+        val recent = event.copy(at = advance())
+        journal.importFailures(listOf(recent))
+        journal.undo(emptyList())
+        val reopened = VoiceJournal(app, id)
+        assertEquals(baseline, reopened.clearedAt)
+        assertEquals(listOf(recent, next, event), reopened.failures)
+        assertEquals(recovery, reopened.lastLteSuccess)
+        assertEquals(recovery, reopened.lastStatus?.at)
+        reopened.clear()
+        reopened.expireUndo()
+        reopened.undo(emptyList())
+        assertNull(retry(VoiceJournal(app, id)))
+        assertTrue(reopened.failures.isEmpty())
+    }
+
+    @Test fun unselectedLineRecoveryUsesOnlyValidatedCurrentLteAndKeepsTheLastStatus() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val id = Identity(51, 1, 21, true)
+        val journal = VoiceJournal(app, id)
+        val other = VoiceJournal(app, id.copy(slot = 0, subId = 52))
+        val session = RouteSession(id, WifiPhase.ONLINE, 100L, journal::append)
+        val now = System.currentTimeMillis()
+        val failure = ImsFailure(now - 5000L, SetupRoute.LTE, SetupCause.OTHER, 60_000L)
+        val row = LineState(1, true, true, true, wifiVoice = true, availableVoice = 3,
+            findings = NetworkFindings(failures = listOf(failure)))
+        journal.rememberStatus(now - 4000L, Snapshot.parse("SIGNAL2 111010"))
+        val status = journal.lastStatus
+        val signal = LiveIms(id, true, Bearer.CELL, true, now - 2000L, 3L, 150L)
+        fun reading(e: LiveIms, network: Int = 13) =
+            OfflineReading(e.identity, e.snapshot(network), e.observedAt, e.order, e.elapsed)
+        assertFalse(session.accepts(id, 1L, 99L))
+        session.otherLine(signal, reading(signal), other)
+        session.otherLine(signal, reading(signal).copy(order = 4L), journal)
+        val future = signal.copy(observedAt = now + 60_000L)
+        session.otherLine(future, reading(future), journal)
+        session.otherLine(signal.copy(order = 2L), reading(signal.copy(order = 2L), 20), journal)
+        assertEquals(0L, journal.lastLteSuccess)
+        assertEquals(0L, other.lastLteSuccess)
+        session.otherLine(signal, reading(signal), journal)
+        assertFalse(session.accepts(id, 3L, 151L))
+        val stale = signal.copy(observedAt = now - 1000L)
+        session.otherLine(stale, reading(stale), journal)
+        val wifi = signal.copy(order = 4L, observedAt = now - 500L, bearer = Bearer.WIFI)
+        session.otherLine(wifi, reading(wifi), journal)
+        val reopened = VoiceJournal(app, id)
+        assertEquals(signal.observedAt, reopened.lastLteSuccess)
+        assertEquals(status, reopened.lastStatus)
+        assertNull(row.mobileRetry(emptyList(), reopened.lastLteSuccess, now))
+        assertEquals(0L, VoiceJournal(app, other.id).lastLteSuccess)
+    }
+
     @Test fun adaptiveIconAndThemedLayersUseTheSameSafeSilhouette() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         val adaptive = app.getDrawable(win.tshm.signalims.R.mipmap.ic_launcher) as android.graphics.drawable.AdaptiveIconDrawable
@@ -294,8 +373,10 @@ class CarrierScreenTest {
             val state = ControlState(connected = true, autoCount = 1, lines = mapOf(1 to line))
             val history = VoiceJournal(activity, checkNotNull(sim.identity)).apply {
                 clear()
+                expireUndo()
                 if (name.startsWith("history")) {
-                    val failed = ImsFailure(System.currentTimeMillis() + 100L, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 7200000L)
+                    shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+                    val failed = ImsFailure(System.currentTimeMillis(), SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 7200000L)
                     importFailures(listOf(failed, failed))
                     importFailures(listOf(failed.copy(retryMs = null)))
                     assertEquals(listOf(failed), failures)
@@ -686,7 +767,8 @@ class CarrierScreenTest {
                 assertEquals(beforeClear.prepend(arrived), VoiceJournal(activity, id).entries)
                 assertEquals(beforeFailure, VoiceJournal(activity, id).failures)
                 history.clear()
-                history.rememberStatus(System.currentTimeMillis() + 1L, Snapshot.parse("SIGNAL2 111010"))
+                shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.MILLISECONDS)
+                history.rememberStatus(System.currentTimeMillis(), Snapshot.parse("SIGNAL2 111010"))
                 settle()
                 val saved = checkNotNull(history.lastStatus)
                 click(checkNotNull(tag("clearHistory")))

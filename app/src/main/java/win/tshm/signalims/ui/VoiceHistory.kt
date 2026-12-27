@@ -141,7 +141,9 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
     var failures by mutableStateOf(prefs.getString(failureKey, null)?.lineSequence()
         ?.mapNotNull { ImsFailure.decode(it) }?.take(10)?.toList().orEmpty())
         private set
-    private var cleared = prefs.getLong(clearedKey, 0)
+    var clearedAt by mutableLongStateOf(prefs.getLong(clearedKey, 0L).observedBy(System.currentTimeMillis()))
+        private set
+    private var priorCleared: Long? = null
     private var priorFailures = emptyList<ImsFailure>()
     private val lastKey = "voice_" + key
     var lastStatus by mutableStateOf(prefs.getString(lastKey, null)?.let {
@@ -162,20 +164,29 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
     })
         private set
 
+    private fun rememberRecovery(success: Long, now: Long) {
+        if (success <= clearedAt.observedBy(now) || success <= lastLteSuccess.observedBy(now) || success > now) return
+        lastLteSuccess = success
+        prefs.edit().putLong(successKey, success).apply()
+    }
+
     fun recordNetwork(network: NetworkFindings) {
-        val now = System.currentTimeMillis()
-        val success = network.lastLteSuccess.observedBy(now)
-        if (success > cleared && success > lastLteSuccess.observedBy(now)) {
-            lastLteSuccess = success
-            prefs.edit().putLong(successKey, success).apply()
-        }
+        network.lastLteSuccess?.let { rememberRecovery(it, System.currentTimeMillis()) }
         if (network.failures.isNotEmpty()) importFailures(network.failures)
+    }
+
+    // Only the recovery timestamp is needed for an unselected line. The
+    // selected card's last status must still come from a full reading.
+    fun rememberOtherLine(sample: OfflineReading) {
+        if (sample.id != id || sample.snapshot.confirmedVoice != 1) return
+        val now = System.currentTimeMillis()
+        if (sample.at > lastStatus?.at.observedBy(now)) rememberRecovery(sample.at, now)
     }
 
     fun rememberStatus(at: Long, voice: Snapshot) {
         val now = System.currentTimeMillis()
-        if (at <= cleared || voice.registered == null) return
-        if (voice.registered && voice.lteVoice == true && at <= now && at > lastLteSuccess.observedBy(now)) {
+        if (at <= clearedAt.observedBy(now) || at > now || voice.registered == null) return
+        if (voice.registered && voice.lteVoice == true && at > lastLteSuccess.observedBy(now)) {
             lastLteSuccess = at
             if (at <= lastStatus?.at.observedBy(now)) prefs.edit().putLong(successKey, at).apply()
         }
@@ -183,14 +194,16 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
         val mask = if (voice.registered) voice.confirmedVoice else -1
         lastStatus = PastVoice(at, mask)
         val edit = prefs.edit().putString(lastKey, "$at,$mask")
-        if (lastLteSuccess.observedBy(now) > cleared) edit.putLong(successKey, lastLteSuccess)
+        if (lastLteSuccess.observedBy(now) > clearedAt.observedBy(now)) edit.putLong(successKey, lastLteSuccess)
         edit.apply()
     }
 
     // Keep confirmed failures separate from measured successful changes.
     // The watermark stops a new read of Android's rolling log undoing a clear.
     fun importFailures(incoming: List<ImsFailure>) {
-        val merged = (incoming.filter { it.at > cleared } + failures)
+        val now = System.currentTimeMillis()
+        val cutoff = clearedAt.observedBy(now)
+        val merged = (incoming.filter { it.at > cutoff && it.at <= now } + failures)
             .groupBy { it.at to it.route }.values.map { group ->
                 group.firstOrNull { it.retryMs != null } ?: group.first()
             }.sortedByDescending { it.at }.take(10)
@@ -200,39 +213,45 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
         }
     }
 
-    fun expireUndo() { priorFailures = emptyList(); priorStatus = null; priorSuccess = 0L }
+    fun expireUndo() { priorFailures = emptyList(); priorStatus = null; priorSuccess = 0L; priorCleared = null }
 
     fun append(change: Transition) {
         entries = entries.prepend(change)
         persist()
     }
     fun undo(previous: List<Transition>) {
+        val now = System.currentTimeMillis()
+        clearedAt = (priorCleared ?: return).observedBy(now)
         entries = (entries + previous).take(10)
         failures = (failures + priorFailures).distinctBy { it.at to it.route }.take(10)
-        if (lastStatus == null) priorStatus?.let {
+        val edit = prefs.edit().putLong(clearedKey, clearedAt)
+        if (lastStatus == null) priorStatus?.takeIf { it.at in 1L..now }?.let {
             lastStatus = it
-            prefs.edit().putString(lastKey, "${it.at},${it.mask}").apply()
+            edit.putString(lastKey, "${it.at},${it.mask}")
         }
-        val now = System.currentTimeMillis()
         lastLteSuccess = maxOf(lastLteSuccess.observedBy(now), priorSuccess.observedBy(now))
-        if (lastLteSuccess > 0L) prefs.edit().putLong(successKey, lastLteSuccess).apply()
+        if (lastLteSuccess > 0L) edit.putLong(successKey, lastLteSuccess)
         expireUndo()
-        persist()
+        persist(edit)
     }
-    private fun persist() {
-        prefs.edit().putString(key, entries.joinToString("\n") { it.encode() })
+    private fun persist(edit: android.content.SharedPreferences.Editor = prefs.edit()) {
+        edit.putString(key, entries.joinToString("\n") { it.encode() })
             .putString(failureKey, failures.joinToString("\n") { it.encode() }).apply()
     }
     fun clear() {
+        // Repeated clears share the current undo window. Preserve its original
+        // boundary and any newer samples collected between button presses.
+        val now = System.currentTimeMillis()
+        if (priorCleared == null) priorCleared = clearedAt.observedBy(now)
         entries = emptyList()
-        priorStatus = lastStatus
+        priorStatus = lastStatus?.takeIf { it.at in 1L..now } ?: priorStatus
         lastStatus = null
-        priorSuccess = lastLteSuccess
+        priorSuccess = maxOf(priorSuccess.observedBy(now), lastLteSuccess.observedBy(now))
         lastLteSuccess = 0L
-        priorFailures = failures
+        priorFailures = (failures + priorFailures).take(10)
         failures = emptyList()
-        cleared = System.currentTimeMillis()
-        prefs.edit().remove(key).remove(lastKey).remove(failureKey).remove(successKey).putLong(clearedKey, cleared).apply()
+        clearedAt = now
+        prefs.edit().remove(key).remove(lastKey).remove(failureKey).remove(successKey).putLong(clearedKey, now).apply()
     }
 }
 
@@ -274,8 +293,22 @@ internal class RouteSession(private val id: Identity, initial: WifiPhase?, priva
         tracker.observe(next, 0, false, now, 0)
     }
 
+    fun accepts(identity: Identity, order: Long, elapsed: Long) =
+        identity == id && elapsed >= since && order > lastOrder
+
+    fun otherLine(event: LiveIms, reading: OfflineReading, journal: VoiceJournal) {
+        if (event.registered != true || event.voice != true || event.identity != journal.id ||
+            reading.id != event.identity || reading.order != event.order || reading.at != event.observedAt ||
+            reading.at !in 1L..System.currentTimeMillis() || reading.elapsed != event.elapsed ||
+            !accepts(reading.id, reading.order, reading.elapsed)) return
+        val voice = reading.snapshot.confirmedVoice
+        if (voice == 0 || (voice == 1 && event.bearer != Bearer.CELL)) return
+        sample(reading.id, reading.order, reading.elapsed, reading.at, voice, false)
+        if (voice == 1) journal.rememberOtherLine(reading)
+    }
+
     fun sample(identity: Identity, order: Long, elapsed: Long, at: Long, voice: Int, lost: Boolean) {
-        if (identity != id || elapsed < since || order <= lastOrder) return
+        if (!accepts(identity, order, elapsed)) return
         if (phase == WifiPhase.OFFLINE && voice and 2 != 0) return
         lastOrder = order
         val change = tracker.observe(phase, voice, lost, elapsed, at)
@@ -346,7 +379,7 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, diagnose: (() -> Un
         onDispose { journal.expireUndo() }
     }
     val accessibility = androidx.compose.ui.platform.LocalAccessibilityManager.current
-    LaunchedEffect(journal, removed, accessibility) {
+    LaunchedEffect(journal, removed, journal.clearedAt, accessibility) {
         if (removed != null) {
             val timeout = accessibility?.calculateRecommendedTimeoutMillis(
                 originalTimeoutMillis = 8000L, containsText = true, containsControls = true
@@ -464,7 +497,7 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, diagnose: (() -> Un
                 }
             }
         }
-        if (entries.isNotEmpty() || journal.failures.isNotEmpty() || journal.lastStatus != null) {
+        if (entries.isNotEmpty() || journal.failures.isNotEmpty() || journal.lastStatus != null || journal.lastLteSuccess > 0L) {
             TextButton(onClick = {
                 removed = (journal.entries + removed.orEmpty()).take(10)
                 journal.clear()

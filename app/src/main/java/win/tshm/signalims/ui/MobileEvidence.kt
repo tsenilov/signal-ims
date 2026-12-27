@@ -38,9 +38,9 @@ internal fun retryDisplayDelay(remaining: Long, active: Boolean): Long = when {
 
 // Keep the countdown tied to the newest mobile failure from this read.
 // Saved history can fill in its exact delay, never supply a missing event.
-internal fun LineState.mobileRetry(saved: List<ImsFailure>, recoveredAt: Long, now: Long): ImsFailure? {
+internal fun LineState.mobileRetry(saved: List<ImsFailure>, recoveredAt: Long, now: Long, clearedAt: Long = 0L): ImsFailure? {
     if (blocked != null || enabledCalls() and 1 == 0 || (registered == true && lteVoice == true)) return null
-    val latest = findings.forMobileDisplay(saved, recoveredAt, now)
+    val latest = findings.forMobileDisplay(saved, recoveredAt, now, clearedAt)
         .recentLteFailures(now).maxByOrNull { it.at } ?: return null
     return latest.takeIf { (it.retryAt() ?: 0L) > now }
 }
@@ -64,7 +64,7 @@ private fun retryClock(until: Long, active: Boolean, expires: Long = until): Lon
 
 @Composable
 internal fun MobileRetry(line: LineState, journal: VoiceJournal) {
-    val event = line.mobileRetry(journal.failures, journal.lastLteSuccess, System.currentTimeMillis()) ?: return
+    val event = line.mobileRetry(journal.failures, journal.lastLteSuccess, System.currentTimeMillis(), journal.clearedAt) ?: return
     val until = event.retryAt() ?: return
     // Same one-day evidence window as recentLteFailures, even for longer modem delays.
     val expires = event.at + minOf(until - event.at, 86_400_001L)

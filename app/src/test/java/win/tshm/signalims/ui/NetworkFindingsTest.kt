@@ -206,6 +206,19 @@ class NetworkFindingsTest {
         assertTrue(NetworkFindings().forMobileDisplay(listOf(event), 0L, 102_000L).failures.isEmpty())
     }
 
+    @Test fun clearingHistoryAlsoHidesAnOldFailureFromTheCurrentSupportMessage() {
+        val now = 100_000L
+        val event = ImsFailure(now - 2_000L, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 60_000L)
+        val network = NetworkFindings(lteSupported = true, failures = listOf(event))
+        fun report(cleared: Long) = failed.copy(voice = Snapshot.parse("SIGNAL2 111010"),
+            network = network.forMobileDisplay(emptyList(), 0L, now, cleared))
+        assertEquals("", report(event.at).supportText(now))
+        assertTrue(report(now).network.lteSupported)
+        assertNull(report(now).partialFailure(now))
+        assertEquals(event, report(event.at - 1L).partialFailure(now))
+        assertEquals(event, report(now + 1L).partialFailure(now))
+    }
+
     @Test fun immediateDuplicateChecksWaitOnlyForRemainingTime() {
         assertEquals(0L, refreshWait(null, 5000))
         assertEquals(0L, refreshWait(10_000, 9000))
