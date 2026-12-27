@@ -290,7 +290,7 @@ internal fun MySims(
         if (recording) for ((id, history) in journals) {
             val row = control.lines[id.subId] ?: continue
             if (row.slot != id.slot || !controller.matches(id)) continue
-            if (row.findings.failures.isNotEmpty()) history.importFailures(row.findings.failures)
+            history.recordNetwork(row.findings)
             val at = row.checkedAt
             if (!row.previousOnly && at != null) history.rememberStatus(at, row.voiceSnapshot())
         }
@@ -611,7 +611,8 @@ internal fun LineState.withEvent(id: Identity?, event: LiveIms?, reading: Offlin
         event.order <= voiceOrder) return this
     val fresh = reading?.takeIf { it.id == id && it.order == event.order && it.at == event.observedAt &&
         it.snapshot.registered == event.registered }?.snapshot
-    return copy(previousOnly = false, findings = if (fresh?.registered == false && registered == false) findings else NetworkFindings(),
+    return copy(previousOnly = false, findings = if (fresh?.registered == false && registered == false) findings
+        else findings.historyOnly(),
         registered = fresh?.registered, lteVoice = fresh?.lteVoice,
         wifiVoice = fresh?.wifiVoice, nrVoice = fresh?.nrVoice,
         checkedAt = if (fresh?.registered == null) checkedAt else event.observedAt,

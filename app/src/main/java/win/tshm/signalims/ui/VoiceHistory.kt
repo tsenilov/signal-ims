@@ -128,7 +128,16 @@ internal data class PastVoice(val at: Long, val mask: Int) {
     }
 }
 
-internal class VoiceJournal(context: android.content.Context, id: Identity) {
+internal class VoiceJournal(context: android.content.Context, val id: Identity) {
+    // A later Wi-Fi callback must not revive an already superseded retry.
+    var lastLteSuccess by mutableLongStateOf(0L)
+        private set
+
+    fun recordNetwork(network: NetworkFindings) {
+        lastLteSuccess = maxOf(lastLteSuccess, network.lastLteSuccess ?: 0L)
+        if (network.failures.isNotEmpty()) importFailures(network.failures)
+    }
+
     private val prefs = context.applicationContext.getSharedPreferences("voice_history_v1", 0)
     private val key = id.fileName
     var entries by mutableStateOf(prefs.getString(key, null)?.lineSequence()
@@ -151,6 +160,7 @@ internal class VoiceJournal(context: android.content.Context, id: Identity) {
     private var priorStatus: PastVoice? = null
 
     fun rememberStatus(at: Long, voice: Snapshot) {
+        if (voice.registered == true && voice.lteVoice == true) lastLteSuccess = maxOf(lastLteSuccess, at)
         if (at <= cleared || voice.registered == null || at <= (lastStatus?.at ?: 0L)) return
         val mask = if (voice.registered) voice.confirmedVoice else -1
         lastStatus = PastVoice(at, mask)

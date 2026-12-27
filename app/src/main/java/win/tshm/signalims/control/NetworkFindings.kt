@@ -105,10 +105,50 @@ internal fun splitFindings(ids: List<Identity>, output: String, now: LocalDateTi
     }
 }
 
+// A single request for all affected SIMs. Keep profiles, network requests and
+// identifiers other than the selected subscription IDs inside the shell.
+internal fun setupRetryCommand(ids: List<Identity>): String {
+    require(ids.isNotEmpty() && ids.all { it.subId >= 0 })
+    val subs = ids.joinToString("|") { it.subId.toString() }
+    val causes = setupCauses.joinToString("|") { it.name }
+    return """
+        dumpsys -t 12 activity service com.android.phone/.TelephonyDebugService 2>/dev/null |
+        grep -F ' - onEvaluateDataSetupRetry: ' |
+        sed -nE '
+        /mSubId.*mSubId/d
+        s/^ *([0-9T:.-]+) - onEvaluateDataSetupRetry: \[DataProfile=\[ApnSetting\] [^,]*, [0-9]+, [^,]*, ims, .*\], transport=WWAN, cause=($causes)\(0x[0-9a-fA-F]+\), retryDelayMillis=([0-9]+)ms, \[NetworkRequestList: size=1, leading by .*Specifier: <TelephonyNetworkSpecifier \[mSubId = ($subs)\]>.*/setup \4 \1 \2 \3/p'
+    """.trimIndent()
+}
+
+internal fun readFindings(ids: List<Identity>, now: () -> LocalDateTime,
+                          read: (String) -> String?): Map<Identity, NetworkFindings> {
+    if (ids.isEmpty()) return emptyMap()
+    val output = read(networkCommand(ids)) ?: return emptyMap()
+    val observed = now()
+    val primary = splitFindings(ids, output, observed)
+    val missing = ids.filter { id ->
+        primary.getValue(id).failures.any {
+            it.route == SetupRoute.LTE && it.cause in setupCauses && it.retryMs == null
+        }
+    }
+    if (missing.isEmpty()) return primary
+    val fallback = try {
+        read(setupRetryCommand(missing))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+    if (fallback.isNullOrBlank()) return primary
+    // Share only filtered setup records across sections. The parser verifies
+    // the subscription again and requires one matching attempt in both directions.
+    val setup = fallback.lineSequence().filter { it.startsWith("setup ") }.joinToString("\n")
+    return primary + splitFindings(missing, "$setup\n$output", observed)
+}
+
 internal fun Kadb.scanFindings(ids: List<Identity>): Map<Identity, NetworkFindings> = try {
-    if (ids.isEmpty()) emptyMap() else {
-        val read = shell(networkCommand(ids))
-        if (read.exitCode == 0) splitFindings(ids, read.output, LocalDateTime.now()) else emptyMap()
+    readFindings(ids, { LocalDateTime.now() }) { command ->
+        shell(command).takeIf { it.exitCode == 0 }?.output
     }
 } catch (e: CancellationException) {
     throw e

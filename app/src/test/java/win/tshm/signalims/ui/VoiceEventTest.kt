@@ -10,6 +10,44 @@ class VoiceEventTest {
     private val event = LiveIms(id, true, Bearer.WIFI, true, 46000L, 2L)
     private val wifi = OfflineReading(id, event.snapshot(0), event.observedAt, event.order)
 
+    @Test fun wifiKeepsTheMobileEstimateWithoutRevivingLiveFailureHints() {
+        val failure = ImsFailure(3_000, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 7_200_000)
+        val base = line.copy(availableVoice = 3, registered = false, lteVoice = false,
+            findings = NetworkFindings(noLteVoice = true, failures = listOf(failure.copy(retryMs = null))))
+        val shown = base.withEvent(id, event, wifi)
+        assertFalse(shown.findings.any)
+        assertEquals(2, shown.voiceSnapshot().confirmedVoice)
+        fun retry(row: LineState, now: Long = event.observedAt) = row.mobileRetry(listOf(failure), 0L, now)
+        assertEquals(failure, retry(shown))
+        assertEquals(failure, retry(shown.forDisplay(800_000), 800_000))
+        assertNull(retry(shown, 7_203_000))
+        assertNull(retry(shown.copy(lteVoice = true)))
+        assertNull(retry(shown.copy(volte = false)))
+        assertNull(retry(shown.copy(availableVoice = 2)))
+        assertNull(retry(shown.offline(null)))
+        assertNull(retry(shown.copy(findings = NetworkFindings())))
+        assertNull(shown.mobileRetry(listOf(failure), failure.at, event.observedAt))
+    }
+
+    @Test fun mobileCardNeverFallsBackToAnEarlierTimer() {
+        val now = 100_000_000L
+        val older = ImsFailure(now - 5_000, SetupRoute.LTE, SetupCause.OTHER, 60_000)
+        val newer = older.copy(at = now - 1_000, route = SetupRoute.WIFI_TO_CELL, retryMs = null)
+        val row = line.copy(availableVoice = 3, registered = false, lteVoice = false)
+        fun retry(vararg errors: ImsFailure, success: Long? = null, saved: List<ImsFailure> = emptyList()) =
+            row.copy(findings = NetworkFindings(failures = errors.toList(), lastLteSuccess = success))
+                .mobileRetry(saved, 0L, now)
+        assertEquals(older, retry(older, newer.copy(route = SetupRoute.WIFI)))
+        assertNull(retry(older, newer))
+        assertNull(retry(older, saved = listOf(newer)))
+        assertNull(retry(older, newer.copy(retryMs = 1_000)))
+        assertNull(retry(older, success = older.at))
+        assertNull(retry(older.copy(at = now + 1)))
+        assertNull(retry(older.copy(at = now - 86_400_001L, retryMs = 172_800_000L)))
+        val transfer = newer.copy(retryMs = 5_000)
+        assertEquals(transfer, retry(older, transfer))
+    }
+
     @Test fun aLongOpenMainScreenStopsClaimingAnOldRouteWithoutChangingTheEditor() {
         assertSame(line, line.forDisplay(121_000L))
         val historical = line.forDisplay(121_001L)

@@ -15,4 +15,6 @@
     <string name="retry_elapsed">"Perkiraan waktu untuk mencoba lagi sudah lewat · %1$s"</string>
     <string name="retry_last_minute">"Tersisa satu menit atau kurang"</string>
     <string name="setup_subscription">"Menurut jaringan, nomor ini tidak berlangganan layanan yang diminta."</string>
+    <string name="card_retry_minutes">"%1$s · Coba lagi dalam ≈ %2$s mnt"</string>
+    <string name="card_retry_hours">"%1$s · Coba lagi dalam ≈ %2$s jam %3$s mnt"</string>
 </resources>

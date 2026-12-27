@@ -15,4 +15,6 @@
     <string name="retry_elapsed">"Қайталап көрудің болжалды уақыты өтті · %1$s"</string>
     <string name="retry_last_minute">"Бір минут немесе одан аз уақыт қалды"</string>
     <string name="setup_subscription">"Желі деректеріне сәйкес, бұл нөмірге сұралған қызмет қосылмаған."</string>
+    <string name="card_retry_minutes">"%1$s · Қайталау ≈ %2$s мин кейін"</string>
+    <string name="card_retry_hours">"%1$s · Қайталау ≈ %2$s сағ %3$s мин кейін"</string>
 </resources>

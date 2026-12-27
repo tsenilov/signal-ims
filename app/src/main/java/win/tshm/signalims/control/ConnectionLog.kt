@@ -1,5 +1,6 @@
 package win.tshm.signalims.control
 
+import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -34,9 +35,10 @@ private data class Attempt(val time: LocalDateTime, val handover: Boolean,
                            val suspended: Rejection? = null)
 private data class Rejection(val time: LocalDateTime, val route: SetupRoute, val code: String)
 
-// Only the registry identifies the subscription. A radio timestamp can enrich
-// one matching attempt on this slot, never manufacture a second failure.
-private fun Rejection.delay(retries: List<List<String>>, attempts: List<Rejection>): Long? {
+// Only the registry establishes a failure. Either source of delay must
+// match a single confirmed attempt without creating another event.
+private fun Rejection.delay(retries: List<List<String>>, attempts: List<Rejection>,
+                            setup: List<SetupDelay>): Long? {
     if (route !in mobileAttempts) return null
     fun matches(row: List<String>, failure: Rejection): Boolean {
         if (row.size != 5 || failure.route != route || row[3] != failure.code ||
@@ -50,12 +52,35 @@ private fun Rejection.delay(retries: List<List<String>>, attempts: List<Rejectio
             it in -250..250 && radioStamp.format(base.plusNanos(it * 1_000_000L)) == stamp
         }
     }
-    val radio = retries.singleOrNull { matches(it, this) } ?: return null
+    val candidates = retries.filter { matches(it, this) }
+    if (candidates.isEmpty() && route == SetupRoute.LTE) {
+        val record = setup.singleOrNull { it.matches(this) } ?: return null
+        return record.delay.takeIf { attempts.count(record::matches) == 1 }
+    }
+    val radio = candidates.singleOrNull() ?: return null
     if (attempts.count { matches(radio, it) } != 1) return null
     return radio[4].toLongOrNull()?.takeIf { it in 1..604_800_000L }
 }
 
+// TelephonyDebugService includes the full local date and subscription ID.
+private data class SetupDelay(val time: LocalDateTime, val cause: SetupCause, val delay: Long) {
+    fun matches(event: Rejection) = event.route == SetupRoute.LTE && event.code == cause.name &&
+        Duration.between(time, event.time).abs() <= Duration.ofMillis(250)
+}
+
+internal val setupCauses = SetupCause.entries.filter { it != SetupCause.OTHER && it != SetupCause.IWLAN_USER_UNKNOWN }
+
+private fun setupDelay(id: Identity, row: String): SetupDelay? {
+    val fields = row.split(' ')
+    if (fields.size != 5 || fields[0] != "setup" || fields[1] != id.subId.toString()) return null
+    val time = runCatching { LocalDateTime.parse(fields[2]) }.getOrNull() ?: return null
+    val cause = setupCauses.find { it.name == fields[3] } ?: return null
+    val delay = fields[4].toLongOrNull()?.takeIf { it in 1..604_800_000L } ?: return null
+    return SetupDelay(time, cause, delay)
+}
+
 internal fun connectionLog(id: Identity, rows: List<String>, now: LocalDateTime): ConnectionLog {
+    val setup = rows.mapNotNull { setupDelay(id, it) }
     val zone = ZoneId.systemDefault()
     val pending = mutableMapOf<SetupRoute, Attempt>()
     val failures = mutableListOf<Rejection>()
@@ -103,7 +128,7 @@ internal fun connectionLog(id: Identity, rows: List<String>, now: LocalDateTime)
     }
     val events = failures.map {
         val cause = SetupCause.entries.firstOrNull { cause -> cause.name == it.code } ?: SetupCause.OTHER
-        ImsFailure(it.time.atZone(zone).toInstant().toEpochMilli(), it.route, cause, it.delay(retries, failures))
+        ImsFailure(it.time.atZone(zone).toInstant().toEpochMilli(), it.route, cause, it.delay(retries, failures, setup))
     }
     return ConnectionLog(events.distinctBy { it.at to it.route }.sortedByDescending { it.at }.take(10), success)
 }

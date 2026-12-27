@@ -15,4 +15,6 @@
     <string name="retry_elapsed">"Heure de nouvelle tentative estimée dépassée · %1$s"</string>
     <string name="retry_last_minute">"Il reste une minute ou moins"</string>
     <string name="setup_subscription">"Selon le réseau, le service demandé ne fait pas partie de votre abonnement."</string>
+    <string name="card_retry_minutes">"%1$s · Nouvel essai dans ≈ %2$s min"</string>
+    <string name="card_retry_hours">"%1$s · Nouvel essai dans ≈ %2$s h %3$s min"</string>
 </resources>

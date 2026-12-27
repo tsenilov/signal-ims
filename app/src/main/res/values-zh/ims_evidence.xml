@@ -15,4 +15,6 @@
     <string name="retry_elapsed">"预计重试时间已过 · %1$s"</string>
     <string name="retry_last_minute">"剩余时间不超过 1 分钟"</string>
     <string name="setup_subscription">"网络报告此号码未开通所请求的服务。"</string>
+    <string name="card_retry_minutes">"%1$s · 约 %2$s 分钟后重试"</string>
+    <string name="card_retry_hours">"%1$s · 约 %2$s 小时 %3$s 分钟后重试"</string>
 </resources>

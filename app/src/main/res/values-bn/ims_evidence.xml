@@ -15,4 +15,6 @@
     <string name="retry_elapsed">"আবার চেষ্টা করার আনুমানিক সময় পেরিয়ে গেছে · %1$s"</string>
     <string name="retry_last_minute">"আর ১ মিনিট বা তার কম বাকি"</string>
     <string name="setup_subscription">"নেটওয়ার্ক জানিয়েছে যে এই নম্বরে অনুরোধ করা পরিষেবাটির সাবস্ক্রিপশন নেই।"</string>
+    <string name="card_retry_minutes">"%1$s · প্রায় %2$s মিনিট পর আবার চেষ্টা"</string>
+    <string name="card_retry_hours">"%1$s · প্রায় %2$s ঘণ্টা %3$s মিনিট পর আবার চেষ্টা"</string>
 </resources>

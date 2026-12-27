@@ -36,23 +36,56 @@ internal fun retryDisplayDelay(remaining: Long, active: Boolean): Long = when {
     else -> (remaining - 1) % 60_000L + 1
 }
 
+// Keep the countdown tied to the newest mobile failure from this read.
+// Saved history can fill in its exact delay, never supply a missing event.
+internal fun LineState.mobileRetry(saved: List<ImsFailure>, recoveredAt: Long, now: Long): ImsFailure? {
+    if (blocked != null || enabledCalls() and 1 == 0 || (registered == true && lteVoice == true)) return null
+    val latest = findings.withSavedDelays(saved).recentLteFailures(now).maxByOrNull { it.at } ?: return null
+    if (latest.at <= recoveredAt || saved.any { it.route in mobileAttempts && it.at > latest.at && it.at <= now })
+        return null
+    return latest.takeIf { (it.retryAt() ?: 0L) > now }
+}
+
 @Composable
-private fun RetryTime(until: Long, active: Boolean) {
-    val context = LocalContext.current
+private fun retryClock(until: Long, active: Boolean, expires: Long = until): Long {
     val owner = LocalLifecycleOwner.current
-    val date = android.text.format.DateFormat.getDateFormat(context).format(Date(until))
-    val target = date + " · " + sampleTime(until)
-    var now by remember(until) { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(until, owner, active) {
+    var now by remember(until, expires) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(until, expires, owner, active) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 now = System.currentTimeMillis()
-                val wait = retryDisplayDelay(until - now, active)
-                if (wait == 0L) break
+                val wait = minOf(retryDisplayDelay(until - now, active), expires - now)
+                if (wait <= 0L) break
                 delay(wait)
             }
         }
     }
+    return now
+}
+
+@Composable
+internal fun MobileRetry(line: LineState, journal: VoiceJournal) {
+    val event = line.mobileRetry(journal.failures, journal.lastLteSuccess, System.currentTimeMillis()) ?: return
+    val until = event.retryAt() ?: return
+    // Same one-day evidence window as recentLteFailures, even for longer modem delays.
+    val expires = event.at + minOf(until - event.at, 86_400_001L)
+    val now = retryClock(until, active = true, expires = expires)
+    if (now !in event.at until expires) return
+    val minutes = (until - now + 59_999L) / 60_000L
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val route = if (event.route == SetupRoute.LTE) "LTE" else stringResource(R.string.sim_mobile_network)
+    val label = if (minutes < 60) stringResource(R.string.card_retry_minutes, route, "%d".format(locale, minutes))
+        else stringResource(R.string.card_retry_hours, route, "%d".format(locale, minutes / 60),
+            "%02d".format(locale, minutes % 60))
+    Text(label, Modifier.testTag("mobileRetry"), style = MaterialTheme.typography.labelMedium)
+}
+
+@Composable
+private fun RetryTime(until: Long, active: Boolean) {
+    val context = LocalContext.current
+    val date = android.text.format.DateFormat.getDateFormat(context).format(Date(until))
+    val target = date + " · " + sampleTime(until)
+    val now = retryClock(until, active)
     val pending = active && now < until
     Text(retryLabel(until, now, target), style = MaterialTheme.typography.bodyMedium,
         color = if (pending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)

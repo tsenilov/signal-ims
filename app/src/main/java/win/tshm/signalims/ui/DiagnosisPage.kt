@@ -168,7 +168,12 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
     }
     val event by ImsEvents.latest.collectAsStateWithLifecycle()
     val shown = result?.withVoice(id, line)?.withServices(id, event)
-    val enriched = shown?.let { it.copy(network = it.network.withSavedDelays(journal?.failures.orEmpty())) }
+    val history = journal?.takeIf { it.id == id }
+    // A valid diagnostic read can complete without replacing the editor row.
+    LaunchedEffect(history, result?.network) {
+        result?.network?.let { history?.recordNetwork(it) }
+    }
+    val enriched = shown?.let { it.copy(network = it.network.withSavedDelays(history?.failures.orEmpty())) }
     val stamp = enriched?.takeIf { online && it.issue == null && !it.previousOnly && it.voice?.registered != null }?.settingsAt
     var cooldown by remember(id, stamp) { mutableStateOf(refreshWait(stamp, System.currentTimeMillis()) > 0) }
     LaunchedEffect(id, stamp) {

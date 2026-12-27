@@ -259,7 +259,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         Column(Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("options").verticalScroll(scroll).padding(horizontal = 16.dp)) {
             VoiceHeader(sim, line, busy, waiting, checking, refresh, resolving,
                 if (journal == null) null else ({ returnOffset = scroll.value; showingHistory = true }),
-                refreshing = !checking && (busy || waiting), findings = hints, displayTime = displayTime)
+                refreshing = !checking && (busy || waiting), findings = hints, displayTime = displayTime,
+                journal = journal)
             if (line.externalProfile) {
                 Text(localized(R.string.editor_another_app_changed_these_settings_read, "Настройки изменены другим приложением. Доступен только просмотр."),
                     Modifier.padding(12.dp), style = t.bodyMedium, color = c.onSurfaceVariant)

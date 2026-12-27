@@ -15,4 +15,6 @@
     <string name="retry_elapsed">"دوبارہ کوشش کا متوقع وقت گزر گیا · %1$s"</string>
     <string name="retry_last_minute">"ایک منٹ یا اس سے کم باقی ہے"</string>
     <string name="setup_subscription">"نیٹ ورک کے مطابق اس نمبر پر مطلوبہ سروس فعال نہیں ہے۔"</string>
+    <string name="card_retry_minutes">"%1$s · تقریباً %2$s منٹ بعد دوبارہ کوشش"</string>
+    <string name="card_retry_hours">"%1$s · تقریباً %2$s گھنٹے %3$s منٹ بعد دوبارہ کوشش"</string>
 </resources>

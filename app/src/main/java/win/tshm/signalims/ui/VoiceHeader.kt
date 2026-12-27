@@ -103,7 +103,8 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                          checking: Boolean, refresh: () -> Unit, resolving: Boolean = false,
                          openHistory: (() -> Unit)? = null, refreshing: Boolean = false,
                          findings: NetworkFindings = NetworkFindings(), displayTime: Long? = null,
-                         showRefresh: Boolean = true, accessMissing: Boolean = false) {
+                         showRefresh: Boolean = true, accessMissing: Boolean = false,
+                         journal: VoiceJournal? = null) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val voice = line.voiceSnapshot()
@@ -192,6 +193,9 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     else -> localized(R.string.voice_check_service_availability, "Проверьте доступность услуг")
                 }
                 Text(detail, style = t.bodyMedium)
+                if (!checking && !resolving && journal != null && journal.id == sim.identity && line.slot == sim.slot) {
+                    key(journal.id) { MobileRetry(line, journal) }
+                }
                 if (checkedAt != null) CheckTime(checkedAt, now = displayTime ?: checkClock(checkedAt))
             }
             val help = if (paused) androidx.compose.ui.res.stringResource(R.string.mobile_wait) + "\n\n" + IMS_HELP else IMS_HELP
