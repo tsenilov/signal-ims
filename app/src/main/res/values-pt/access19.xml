@@ -1,0 +1,6 @@
+<resources>
+    <string name="access19_cert">"Falha ao verificar o certificado. Pareie o signal-ims novamente com um código."</string>
+    <string name="access19_secure">"Falha na conexão segura. Verifique a depuração sem fio."</string>
+    <string name="access19_connect">"Não foi possível conectar à porta. Verifique a depuração sem fio."</string>
+    <string name="access19_read">"Conexão estabelecida, mas não foi possível ler as configurações do SIM."</string>
+</resources>

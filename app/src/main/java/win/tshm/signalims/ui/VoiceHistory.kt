@@ -117,6 +117,17 @@ internal class RouteTracker {
 
 internal fun List<Transition>.prepend(change: Transition) = (listOf(change) + this).take(10)
 
+// Display only. Never feed this record to profile, capability or registration logic.
+internal data class PastVoice(val at: Long, val mask: Int) {
+    fun display(slot: Int, now: Long): LineState {
+        val blank = LineState(slot, null, null, null, previousOnly = true)
+        if (at <= 0L || at > now || mask !in -1..7) return blank
+        if (now - at >= CACHE_MS) return blank.copy(checkedAt = at)
+        return blank.copy(checkedAt = at, registered = mask >= 0, lteVoice = mask > 0 && mask and 1 != 0,
+            wifiVoice = mask > 0 && mask and 2 != 0, nrVoice = mask > 0 && mask and 4 != 0)
+    }
+}
+
 internal class VoiceJournal(context: android.content.Context, id: Identity) {
     private val prefs = context.applicationContext.getSharedPreferences("voice_history_v1", 0)
     private val key = id.fileName
@@ -130,6 +141,21 @@ internal class VoiceJournal(context: android.content.Context, id: Identity) {
         private set
     private var cleared = prefs.getLong(clearedKey, 0)
     private var priorFailures = emptyList<ImsFailure>()
+    private val lastKey = "voice_" + key
+    var lastStatus by mutableStateOf(prefs.getString(lastKey, null)?.let {
+        val stamp = it.substringBefore(',').toLongOrNull() ?: return@let null
+        val mask = it.substringAfter(',').toIntOrNull() ?: return@let null
+        PastVoice(stamp, mask)
+    })
+        private set
+    private var priorStatus: PastVoice? = null
+
+    fun rememberStatus(at: Long, voice: Snapshot) {
+        if (at <= cleared || voice.registered == null || at <= (lastStatus?.at ?: 0L)) return
+        val mask = if (voice.registered) voice.confirmedVoice else -1
+        lastStatus = PastVoice(at, mask)
+        prefs.edit().putString(lastKey, "$at,$mask").apply()
+    }
 
     // Keep confirmed failures separate from measured successful changes.
     // The watermark stops a new read of Android's rolling log undoing a clear.
@@ -144,7 +170,7 @@ internal class VoiceJournal(context: android.content.Context, id: Identity) {
         }
     }
 
-    fun expireUndo() { priorFailures = emptyList() }
+    fun expireUndo() { priorFailures = emptyList(); priorStatus = null }
 
     fun append(change: Transition) {
         entries = entries.prepend(change)
@@ -153,7 +179,11 @@ internal class VoiceJournal(context: android.content.Context, id: Identity) {
     fun undo(previous: List<Transition>) {
         entries = (entries + previous).take(10)
         failures = (failures + priorFailures).distinctBy { it.at to it.route }.take(10)
-        priorFailures = emptyList()
+        if (lastStatus == null) priorStatus?.let {
+            lastStatus = it
+            prefs.edit().putString(lastKey, "${it.at},${it.mask}").apply()
+        }
+        expireUndo()
         persist()
     }
     private fun persist() {
@@ -162,10 +192,12 @@ internal class VoiceJournal(context: android.content.Context, id: Identity) {
     }
     fun clear() {
         entries = emptyList()
+        priorStatus = lastStatus
+        lastStatus = null
         priorFailures = failures
         failures = emptyList()
         cleared = System.currentTimeMillis()
-        prefs.edit().remove(key).remove(failureKey).putLong(clearedKey, cleared).apply()
+        prefs.edit().remove(key).remove(lastKey).remove(failureKey).putLong(clearedKey, cleared).apply()
     }
 }
 
@@ -278,9 +310,13 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, diagnose: (() -> Un
     DisposableEffect(journal) {
         onDispose { journal.expireUndo() }
     }
-    LaunchedEffect(removed) {
+    val accessibility = androidx.compose.ui.platform.LocalAccessibilityManager.current
+    LaunchedEffect(journal, removed, accessibility) {
         if (removed != null) {
-            kotlinx.coroutines.delay(8000)
+            val timeout = accessibility?.calculateRecommendedTimeoutMillis(
+                originalTimeoutMillis = 8000L, containsText = true, containsControls = true
+            ) ?: 8000L
+            kotlinx.coroutines.delay(timeout)
             journal.expireUndo()
             removed = null
         }
@@ -392,6 +428,8 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, diagnose: (() -> Un
                     }
                 }
             }
+        }
+        if (entries.isNotEmpty() || journal.failures.isNotEmpty() || journal.lastStatus != null) {
             TextButton(onClick = {
                 removed = (journal.entries + removed.orEmpty()).take(10)
                 journal.clear()

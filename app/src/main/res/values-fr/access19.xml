@@ -1,0 +1,6 @@
+<resources>
+    <string name="access19_cert">"La vérification du certificat a échoué. Associez à nouveau signal-ims avec un code."</string>
+    <string name="access19_secure">"Échec de la connexion sécurisée. Vérifiez le débogage sans fil."</string>
+    <string name="access19_connect">"Connexion au port impossible. Vérifiez le débogage sans fil."</string>
+    <string name="access19_read">"Connexion établie, mais impossible de lire les paramètres de la SIM."</string>
+</resources>

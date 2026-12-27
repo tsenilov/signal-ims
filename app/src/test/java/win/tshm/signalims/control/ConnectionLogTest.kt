@@ -126,7 +126,8 @@ class ConnectionLogTest {
         val ids = listOf(other, id)
         val command = networkCommand(ids)
         assertEquals(1, "dumpsys".toRegex().findAll(command).count())
-        assertTrue(command.contains("DRM-1:D"))
+        assertEquals(1, "logcat".toRegex().findAll(command).count())
+        assertTrue(command.contains("DRM-1:D") && command.contains("DRM-0:D"))
         val events = transfer.substringAfter("lte 2\n")
         val results = splitFindings(ids, "slot 0\nlte 3\nslot 1\nlte 2\nline 0 8\n" +
             events.replace("wifi 1 7", "wifi 0 8").replace("7200000", "1111") + "\nline 1 7\n" + events, now)
@@ -134,5 +135,30 @@ class ConnectionLogTest {
         assertTrue(results.getValue(id).lteSupported)
         assertEquals(1111L, results.getValue(other).failures.single().retryMs)
         assertEquals(7200000L, results.getValue(id).failures.single().retryMs)
+    }
+
+    private val pixel = """
+        wifi 1 11 2026-12-26T20:20:25.126954 SUSPENDED NONE
+        wifi 1 11 2026-12-26T20:20:25.189510 HANDOVERINPROGRESS NONE
+        wifi 1 11 2026-12-26T20:20:25.249991 SUSPENDED ERROR_UNSPECIFIED
+        wifi 1 11 2026-12-26T20:20:26.481297 CONNECTED ERROR_UNSPECIFIED
+    """.trimIndent()
+    private fun pixelFailures(rows: String) = networkFindings(id.copy(subId = 11), rows,
+        LocalDateTime.parse("2026-12-27T13:10")).failures
+
+    @Test fun suspendedHandoverIsConfirmedOnceAtFirstError() {
+        val event = pixelFailures(pixel + "\nhandover 12-26 20:20:25.250 ERROR_UNSPECIFIED 7200000").single()
+        val at = LocalDateTime.parse("2026-12-26T20:20:25.249").atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        assertEquals(ImsFailure(at, SetupRoute.WIFI_TO_CELL, SetupCause.ERROR_UNSPECIFIED, 7200000), event)
+        assertNull(pixelFailures(pixel).single().retryMs)
+    }
+
+    @Test fun suspensionAloneOrConflictingConfirmationIsNotARejection() {
+        for (rows in listOf(pixel.substringBeforeLast("\n"), pixel.replace("ERROR_UNSPECIFIED", "NONE"),
+            pixel.replace("CONNECTED ERROR_UNSPECIFIED", "CONNECTED USER_AUTHENTICATION"),
+            pixel.replace("CONNECTED ERROR_UNSPECIFIED", "CONNECTED NONE"),
+            pixel.replace("20:20:26", "20:24:26"), pixel.replace("26.481297", "25.200"),
+            pixel.replace("1 11 2026-12-26T20:20:26", "1 12 2026-12-26T20:20:26")))
+            assertTrue(pixelFailures(rows).isEmpty())
     }
 }

@@ -1,0 +1,6 @@
+<resources>
+    <string name="access19_cert">"证书验证失败。请使用配对码重新配对 signal-ims。"</string>
+    <string name="access19_secure">"无法建立安全连接。请检查无线调试设置。"</string>
+    <string name="access19_connect">"无法连接到端口。请检查无线调试设置。"</string>
+    <string name="access19_read">"连接成功，但无法读取 SIM 卡设置。"</string>
+</resources>

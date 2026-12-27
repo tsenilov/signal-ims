@@ -154,6 +154,10 @@ internal fun LiveIms.sameCapabilities(call: Boolean, vt: Boolean, text: Boolean)
 internal object ImsEvents {
     private val data = MutableStateFlow<LiveIms?>(null)
     val latest = data.asStateFlow()
+    // Only existing foreground listeners feed history. Changing tabs does not
+    // restart the other line or allocate a second telephony callback.
+    private val byLine = MutableStateFlow<Map<Identity, LiveIms>>(emptyMap())
+    val historyEvents = byLine.asStateFlow()
     private val listeners = mutableMapOf<Identity, Listener>()
     private val retired = mutableListOf<Listener>()
     @Volatile private var selected: Identity? = null
@@ -185,6 +189,7 @@ internal object ImsEvents {
         retainedAt = if (brief) stoppedAt else 0L
         if (retainedAt != 0L) hiddenSince = android.os.SystemClock.elapsedRealtime()
         selected = null
+        byLine.value = emptyMap()
         data.value = null
     }
 
@@ -252,6 +257,7 @@ internal object ImsEvents {
         val stamp = VoiceStamp()
         source.last = LiveIms(source.id, source.registered, source.bearer, source.voice, stamp.at, stamp.order,
             video = source.video, sms = source.sms)
+        byLine.value = byLine.value + (source.id to requireNotNull(source.last))
         if (selected == source.id) data.value = source.last
     }
 
@@ -260,6 +266,7 @@ internal object ImsEvents {
     @Synchronized fun prune(active: Set<Identity>) {
         for (id in listeners.keys.toList()) if (id !in active) {
             val old = listeners.remove(id) ?: continue
+            byLine.value = byLine.value - id
             if (selected == id) data.value = null
             old.last = null
             retired.add(old)
@@ -379,7 +386,7 @@ internal object ImsEvents {
     }
 }
 
-internal data class OfflineReading(val id: Identity, val snapshot: Snapshot, val at: Long, val order: Long = 0)
+internal data class OfflineReading(val id: Identity, val snapshot: Snapshot, val at: Long, val order: Long = 0, val elapsed: Long = 0L)
 
 // Only rely on fresh cellular events after a loss of Wi-Fi. Never replay a
 // pre-handover IWLAN result. Check the subscription again before presenting it.
@@ -394,9 +401,11 @@ internal fun Identity.stillActive(lines: () -> List<Identity>): Boolean = try {
 
 internal fun Context.voiceReading(id: Identity, event: LiveIms): OfflineReading? {
     if (event.identity != id || !id.stillActive { activeLines() }) return null
+    if (event.bearer != Bearer.CELL || event.registered != true || event.voice != true)
+        return OfflineReading(id, event.snapshot(0), event.observedAt, event.order, event.elapsed)
     val phone = getSystemService(TelephonyManager::class.java)?.createForSubscriptionId(id.subId)
     val network = try { phone?.voiceNetworkType ?: 0 } catch (_: RuntimeException) { 0 }
-    return OfflineReading(id, event.snapshot(network), event.observedAt, event.order)
+    return OfflineReading(id, event.snapshot(network), event.observedAt, event.order, event.elapsed)
 }
 
 internal fun Context.offlineReading(id: Identity, event: LiveIms?, last: LineState?): OfflineReading? {

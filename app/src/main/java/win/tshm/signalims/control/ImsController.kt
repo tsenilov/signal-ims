@@ -9,6 +9,8 @@ import com.flyfishxu.kadb.Kadb
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +26,33 @@ internal fun hasSavedPair(paired: Boolean, keyPresent: Boolean) = paired && keyP
 internal const val NO_WIFI = "offline:wifi"
 internal val DEBUG_OFFLINE get() = localized(R.string.access_wireless_debugging_disconnected_call_status_unknown, "Нет соединения с беспроводной отладкой. Статус звонков пока неизвестен.")
 
+internal enum class AccessFailure { CERTIFICATE, SECURE_CHANNEL, CONNECTION, READ }
+
+internal fun accessFailure(error: Throwable): AccessFailure {
+    var secure = false
+    for (cause in generateSequence(error) { it.cause }.take(12)) {
+        if (cause is ReadFailure) return AccessFailure.READ
+        val message = cause.message.orEmpty().uppercase()
+        if (cause is java.security.cert.CertificateException ||
+            cause is javax.net.ssl.SSLPeerUnverifiedException ||
+            listOf("CERTIFICATE_VERIFY_FAILED", "BAD_CERTIFICATE", "BAD CERTIFICATE",
+                "CERTIFICATE UNKNOWN", "UNKNOWN CA", "CERTIFICATE REQUIRED",
+                "CERTIFICATE EXPIRED").any { it in message }) return AccessFailure.CERTIFICATE
+        if (cause is javax.net.ssl.SSLException || "TLS" in message || "SSL" in message)
+            secure = true
+    }
+    return if (secure) AccessFailure.SECURE_CHANNEL else AccessFailure.CONNECTION
+}
+
+private class ReadFailure(cause: Exception) : Exception(cause)
+
+private fun AccessFailure.description() = when (this) {
+    AccessFailure.CERTIFICATE -> localized(R.string.access19_cert, "Сертификат не прошёл проверку. Сопрягите signal-ims заново по коду.")
+    AccessFailure.SECURE_CHANNEL -> localized(R.string.access19_secure, "Не удалось установить защищённое соединение. Проверьте беспроводную отладку.")
+    AccessFailure.CONNECTION -> localized(R.string.access19_connect, "Не удалось подключиться к порту. Проверьте беспроводную отладку.")
+    AccessFailure.READ -> localized(R.string.access19_read, "Подключение установлено, но прочитать настройки SIM не удалось.")
+}
+
 // A transport change can only initiate a new read. Never retry a write, a pairing or a reset.
 internal suspend fun readSession(
     port: Int, discover: suspend () -> Int?, read: suspend (Int) -> Unit
@@ -35,7 +64,10 @@ internal suspend fun readSession(
     } catch (e: ControlError) {
         throw e
     } catch (e: Exception) {
+        currentCoroutineContext().ensureActive()
+        if (accessFailure(e) != AccessFailure.CONNECTION) throw e
         val updated = discover()?.takeIf { it != port } ?: throw e
+        currentCoroutineContext().ensureActive()
         read(updated)
     }
 }
@@ -56,6 +88,9 @@ data class ControlState(
     val watching: Int? = null,
     val diagnostics: Map<Int, String> = emptyMap(),
     val messageSubId: Int? = null,
+    val pairAgain: Boolean = false,
+    val offerPairing: Boolean = false,
+    val readingHistory: Boolean = false,
 ) {
     fun messageFor(subId: Int) = message.takeIf { messageSubId == null || messageSubId == subId }
 }
@@ -205,7 +240,7 @@ internal fun ControlState.settingsForEvent(id: Identity, owner: Identity?, event
 // A manual refresh without Wi-Fi can only have the last Android event.
 // Never credit an old registration with the timestamp of a button tap.
 internal fun VoiceStamp.measuredVoice(reading: OfflineReading?): VoiceStamp =
-    if (reading == null) this else copy(at = reading.at, order = reading.order.takeIf { it > 0L } ?: order)
+    if (reading == null) this else copy(at = reading.at, elapsed = reading.elapsed, order = reading.order.takeIf { it > 0L } ?: order)
 
 internal fun LiveIms?.hasVoiceFor(id: Identity, line: LineState) =
     this != null && identity == id && registered == true && voice == true &&
@@ -241,6 +276,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     private val pairPrefs = app.getSharedPreferences("wireless", 0)
     private val data = MutableStateFlow(offline(boot.lastResult()))
     val state = data.asStateFlow()
+    private var automaticRead: Job? = null
     private var search: Job? = null
     private var poll: Job? = null
     @Volatile private var identities = emptyMap<Int, Identity>()
@@ -251,11 +287,13 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         if (data.value.knownPair && cm?.getNetworkCapabilities(cm.activeNetwork)
                 ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true && pairPrefs.getBoolean("resume", true) &&
             app.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED) connect()
+                android.content.pm.PackageManager.PERMISSION_GRANTED) establish(null, null, automatic = true)
     }
 
     private fun offline(message: String?) = ControlState(
-        autoCount = boot.members().size, message = message,
+        autoCount = boot.members().size,
+        pairAgain = pairPrefs.getBoolean("certificateRejected", false),
+        message = message ?: AccessFailure.CERTIFICATE.description().takeIf { pairPrefs.getBoolean("certificateRejected", false) },
         knownPair = hasSavedPair(pairPrefs.getBoolean("paired", false),
             java.io.File(app.noBackupFilesDir, "local-pairing-v1").isFile),
     )
@@ -332,11 +370,24 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         establish(code, pairingPort)
     }
 
-    private fun establish(code: String?, pairing: Int?, manual: Int? = null) {
+    private fun failedAccess(error: Exception): ControlState {
+        val failure = accessFailure(error)
+        // Android can close TLS without giving the client the server-side reason.
+        // Never diagnose a revoked certificate from EOF or a connection reset.
+        if (failure != AccessFailure.READ) {
+            val prefs = pairPrefs.edit().putBoolean("resume", false)
+            if (failure == AccessFailure.CERTIFICATE) prefs.putBoolean("certificateRejected", true)
+            prefs.apply()
+        }
+        return offline(error.takeIf { it is ControlError }?.message ?: failure.description())
+            .copy(offerPairing = failure != AccessFailure.READ)
+    }
+
+    private fun establish(code: String?, pairing: Int?, manual: Int? = null, automatic: Boolean = false) {
         if (data.value.busy || data.value.connected) return
         if (manual == null) startDiscovery()
         data.update { it.copy(busy = true, message = if (code != null) localized(R.string.access_pairing, "Сопряжение…") else localized(R.string.access_looking_for_this_phone, "Ищем телефон…")) }
-        viewModelScope.launch {
+        val task = viewModelScope.launch {
             var paired = false
             try {
                 if (code != null) {
@@ -357,25 +408,27 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     state.first { it.connectPort != null || !it.searching }.connectPort
                 } ?: throw ControlError(if (paired) localized(R.string.access_code_accepted_tap_connect_when_debugging, "Код принят. Нажмите «Подключиться», когда отладка станет доступна.")
                     else localized(R.string.access_connection_port_not_found_check_wi, "Порт подключения не найден. Проверьте Wi-Fi и беспроводную отладку."))
-                session(port, null)
-                pairPrefs.edit().putBoolean("paired", true).putBoolean("resume", true).apply()
+                if (!session(port, null)) return@launch
+                pairPrefs.edit().putBoolean("paired", true).putBoolean("resume", true).remove("certificateRejected").apply()
                 search?.cancel()
                 search = null
                 data.update { it.copy(pairingPort = null, searching = false) }
             } catch (e: CancellationException) {
+                stopDiscovery()
                 throw e
             } catch (e: Exception) {
-                val reason = (e as? ControlError)?.message ?: when {
-                    paired -> localized(R.string.access_code_accepted_reconnect_without_a_new, "Код принят. Повторите подключение без нового кода.")
-                    code != null -> localized(R.string.access_pairing_unconfirmed_get_a_new_code, "Сопряжение не подтверждено. Получите новый код и проверьте порт.")
-                    else -> localized(R.string.access_access_unavailable_check_wireless_debugging_and, "Нет доступа. Проверьте беспроводную отладку и сопряжение.")
+                if (code == null || paired) {
+                    stopDiscovery()
+                    data.value = if (e is ControlError) offline(e.message) else failedAccess(e)
+                } else {
+                    val reason = (e as? ControlError)?.message ?: localized(R.string.access_pairing_unconfirmed_get_a_new_code, "Сопряжение не подтверждено. Получите новый код и проверьте порт.")
+                    data.update { it.copy(message = reason, connected = false, lines = emptyMap()) }
                 }
-                if (code == null || paired) stopDiscovery()
-                data.update { it.copy(message = reason, connected = false, lines = emptyMap()) }
             } finally {
-                data.update { it.copy(busy = false) }
+                data.update { it.copy(busy = false, readingHistory = false) }
             }
         }
+        if (automatic) automaticRead = task
     }
 
     internal fun matches(id: Identity) = identities[id.subId] == id
@@ -394,7 +447,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         if (event == null || display == null || display.slot != id.slot ||
             display.voiceOrder != event.order || display.checkedAt != event.observedAt) return null
         val reading = OfflineReading(id, Snapshot(null, null, display.registered, display.lteVoice,
-            display.wifiVoice, display.nrVoice), event.observedAt, display.voiceOrder)
+            display.wifiVoice, display.nrVoice), event.observedAt, display.voiceOrder, event.elapsed)
         return state.settingsForEvent(id, owner, event, boundary, System.currentTimeMillis())
             ?.withFrameworkReading(id, event, reading, now)
     }
@@ -435,12 +488,14 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 data.update { it.copy(busy = false) }
             }
             android.util.Log.d("SignalResume", (if (fallback) "Refresh " else "Reuse ") + reason.name)
-            if (fallback) refresh()
+            if (fallback) execute(null, automatic = true)
         }
     }
 
     internal fun pauseResumeCheck() {
         resumeCheck?.cancel()
+        automaticRead?.cancel()
+        poll?.cancel()
     }
 
     // One foreground request on the selected line. Never initiate pairing,
@@ -532,12 +587,12 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     val row = state.lines[id.subId]
                     if (issue == null && voice?.registered != null && row?.slot == id.slot &&
                         row.volte == live?.volte && row.vowifi == live?.vowifi && row.voiceOrder <= report.order && matches(id)) {
-                        val updated = row.copy(previousOnly = false, findings = report.network, registered = voice.registered,
+                        val updated = row.copy(previousOnly = false, findings = hints, registered = voice.registered,
                             confirmedPolicy = allowed, voiceOnly = false, nrMode = policy.nrMode,
                             serviceSample = report.serviceSample, homeMode = report.modes.home, roamingMode = report.modes.roaming,
                             lteVoice = voice.lteVoice, wifiVoice = voice.wifiVoice, nrVoice = voice.nrVoice,
                             settingsAt = report.settingsAt, settingsOrder = start.order,
-                            voiceOrder = report.order, checkedAt = report.at, voiceElapsed = start.elapsed)
+                            voiceOrder = report.order, checkedAt = report.at, voiceElapsed = measured.elapsed)
                         data.compareAndSet(state, state.copy(lines = state.lines + (id.subId to updated)))
                     } else if (port != null && row?.confirmedPolicy != null && matches(id)) {
                         // Failed or conflicting explicit refresh. Do not silently
@@ -560,14 +615,20 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         if (!state.canResumeAccess(pairPrefs.getBoolean("resume", true))) return
         if (app.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED) return
-        if (state.connected) refresh() else connect()
+        if (state.connected) execute(null, automatic = true) else establish(null, null, automatic = true)
         // The foreground collector keeps the old transport hidden until this read finishes.
-        data.first { !it.busy }
+        val task = automaticRead
+        try {
+            data.first { !it.busy || it.readingHistory }
+        } catch (e: CancellationException) {
+            task?.cancel()
+            throw e
+        }
     }
 
     // Register all current lines on the connection already used for reading.
     // The UI can switch tabs without opening ADB or changing any SIM preference.
-    private fun observeLines(adb: Kadb, ids: Collection<Identity>) {
+    private fun observeLines(adb: Kadb, ids: Collection<Identity>, checkpoint: () -> Unit) {
         if (!ImsEvents.visible) return
         ImsEvents.prune(ids.toSet())
         for (id in ids) {
@@ -576,7 +637,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
             if (runCatching { ImsEvents.attach(app, id) }.getOrDefault(false)) continue
             if (android.os.Build.VERSION.SDK_INT < 34 || !ImsEvents.visible) continue
             try {
-                EventRequests.submit(id) { key -> adb.shell(eventCommand(key)) }
+                EventRequests.submit(id) { key -> checkpoint(); adb.shell(eventCommand(key)) }
             } catch (e: CancellationException) { throw e }
               catch (_: Exception) { /* Use the session snapshot if callbacks are unavailable. */ }
         }
@@ -592,7 +653,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         stoppedWifi = null
         val gap = android.os.SystemClock.elapsedRealtime() - stoppedElapsed
         if (known == network && gap in 0L..QUICK_RETURN_MS) resumeOnWifi(network, gap)
-        else refresh()
+        else execute(null, automatic = true)
     }
 
     internal fun stopObserving(briefReturn: Boolean = false, network: android.net.Network? = null) {
@@ -877,13 +938,13 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun execute(message: String?, watch: Int? = null, owner: Int? = watch, operation: ((Kadb) -> Unit)? = null) {
+    private fun execute(message: String?, watch: Int? = null, owner: Int? = watch, automatic: Boolean = false, operation: ((Kadb) -> Unit)? = null) {
         val old = data.value
         val port = old.connectPort ?: return
         if (!old.connected || old.busy || wifiPowerOff) return
         poll?.cancel()
         data.update { it.copy(busy = true, message = null, watching = null, diagnostics = emptyMap()) }
-        viewModelScope.launch {
+        val task = viewModelScope.launch {
             try {
                 if (operation == null && old.knownPair) {
                     readSession(port, discover = {
@@ -895,106 +956,145 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val note = (e as? ControlError)?.message ?: if (operation == null) DEBUG_OFFLINE
-                    else localized(R.string.access_no_confirmation_from_the_phone_reconnect, "Нет подтверждения от телефона. Подключитесь и проверьте результат перед повтором.")
-                data.value = offline(note)
+                data.value = when {
+                    e is ControlError -> offline(e.message)
+                    operation == null -> failedAccess(e)
+                    else -> offline(localized(R.string.access_no_confirmation_from_the_phone_reconnect, "Нет подтверждения от телефона. Подключитесь и проверьте результат перед повтором."))
+                }
             } finally {
-                data.update { it.copy(busy = false) }
+                data.update { it.copy(busy = false, readingHistory = false) }
             }
         }
+        if (automatic) automaticRead = task
     }
 
     private suspend fun session(port: Int, success: String?, owner: Int? = null, action: ((Kadb) -> Unit)? = null): Boolean {
-        val result = withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
+            val context = currentCoroutineContext()
+            val checkpoint = { context.ensureActive() }
             radioLock.withLock {
                 if (win.tshm.signalims.updates.Updater.pendingInstall(app)) {
                     data.update { it.copy(messageSubId = null, message = localized(R.string.installer_android_is_already_installing_an_update,
                         "Android уже устанавливает обновление. Проверьте уведомления.")) }
-                    return@withContext null
+                    return@withContext false
                 }
-                withDevice(app, port) { adb ->
-                    var accepted = true
-                    var note = success
-                    try {
-                        action?.invoke(adb)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: ControlError) {
-                        accepted = false
-                        note = e.message
-                    } catch (_: Exception) {
-                        accepted = false
-                        note = localized(R.string.access_result_unconfirmed_refresh_sim_status_before, "Результат не подтверждён. Обновите статус SIM перед повтором.")
-                    }
-                    val ids = app.activeLines().associateBy { it.subId }
-                    observeLines(adb, ids.values)
-                    val idle = app.idle()
-                    val samples = ids.mapValues { (_, id) ->
-                        val record = RecoveryStore(app, id).load()
-                        val start = VoiceStamp()
-                        val (live, modes, services) = try { Device(app, adb, id).details(start.order) }
-                            catch (_: ControlError) { Triple(null, CallingModes(), null) }
-                        val stamp = VoiceStamp(order = start.order)
-                        val profile = ProfileFile(app, id).load()
-                        var problem: String? = null
-                        var external = false
-                        val check = try {
-                            ProfileDevice(app, adb, id).inspect(profile)
+                var verified = false
+                try {
+                    withDevice(app, port, checkpoint) { adb ->
+                        verified = true
+                        var accepted = true
+                        var note = success
+                        try {
+                            action?.invoke(adb)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: ControlError) {
-                            external = e is ExternalProfile
-                            problem = e.message
-                            null
+                            accepted = false
+                            note = e.message
+                        } catch (_: Exception) {
+                            accepted = false
+                            note = localized(R.string.access_result_unconfirmed_refresh_sim_status_before, "Результат не подтверждён. Обновите статус SIM перед повтором.")
                         }
-                        if (profile != null && check?.base != null && check.base != profile.base)
-                            problem = localized(R.string.access_carrier_profile_changed_check_android_sim, "Профиль оператора изменился. Проверьте настройки SIM в Android.")
-                        val api = android.os.Build.VERSION.SDK_INT
-                        val raw = visibleFailure(failures.getString(id.fileName, null), api)
-                        val failure = Notice.decode(raw) ?: if (raw == WRITE_DENIED_MESSAGE)
-                            Notice(NoticeKind.LEGACY_DENIED) else null
-                        val visible = failure?.takeUnless { it.kind == NoticeKind.LEGACY_DENIED && api >= 34 }
-                        val previous = data.value.lines[id.subId]?.takeIf { identities[id.subId] == id }
-                        val policy = app.voicePolicy(id.subId, includeExtension = !profile?.extension.hasPlusBase())
-                        LineState(id.slot, null, null, null, checkedAt = previous?.checkedAt,
-                            extensionBase = profile?.extension ?: policy.extension,
-                            shownExtension = policy.extension,
-                            changedExtension = check?.changedExtension,
-                            voiceOrder = previous?.voiceOrder ?: 0L,
-                            profileCode = profile?.applied?.code ?: 0, profileSaved = profile != null,
-                            profilePending = profile?.pending == true || check?.effective == false || check?.changedExtension != null,
-                            profileBase = profile?.base ?: check?.base, profileError = problem, externalProfile = external,
-                            initialCalls = profile?.initial,
-                            profileMissing = profile != null && check?.base == profile.base && check.changedExtension == null,
-                            nextCode = profile?.next?.code ?: 0,
-                            lastFailure = visible?.render(), legacyDenied = visible?.kind == NoticeKind.LEGACY_DENIED,
-                            autoPaused = boot.paused(id),
-                            autoRestore = boot.enabled(id)).withReadback(live, record, idle, policy.available, stamp)
-                                .copy(serviceSample = services, homeMode = modes.home, roamingMode = modes.roaming,
-                                    confirmedPolicy = policy.confirmed,
-                                    nrMode = policy.nrMode)
+                        val ids = app.activeLines().associateBy { it.subId }
+                        observeLines(adb, ids.values, checkpoint)
+                        val idle = app.idle()
+                        val samples = ids.mapValues { (_, id) ->
+                            val record = RecoveryStore(app, id).load()
+                            val start = VoiceStamp()
+                            checkpoint()
+                            val (live, modes, services) = try { Device(app, adb, id).details(start.order) }
+                                catch (_: ControlError) { Triple(null, CallingModes(), null) }
+                            val stamp = VoiceStamp(order = start.order)
+                            val profile = ProfileFile(app, id).load()
+                            var problem: String? = null
+                            var external = false
+                            checkpoint()
+                            val check = try {
+                                ProfileDevice(app, adb, id).inspect(profile)
+                            } catch (e: ControlError) {
+                                external = e is ExternalProfile
+                                problem = e.message
+                                null
+                            }
+                            if (profile != null && check?.base != null && check.base != profile.base)
+                                problem = localized(R.string.access_carrier_profile_changed_check_android_sim, "Профиль оператора изменился. Проверьте настройки SIM в Android.")
+                            val api = android.os.Build.VERSION.SDK_INT
+                            val raw = visibleFailure(failures.getString(id.fileName, null), api)
+                            val failure = Notice.decode(raw) ?: if (raw == WRITE_DENIED_MESSAGE)
+                                Notice(NoticeKind.LEGACY_DENIED) else null
+                            val visible = failure?.takeUnless { it.kind == NoticeKind.LEGACY_DENIED && api >= 34 }
+                            val previous = data.value.lines[id.subId]?.takeIf { identities[id.subId] == id }
+                            val policy = app.voicePolicy(id.subId, includeExtension = !profile?.extension.hasPlusBase())
+                            LineState(id.slot, null, null, null, checkedAt = previous?.checkedAt,
+                                extensionBase = profile?.extension ?: policy.extension,
+                                shownExtension = policy.extension,
+                                changedExtension = check?.changedExtension,
+                                voiceOrder = previous?.voiceOrder ?: 0L,
+                                profileCode = profile?.applied?.code ?: 0, profileSaved = profile != null,
+                                profilePending = profile?.pending == true || check?.effective == false || check?.changedExtension != null,
+                                profileBase = profile?.base ?: check?.base, profileError = problem, externalProfile = external,
+                                initialCalls = profile?.initial,
+                                profileMissing = profile != null && check?.base == profile.base && check.changedExtension == null,
+                                nextCode = profile?.next?.code ?: 0,
+                                lastFailure = visible?.render(), legacyDenied = visible?.kind == NoticeKind.LEGACY_DENIED,
+                                autoPaused = boot.paused(id),
+                                autoRestore = boot.enabled(id)).withReadback(live, record, idle, policy.available, stamp)
+                                    .copy(serviceSample = services, homeMode = modes.home, roamingMode = modes.roaming,
+                                        confirmedPolicy = policy.confirmed,
+                                        nrMode = policy.nrMode)
+                        }
+                        checkpoint()
+                        if (ids.values.toSet() != app.activeLines().toSet())
+                            throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
+                        val before = data.value
+                        val rows = samples.mapValues { (sub, line) ->
+                            val id = ids.getValue(sub)
+                            val previous = before.lines[sub]?.takeIf { identities[sub] == id }
+                            line.guardVoice(id, previous, ImsEvents.latest.value)
+                        }
+                        val published = ControlState(diagnostics = before.diagnostics.filterKeys { ids[it] != null && ids[it] == identities[it] },
+                            connected = true, busy = true, knownPair = true, lines = rows, message = note, messageSubId = owner,
+                            autoCount = boot.members().size, connectPort = port, readingHistory = true)
+                        checkpoint()
+                        identities = ids
+                        data.value = published
+                        checkpoint()
+                        val hints = adb.scanFindings(ids.values.filter { id ->
+                            val sample = samples.getValue(id.subId)
+                            sample.volte == true || sample.vowifi == true
+                        })
+                        checkpoint()
+                        if (ids.values.toSet() != app.activeLines().toSet())
+                            throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
+                        data.update { current ->
+                            if (identities != ids) current else current.withHistory(published, ids, hints, ImsEvents.latest.value)
+                        }
+                        accepted
                     }
-                    val hints = adb.scanFindings(ids.values.filter { id ->
-                        val sample = samples.getValue(id.subId)
-                        sample.volte == true || sample.vowifi == true
-                    })
-                    val rows = samples.mapValues { (sub, line) ->
-                        hints[ids.getValue(sub)]?.let { line.copy(findings = it) } ?: line
-                    }
-                    if (ids.values.toSet() != app.activeLines().toSet())
-                        throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
-                    Triple(ids, accepted, ControlState(diagnostics = data.value.diagnostics.filterKeys { ids[it] != null && ids[it] == identities[it] },
-                        connected = true, busy = true, knownPair = true, lines = rows, message = note, messageSubId = owner,
-                        autoCount = boot.members().size, connectPort = port))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ControlError) {
+                    throw e
+                } catch (e: Exception) {
+                    checkpoint()
+                    if (verified) throw ReadFailure(e)
+                    throw e
                 }
             }
         }
-        if (result == null) return false
-        val rows = result.third.lines.mapValues { (subId, line) ->
-            val id = result.first.getValue(subId)
-            val previous = data.value.lines[subId]?.takeIf { identities[subId] == id }
-            line.guardVoice(id, previous, ImsEvents.latest.value)
-        }
-        identities = result.first
-        data.value = result.third.copy(lines = rows)
-        return result.second
     }
+}
+
+// History may arrive after a fresh callback. Merge only with this exact session
+// and preserve newer voice observations instead of restoring the earlier rows.
+internal fun ControlState.withHistory(published: ControlState, ids: Map<Int, Identity>,
+                                      hints: Map<Identity, NetworkFindings>, event: LiveIms?): ControlState {
+    if (!readingHistory || connectPort != published.connectPort) return this
+    return copy(lines = lines.mapValues { (sub, row) ->
+        val id = ids[sub] ?: return@mapValues row
+        val findings = hints[id] ?: return@mapValues row
+        if (row !== published.lines[sub] || row.slot != id.slot) row
+        else row.copy(findings = if (event?.identity == id && event.order > row.voiceOrder)
+            findings.historyOnly() else findings)
+    })
 }

@@ -127,14 +127,20 @@ internal class Device(private val context: Context, private val adb: Kadb, priva
     }
 }
 
-internal fun <T> withDevice(context: Context, port: Int, body: (Kadb) -> T): T {
+internal fun <T> withDevice(context: Context, port: Int, body: (Kadb) -> T): T =
+    withDevice(context, port, {}, body)
+
+internal fun <T> withDevice(context: Context, port: Int, checkpoint: () -> Unit, body: (Kadb) -> T): T {
     require(port in 1..65535)
     PairingIdentity.prepare(context)
+    checkpoint()
     return Kadb.create(LOOPBACK, port, 4500, 15000).use { client ->
+        checkpoint()
         val check = client.shell("id -u")
         if (check.exitCode != 0 || check.output.trim() != "2000") {
             throw ControlError(localized(R.string.device_wireless_debugging_access_unconfirmed, "Беспроводная отладка не подтвердила доступ."))
         }
+        checkpoint()
         body(client)
     }
 }

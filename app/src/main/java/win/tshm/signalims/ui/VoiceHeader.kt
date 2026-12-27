@@ -102,7 +102,8 @@ internal fun sampleTime(at: Long): String {
 internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watching: Boolean,
                          checking: Boolean, refresh: () -> Unit, resolving: Boolean = false,
                          openHistory: (() -> Unit)? = null, refreshing: Boolean = false,
-                         findings: NetworkFindings = NetworkFindings(), displayTime: Long? = null) {
+                         findings: NetworkFindings = NetworkFindings(), displayTime: Long? = null,
+                         showRefresh: Boolean = true, accessMissing: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val voice = line.voiceSnapshot()
@@ -129,7 +130,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                 fontWeight = FontWeight.Medium)
             Text(sim.location, style = t.bodyMedium, color = c.onSurfaceVariant)
         }
-        IconButton(onClick = refresh, enabled = !busy) {
+        if (showRefresh) IconButton(onClick = refresh, enabled = !busy) {
             if (refreshing && !expired && !(watching && ready)) CircularProgressIndicator(Modifier.size(22.dp).testTag("refreshing"), strokeWidth = 2.dp)
             else Icon(Icons.Rounded.Refresh, localized(R.string.voice_refresh_sim_status, "Проверить состояние SIM"))
         }
@@ -166,6 +167,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     expired && (checking || resolving) -> localized(R.string.device_android_could_not_query_ims_refresh, "Android не выполнил запрос IMS. Обновите состояние.")
                     (checking || paused || line.registered == null) && checkedAt != null ->
                         localized(R.string.update_last_check, "Последняя проверка ").trimEnd()
+                    accessMissing && line.registered == null -> history
                     paused -> androidx.compose.ui.res.stringResource(R.string.mobile_wait)
                     checking -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
                     resolving -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")

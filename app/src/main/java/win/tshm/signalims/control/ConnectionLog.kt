@@ -30,7 +30,8 @@ data class ImsFailure(val at: Long, val route: SetupRoute, val cause: SetupCause
 internal data class ConnectionLog(val failures: List<ImsFailure>, val lteSuccess: Long?)
 private val radioStamp = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss.SSS", java.util.Locale.ROOT)
 
-private data class Attempt(val time: LocalDateTime, val handover: Boolean)
+private data class Attempt(val time: LocalDateTime, val handover: Boolean,
+                           val suspended: Rejection? = null)
 private data class Rejection(val time: LocalDateTime, val route: SetupRoute, val code: String)
 
 // Only the registry identifies the subscription. A radio timestamp can enrich
@@ -82,6 +83,14 @@ internal fun connectionLog(id: Identity, rows: List<String>, now: LocalDateTime)
             success = time.atZone(zone).toInstant().toEpochMilli()
         if (start == null || time.isBefore(start.time) || time.isAfter(start.time.plusMinutes(3)) ||
             code in listOf("NONE", "LOST_CONNECTION", "NORMAL_RELEASE", "REGULAR_DEACTIVATION")) continue
+        // A suspended source can report the error before returning to CONNECTED.
+        // Require confirmation on the same route, and anchor retry timing to the first error.
+        val suspended = start.suspended
+        if (suspended != null && (time < suspended.time || code != suspended.code)) continue
+        if (state == "SUSPENDED" && start.handover) {
+            pending[route] = start.copy(suspended = suspended ?: Rejection(time, route, code))
+            continue
+        }
         // Android reports a rejected handover as CONNECTED on the *source*.
         // WWAN alone does not establish a specific mobile radio technology.
         val target = when {
@@ -90,7 +99,7 @@ internal fun connectionLog(id: Identity, rows: List<String>, now: LocalDateTime)
             start.handover && state == "CONNECTED" && route == SetupRoute.LTE -> SetupRoute.WIFI
             else -> continue
         }
-        failures.add(Rejection(time, target, code))
+        failures.add(Rejection(suspended?.time ?: time, target, code))
     }
     val events = failures.map {
         val cause = SetupCause.entries.firstOrNull { cause -> cause.name == it.code } ?: SetupCause.OTHER

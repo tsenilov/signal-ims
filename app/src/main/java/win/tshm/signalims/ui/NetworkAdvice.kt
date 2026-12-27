@@ -83,3 +83,13 @@ internal fun Diagnosis.supportText(now: Long = System.currentTimeMillis()): Stri
         }
     }.joinToString("\n")
 }
+
+// The failure or the check can expire between composition and the tap.
+internal fun Diagnosis.copySupport(now: Long, write: (String) -> Unit): Boolean {
+    if (readingAge(now - at, previousOnly) != ReadingAge.CURRENT ||
+        readingAge(now - settingsAt, previousOnly) != ReadingAge.CURRENT) return false
+    val text = supportText(now)
+    if (text.isBlank()) return false
+    write(text)
+    return true
+}

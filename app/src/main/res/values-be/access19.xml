@@ -1,0 +1,6 @@
+<resources>
+    <string name="access19_cert">"Сертыфікат не прайшоў праверку. Спалучыце signal-ims нанова па кодзе."</string>
+    <string name="access19_secure">"Не ўдалося ўсталяваць абароненае злучэнне. Праверце бесправадную адладку."</string>
+    <string name="access19_connect">"Не ўдалося падключыцца да порта. Праверце бесправадную адладку."</string>
+    <string name="access19_read">"Злучэнне ўсталявана, але не ўдалося прачытаць налады SIM."</string>
+</resources>

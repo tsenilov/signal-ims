@@ -125,7 +125,7 @@ private fun PairingSetup(state: ControlState, controller: ImsController, openSet
     }
     if (!state.searching) {
         if (state.knownPair) {
-            if (state.message == null) Text(localized(R.string.wireless_pairing_saved_no_new_code_needed, "Сопряжение сохранено. Повторный код не нужен."), style = type.bodyMedium)
+            if (state.message == null && !state.pairAgain && !state.offerPairing) Text(localized(R.string.wireless_pairing_saved_no_new_code_needed, "Сопряжение сохранено. Повторный код не нужен."), style = type.bodyMedium)
         } else {
             Text(localized(R.string.wireless_1_connect_to_trusted_wi_fi, "1. Подключитесь к доверенной сети Wi-Fi и включите беспроводную отладку."))
             Text(localized(R.string.wireless_2_select_pairing_by_code, "2. Выберите сопряжение по коду."))
@@ -133,9 +133,18 @@ private fun PairingSetup(state: ControlState, controller: ImsController, openSet
             Text(localized(R.string.wireless_debugging_grants_advanced_access_to_your, "Отладка даёт расширенный доступ к телефону."), style = type.bodySmall,
                 color = colors.onSurfaceVariant)
         }
-        Button(onClick = { if (state.knownPair) controller.connect() else start() },
+        Button(onClick = { if (state.knownPair && !state.pairAgain) controller.connect() else start() },
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-            Text(if (state.knownPair) localized(R.string.wireless_connect, "Подключиться") else localized(R.string.wireless_open_debugging_settings, "Открыть настройки отладки"))
+            Text(when {
+                state.pairAgain -> localized(R.string.wireless_pair_again_with_code, "Сопрячь заново по коду")
+                state.knownPair -> localized(R.string.wireless_connect, "Подключиться")
+                else -> localized(R.string.wireless_open_debugging_settings, "Открыть настройки отладки")
+            })
+        }
+        if (state.knownPair && state.offerPairing && !state.pairAgain) {
+            OutlinedButton(onClick = start, modifier = Modifier.fillMaxWidth()) {
+                Text(localized(R.string.wireless_pair_again_with_code, "Сопрячь заново по коду"))
+            }
         }
     } else if (!state.busy) {
         Text(if (state.pairingPort == null) localized(R.string.wireless_waiting_for_android_code, "Ожидаем код Android")
@@ -154,7 +163,6 @@ private fun PairingSetup(state: ControlState, controller: ImsController, openSet
                 onDismissRequest = { alternatives = false },
                 title = { Text(localized(R.string.wireless_connection_settings, "Настройки подключения")) },
                 text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(localized(R.string.wireless_check_wireless_debugging_a_new_code, "Проверьте, включена ли беспроводная отладка. Новый код нужен только после удаления пары."))
                     TextButton(onClick = { alternatives = false; openSettings() }) { Text(localized(R.string.wireless_open_debugging_settings, "Открыть настройки отладки")) }
                     TextButton(onClick = { alternatives = false; start() }) { Text(localized(R.string.wireless_pair_again_with_code, "Сопрячь заново по коду")) }
                     TextButton(onClick = { alternatives = false; manual = true }) { Text(localized(R.string.wireless_enter_code_or_port, "Ввести код или порт")) }

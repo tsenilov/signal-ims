@@ -1,0 +1,6 @@
+<resources>
+    <string name="access19_cert">"Certificate verification failed. Pair signal-ims again using a code."</string>
+    <string name="access19_secure">"Secure connection failed. Check wireless debugging."</string>
+    <string name="access19_connect">"Could not connect to the port. Check wireless debugging."</string>
+    <string name="access19_read">"Connected, but could not read SIM settings."</string>
+</resources>

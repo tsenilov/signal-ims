@@ -126,6 +126,7 @@ class CarrierScreenTest {
     @Test fun readyUpdateAtLargeText() = render("updateLarge", false, true, 1.4f, 340)
     @Test fun permissionRequiredDoesNotInstall() = render("updatePermission", false, false, 1f)
 
+    @Test fun noAccessHidesUnavailableGroups() = render("diagnosisAccess", false, false, 1f)
     @Test fun partialDiagnosisLargeText() = render("diagnosisLarge", false, true, 1.4f, 340)
     @Test fun rejectedProfileKeepsOneDiagnosticEntryWithoutFooter() = render("rejected", false, false, 1f)
     @Test fun dualFailureAtLargeText() = render("diagnosisFailure", false, false, 1.25f, 360)
@@ -286,6 +287,8 @@ class CarrierScreenTest {
                                 val report = Diagnosis(3, true, true, Snapshot(true, true, true, wifiVoice = true),
                                     true, false, checkedAt, settingsAt = settingsAt.longValue)
                                 val result = when (name) {
+                                    "diagnosisAccess" -> report.copy(allowed = null, volte = null, vowifi = null,
+                                        voice = null, issue = DiagnosticIssue.ACCESS)
                                     "diagnosisMobile" -> report.copy(network = NetworkFindings(
                                         lteSupported = true, failures = listOf(
                                             ImsFailure(checkedAt - 30_000, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 7200000L),
@@ -606,6 +609,22 @@ class CarrierScreenTest {
                 assertTrue(nodes().any { node -> node.config.getOrNull(SemanticsProperties.Text)
                     .orEmpty().any { it.text == "Операторы не найдены" } })
             }
+            if (name.startsWith("history") || name == "diagnosisMobile") {
+                fun codeShown() = nodes().any { node ->
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "ERROR_UNSPECIFIED" }
+                }
+                val event = checkNotNull(root(content)).semanticsOwner.rootSemanticsNode.descendants().single {
+                    it.config.getOrNull(SemanticsProperties.TestTag) == "failureEvent"
+                }
+                val details = event.config[SemanticsProperties.Text].map { it.text }
+                assertTrue(activity.getString(R.string.setup_unknown) in details)
+                assertTrue(details.any { it.contains("Ориентировочный повтор") })
+                assertFalse(codeShown())
+                click(checkNotNull(tag("failureCodes")))
+                assertTrue(codeShown())
+                click(checkNotNull(tag("failureCodes")))
+                assertFalse(codeShown())
+            }
             if (name.startsWith("history")) {
                 val detail = checkNotNull(tag("detailBody"))
                 detail.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 3500f)
@@ -629,6 +648,14 @@ class CarrierScreenTest {
                 click(checkNotNull(tag("undoHistory")))
                 assertEquals(beforeClear.prepend(arrived), VoiceJournal(activity, id).entries)
                 assertEquals(beforeFailure, VoiceJournal(activity, id).failures)
+                history.clear()
+                history.rememberStatus(System.currentTimeMillis() + 1L, Snapshot.parse("SIGNAL2 111010"))
+                settle()
+                val saved = checkNotNull(history.lastStatus)
+                click(checkNotNull(tag("clearHistory")))
+                assertNull(VoiceJournal(activity, id).lastStatus)
+                click(checkNotNull(tag("undoHistory")))
+                assertEquals(saved, VoiceJournal(activity, id).lastStatus)
             }
             if (name == "day" || name == "cell" || name == "rejected") {
                 val quick = checkNotNull(tag("quickDiagnosis"))
@@ -650,7 +677,7 @@ class CarrierScreenTest {
             if (name.startsWith("diagnosis")) {
                 assertNotNull(tag("diagnosisResult"))
                 assertNotNull(tag("repeatCheck"))
-                assertNotNull(tag("chooseCallRoute"))
+                assertEquals(name != "diagnosisAccess", tag("chooseCallRoute") != null)
                 val labels = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
                 val heading = nodes().first { node ->
                     node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Самодиагностика" }
@@ -667,10 +694,16 @@ class CarrierScreenTest {
                 assertEquals(name in listOf("diagnosis", "diagnosisServices", "diagnosisMobile"), labels.any { it.text == "IMS зарегистрирован" })
                 // IMS capabilities can be unknown even when both call switches are known.
                 val unknown = labels.count { it.text == "Нет данных" }
-                assertTrue(labels.any { it.text.startsWith("IMS · ") && ":" in it.text })
+                if (name == "diagnosisAccess") {
+                    assertEquals(0, unknown)
+                    assertTrue(labels.any { it.text == activity.getString(R.string.device_wireless_debugging_access_unconfirmed) })
+                    assertFalse(labels.any { it.text == activity.getString(R.string.voice_unknown_status) })
+                } else assertTrue(labels.any { it.text.startsWith("IMS · ") && ":" in it.text })
                 if (name == "diagnosisMobile") {
                     assertNotNull(tag("lteSupport"))
-                    assertTrue(labels.any { it.text == "ERROR_UNSPECIFIED" })
+                    assertFalse(checkNotNull(tag("diagnosisResult")).descendants().any {
+                        it.config.getOrNull(SemanticsProperties.TestTag) == "copySupport"
+                    })
                     assertFalse(labels.any { it.text == "MISSING_UNKNOWN_APN" })
                     assertFalse(labels.any { it.text.startsWith("3G · ") })
                     assertTrue(labels.any { it.text.contains("Ориентировочный повтор") })

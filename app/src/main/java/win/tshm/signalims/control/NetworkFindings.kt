@@ -38,6 +38,21 @@ internal fun networkCommand(ids: List<Identity>): String {
     require(ids.isNotEmpty() && ids.all { it.slot >= 0 && it.subId >= 0 })
     require(ids.distinctBy { it.slot }.size == ids.size)
     val selected = ids.joinToString("|") { "${it.slot} ${it.subId}" }
+    val collect = ids.joinToString("\n") { id -> """
+        events_${id.slot}=$(printf '%s\n' "${'$'}rows" | grep -E '^(wifi|cell|legacy) ${id.slot} ${id.subId} ' | tail -80)
+        eligible_${id.slot}=0
+        if printf '%s\n' "${'$'}events_${id.slot}" | grep -Eq '^cell .* DISCONNECTED |^wifi .* HANDOVERINPROGRESS '; then
+          eligible_${id.slot}=1
+          set -- "${'$'}@" DNC-${id.slot}:D DRM-${id.slot}:D
+        fi
+    """.trimIndent() }
+    val emit = ids.joinToString("\n") { id -> """
+        echo 'line ${id.slot} ${id.subId}'
+        printf '%s\n' "${'$'}events_${id.slot}"
+        if [ "${'$'}eligible_${id.slot}" = 1 ]; then
+          printf '%s\n' "${'$'}radio" | sed -nE 's/^${id.slot} ((retry|handover) [0-9-]+ [0-9:.]+ [A-Z_0-9]+ [0-9]+)$/\1/p' | tail -16
+        fi
+    """.trimIndent() }
     return """
         rows=$(dumpsys -t 3 telephony.registry | sed -nE '
         s/^ *Phone Id=([0-9]+) *$/slot \1/p
@@ -47,18 +62,16 @@ internal fun networkCommand(ids: List<Identity>): String {
         s/^ *([0-9T:.-]+) - notifyDataConnectionForSubscriber: phoneId=([0-9]+) subId=([0-9]+) +state: ([A-Z_]+), transport: WWAN, .*network type: (HSPA[+]?|HSDPA|HSUPA|UMTS|HSPAP), .*APN Setting: \[ApnSetting\] [^,]*, [0-9]+, [^,]*, ims, .*fail cause: ([A-Z_0-9]+).*/legacy \2 \3 \1 \4 \6/p
         ' | grep -E '^(slot [0-9]+|lte [123]|(wifi|cell|legacy) ($selected) [0-9T:.-]+ [A-Z_]+ [A-Z0-9_]+)$')
         printf '%s\n' "${'$'}rows" | grep -E '^(slot|lte) '
-    """.trimIndent() + "\n" + ids.joinToString("\n") { id -> """
-        echo 'line ${id.slot} ${id.subId}'
-        events=$(printf '%s\n' "${'$'}rows" | grep -E '^(wifi|cell|legacy) ${id.slot} ${id.subId} ' | tail -80)
-        printf '%s\n' "${'$'}events"
-        if printf '%s\n' "${'$'}events" | grep -Eq '^cell .* DISCONNECTED |^wifi .* HANDOVERINPROGRESS '; then
-          logcat -b radio -d -t 12000 -v time -s DNC-${id.slot}:D DRM-${id.slot}:D 2>/dev/null |
+        set --
+    """.trimIndent() + "\n" + collect + "\n" + """
+        radio=''
+        if [ "${'$'}#" -gt 0 ]; then
+          radio=$(logcat -b radio -d -t 12000 -v time -s "${'$'}@" 2>/dev/null |
           sed -nE '
-          s/^([0-9-]+ [0-9:.]+).*onDataNetworkSetupDataFailed: \[DataNetwork: DN-[0-9]+-C, ims, .*cause=([A-Z_0-9]+).*retryDelayMillis=([0-9]+)ms.*/retry \1 \2 \3/p
-          s/^([0-9-]+ [0-9:.]+).*onEvaluateDataHandoverRetry: .*[^a-zA-Z0-9_]ims[, }].*cause=([A-Z_0-9]+).*retryDelayMillis=([0-9]+)ms.*/handover \1 \2 \3/p' |
-          grep -E '^(retry|handover) [0-9-]+ [0-9:.]+ [A-Z_0-9]+ [0-9]+$' | tail -16
+          s/^([0-9-]+ [0-9:.]+) [A-Z]\/(DNC|DRM)-([0-9]+) *\([^)]*\):.*onDataNetworkSetupDataFailed: \[DataNetwork: DN-[0-9]+-C, ims, .*cause=([A-Z_0-9]+).*retryDelayMillis=([0-9]+)ms.*/\3 retry \1 \4 \5/p
+          s/^([0-9-]+ [0-9:.]+) [A-Z]\/(DNC|DRM)-([0-9]+) *\([^)]*\):.*onEvaluateDataHandoverRetry: .*[^a-zA-Z0-9_]ims[, }].*cause=([A-Z_0-9]+).*retryDelayMillis=([0-9]+)ms.*/\3 handover \1 \4 \5/p')
         fi
-    """.trimIndent() }
+    """.trimIndent() + "\n" + emit
 }
 
 internal fun networkFindings(id: Identity, output: String, now: LocalDateTime): NetworkFindings {

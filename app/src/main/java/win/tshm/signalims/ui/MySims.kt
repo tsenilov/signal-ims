@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -176,7 +177,7 @@ internal fun MySims(
     var visible by remember(lifecycle) { mutableStateOf(false) }
     var resumed by remember(lifecycle) { mutableStateOf(false) }
     var foregroundSince by remember(lifecycle) { mutableStateOf(monotonicMs()) }
-    var session by remember { mutableStateOf<RouteSession?>(null) }
+    var sessions by remember { mutableStateOf(emptyMap<Identity, RouteSession>()) }
     var revision by remember { mutableIntStateOf(0) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         onRequestFinished()
@@ -208,7 +209,7 @@ internal fun MySims(
                 Lifecycle.Event.ON_PAUSE -> {
                     pausedAt = android.os.SystemClock.elapsedRealtime()
                     controller.pauseResumeCheck()
-                    session = null
+                    sessions = emptyMap()
                     resumed = false
                 }
                 else -> Unit
@@ -230,14 +231,14 @@ internal fun MySims(
                 val state = intent.getIntExtra(WifiManager.EXTRA_WIFI_STATE, WifiManager.WIFI_STATE_UNKNOWN)
                 if (!isInitialStickyBroadcast) {
                     when (state) {
-                        WifiManager.WIFI_STATE_ENABLING -> session?.connecting(monotonicMs())
-                        WifiManager.WIFI_STATE_DISABLED, WifiManager.WIFI_STATE_DISABLING -> session?.cancelConnection()
+                        WifiManager.WIFI_STATE_ENABLING -> sessions.values.forEach { it.connecting(monotonicMs()) }
+                        WifiManager.WIFI_STATE_DISABLED, WifiManager.WIFI_STATE_DISABLING -> sessions.values.forEach { it.cancelConnection() }
                     }
                 }
                 powerOff = wifiBlocked(state, powerOff)
                 controller.wifiPowerOff = powerOff
                 if (powerOff) {
-                    session?.network(WifiPhase.OFFLINE, monotonicMs())
+                    sessions.values.forEach { it.network(WifiPhase.OFFLINE, monotonicMs()) }
                     wifi = WifiPhase.OFFLINE
                     previousWifi = null
                 }
@@ -281,45 +282,64 @@ internal fun MySims(
     LaunchedEffect(journals, recording, control.lines) {
         if (recording) for ((id, history) in journals) {
             val row = control.lines[id.subId] ?: continue
-            if (row.slot == id.slot && controller.matches(id) && row.findings.failures.isNotEmpty())
-                history.importFailures(row.findings.failures)
+            if (row.slot != id.slot || !controller.matches(id)) continue
+            if (row.findings.failures.isNotEmpty()) history.importFailures(row.findings.failures)
+            val at = row.checkedAt
+            if (!row.previousOnly && at != null) history.rememberStatus(at, row.voiceSnapshot())
         }
     }
     // A first reading can arrive while the subscription list is still loading.
     // Accept it only from this foreground interval, never from a previous visit.
-    DisposableEffect(identity, journal, recording, foregroundSince) {
-        if (recording && identity != null && journal != null) {
-            session = RouteSession(identity, wifi, foregroundSince, journal::append)
+    DisposableEffect(journals, recording, foregroundSince) {
+        if (recording) sessions = journals.mapValues { (id, history) ->
+            RouteSession(id, wifi, foregroundSince, history::append)
         }
-        onDispose { session = null }
+        onDispose { sessions = emptyMap() }
     }
-    LaunchedEffect(session, identity, controller) {
-        val active = session ?: return@LaunchedEffect
-        val id = identity ?: return@LaunchedEffect
+    LaunchedEffect(sessions, controller) {
+        val active = sessions
+        if (active.isEmpty()) return@LaunchedEffect
         controller.state.collect { state ->
-            if (session !== active) return@collect
-            if (!state.connected && !ImsEvents.attached(id)) active.gap()
-            if (!controller.matches(id)) return@collect
-            val update = state.lines[id.subId] ?: return@collect
-            val latestEvent = ImsEvents.latest.value
-            if (!state.connected || update.previousOnly || update.slot != id.slot ||
-                (latestEvent?.identity == id && latestEvent.order > update.voiceOrder)) return@collect
-            active.sample(id, update.voiceOrder, update.voiceElapsed, update.checkedAt ?: return@collect,
-                update.voiceSnapshot().confirmedVoice, update.registered == false)
+            if (sessions !== active) return@collect
+            for ((id, tracker) in active) {
+                if (!state.connected && !ImsEvents.attached(id)) tracker.gap()
+                if (!controller.matches(id)) continue
+                val update = state.lines[id.subId] ?: continue
+                val signal = ImsEvents.historyEvents.value[id]
+                if (!state.connected || update.previousOnly || update.slot != id.slot ||
+                    (signal != null && signal.order > update.voiceOrder)) continue
+                tracker.sample(id, update.voiceOrder, update.voiceElapsed, update.checkedAt ?: continue,
+                    update.voiceSnapshot().confirmedVoice, update.registered == false)
+            }
         }
     }
-    LaunchedEffect(session, identity) {
-        val active = session ?: return@LaunchedEffect
-        ImsEvents.latest.collect { signal ->
-            if (session === active && signal == null && !controller.state.value.connected) active.gap()
-            if (session === active && signal != null && signal.identity == identity && signal.registered != true)
-                active.sample(signal.identity, signal.order, signal.elapsed, signal.observedAt, 0, true)
+    // Selected-line readings are validated by the UI below. For other lines,
+    // use only complete callbacks. Never open ADB or poll an idle subscription.
+    for ((id, tracker) in sessions) key(id) {
+        LaunchedEffect(tracker, identity == id) {
+            ImsEvents.historyEvents.map { it[id] }.distinctUntilChanged().collectLatest { signal ->
+                if (sessions[id] !== tracker || signal == null || signal.elapsed < foregroundSince ||
+                    !ImsEvents.attached(id)) return@collectLatest
+                if (signal.registered != true) {
+                    tracker.sample(id, signal.order, signal.elapsed, signal.observedAt, 0, true)
+                } else if (identity != id && signal.voice == true) {
+                    val sample = withContext(Dispatchers.IO) {
+                        try { context.voiceReading(id, signal) } catch (_: RuntimeException) { null }
+                    } ?: return@collectLatest
+                    if (sessions[id] === tracker && ImsEvents.historyEvents.value[id] == signal &&
+                        sample.snapshot.confirmedVoice != 0 && ImsEvents.attached(id))
+                        tracker.sample(id, signal.order, signal.elapsed, signal.observedAt,
+                            sample.snapshot.confirmedVoice, false)
+                }
+            }
         }
     }
     fun recordSignal(signal: LiveIms, result: OfflineReading) {
+        if (result.id == signal.identity && result.order == signal.order && signal == ImsEvents.latest.value)
+            journals[result.id]?.rememberStatus(result.at, result.snapshot)
         if (signal == ImsEvents.latest.value && result.order == signal.order &&
             result.snapshot.confirmedVoice != 0 && signal.order > (observedLine?.voiceOrder ?: 0L))
-            session?.sample(result.id, signal.order, signal.elapsed, signal.observedAt,
+            sessions[result.id]?.sample(result.id, signal.order, signal.elapsed, signal.observedAt,
                 result.snapshot.confirmedVoice, false)
     }
     // Keep only timestamps across network changes. Never cache a bearer or
@@ -382,6 +402,10 @@ internal fun MySims(
                 catch (_: RuntimeException) { null }
             }
             reading = fresh
+            if (event.settledWithoutVoice(fresh)) {
+                if (event != null && fresh != null) recordSignal(event, fresh)
+                break
+            }
             if (fresh != null && fresh.snapshot.confirmedVoice != 0) {
                 if (event != null) recordSignal(event, fresh)
                 break
@@ -397,12 +421,12 @@ internal fun MySims(
             // Lock the screen before waiting for a previous shell read to finish.
             if (network == null) {
                 controller.pauseResumeCheck()
-                session?.network(WifiPhase.OFFLINE, monotonicMs())
+                sessions.values.forEach { it.network(WifiPhase.OFFLINE, monotonicMs()) }
                 previousWifi = null
                 wifi = WifiPhase.OFFLINE
             } else if (!controller.wifiPowerOff && (wifi == WifiPhase.OFFLINE ||
                     previousWifi != null && previousWifi != network)) {
-                session?.network(WifiPhase.CHECKING, monotonicMs())
+                sessions.values.forEach { it.network(WifiPhase.CHECKING, monotonicMs()) }
             }
         }.collectLatest { network ->
             if (network == null || controller.wifiPowerOff) return@collectLatest
@@ -417,7 +441,7 @@ internal fun MySims(
                 controller.wifiReturned()
             } else if (initial && controller.state.value.connected) controller.screenRecreated(network)
             if (controller.wifiPowerOff) return@collectLatest
-            session?.network(WifiPhase.ONLINE, monotonicMs())
+            sessions.values.forEach { it.network(WifiPhase.ONLINE, monotonicMs()) }
             wifi = WifiPhase.ONLINE
             if (returned) currentSim?.let { controller.followWifi(it.subId, true) }
         }
@@ -504,23 +528,28 @@ internal fun MySims(
                         modifier = Modifier.weight(1f), label = { Text("${item.slot + 1} · ${item.name}") })
                 }
             }
-            if (wifi == WifiPhase.OFFLINE) {
-                val mobile = LineState(sim.slot, null, null, null).offline(local)
-                val now = mobile.checkedAt?.let { checkClock(it, it) }
-                VoiceHeader(sim, mobile.forDisplay(now),
-                    busy = false, watching = false, checking = false, refresh = reload, displayTime = now,
-                    openHistory = { localHistory = true })
-            } else TextButton(onClick = { localHistory = true }) {
-                Text(localized(R.string.history_title, "История переключений") + " · " + sim.name)
-            }
-            DiagnoseButton(!control.busy) { diagnose = true }
-            CarrierDirectory(sim)
+            val offline = wifi == WifiPhase.OFFLINE
+            val blank = LineState(sim.slot, null, null, null)
+            val actual = if (offline) blank.offline(local)
+                else if (wifi == WifiPhase.ONLINE) blank.withEvent(identity, event, reading) else blank
+            val saved = journal.lastStatus
+            val at = actual.checkedAt ?: saved?.at
+            val now = at?.let { checkClock(it, it) }
+            val display = if (actual.registered != null || offline || saved == null || now == null)
+                actual.copy(checkedAt = at) else saved.display(sim.slot, now)
+            VoiceHeader(sim, display.forDisplay(now),
+                busy = control.busy, watching = false, checking = false, refresh = reload, displayTime = now,
+                showRefresh = offline, accessMissing = !offline, openHistory = { localHistory = true })
         }
         if (canConnect || control.connected || control.searching || control.busy || control.message != null ||
             control.autoCount > 0) {
             WirelessAccess(control, controller, canConnect, wifi == WifiPhase.OFFLINE)
         }
         if (control.busy) return@Column
+        if (requested && sim != null && journal != null && !control.searching) {
+            DiagnoseButton(true) { diagnose = true }
+            CarrierDirectory(sim)
+        }
         if (!requested) {
             SignalIllustration()
             Text(localized(R.string.sim_4g_and_wi_fi_calling, "Звонки по 4G и Wi-Fi"), style = type.headlineSmall, fontWeight = FontWeight.SemiBold)
@@ -538,7 +567,7 @@ internal fun MySims(
             Sims.Unavailable -> Text(localized(R.string.sim_android_did_not_return_a_sim, "Android не предоставил список SIM."))
             is Sims.Active -> {
                 if (items.isEmpty()) Text(localized(R.string.sim_no_active_sims_found, "Активных SIM не найдено."))
-                if (!control.searching) for (item in items) {
+                if (!control.searching && journal == null) for (item in items) {
                     Text(item.name + " · " + item.location, style = type.bodyMedium, color = colors.onSurfaceVariant)
                 }
             }
@@ -602,3 +631,10 @@ internal fun wifiBlocked(state: Int, wasBlocked: Boolean) = when (state) {
     WifiManager.WIFI_STATE_ENABLED -> false
     else -> wasBlocked
 }
+
+
+// A network-type change alone cannot make a rejected registration voice-capable.
+// A newer event restarts the effect immediately, even during the retry delay.
+internal fun LiveIms?.settledWithoutVoice(sample: OfflineReading?): Boolean =
+    this != null && sample != null && sample.id == identity && sample.order == order &&
+        sample.at == observedAt && sample.snapshot.registered == registered && (registered == false || voice == false)

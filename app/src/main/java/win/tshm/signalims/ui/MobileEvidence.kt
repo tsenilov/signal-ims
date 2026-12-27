@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -62,20 +63,27 @@ internal fun FailureRow(failure: ImsFailure, active: Boolean = false) {
         SetupCause.USER_AUTHENTICATION, SetupCause.SERVICE_OPTION_NOT_SUBSCRIBED -> R.string.setup_access
         else -> R.string.setup_unknown
     }
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    var expanded by remember(failure) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("failureEvent")
+        .semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(failure.routeName() + " · " + date + " · " + sampleTime(failure.at),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(stringResource(reason), style = MaterialTheme.typography.bodyMedium)
         failure.retryAt()?.let { RetryTime(it, active) }
-        if (failure.cause != SetupCause.OTHER) Text(failure.cause.name, style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (failure.cause != SetupCause.OTHER) {
+            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("failureCodes")) {
+                Text(stringResource(if (expanded) R.string.diagnosis_hide_codes else R.string.diagnosis_show_codes))
+            }
+            if (expanded) Text(failure.cause.name, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
 // A working Wi-Fi bearer can coexist with a rejected mobile IMS setup.
 // Never infer LTE registration from the network's voice support flag.
 @Composable
-internal fun MobileEvidence(report: Diagnosis, now: Long, fresh: Boolean) {
+internal fun MobileEvidence(report: Diagnosis, now: Long, fresh: Boolean, action: @Composable () -> Unit) {
     val network = report.network
     val lte = report.voice?.lteVoice == true && report.voice.registered == true
     val failures = network.recentLteFailures(now).takeUnless { lte }.orEmpty()
@@ -90,6 +98,7 @@ internal fun MobileEvidence(report: Diagnosis, now: Long, fresh: Boolean) {
             FailureRow(last, active = fresh)
             Text(stringResource(R.string.setup_help), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            action()
         }
     }
 }

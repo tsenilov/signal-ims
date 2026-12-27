@@ -1,0 +1,6 @@
+<resources>
+    <string name="access19_cert">"प्रमाणपत्र की पुष्टि नहीं हुई। कोड से signal-ims को फिर से जोड़ें।"</string>
+    <string name="access19_secure">"सुरक्षित कनेक्शन नहीं बना। वायरलेस डीबगिंग जाँचें।"</string>
+    <string name="access19_connect">"पोर्ट से कनेक्ट नहीं हो सका। वायरलेस डीबगिंग जाँचें।"</string>
+    <string name="access19_read">"कनेक्शन बन गया, लेकिन SIM सेटिंग नहीं पढ़ी जा सकीं।"</string>
+</resources>

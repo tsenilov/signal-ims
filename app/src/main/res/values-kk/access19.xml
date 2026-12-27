@@ -1,0 +1,6 @@
+<resources>
+    <string name="access19_cert">"Сертификат тексеруден өтпеді. signal-ims қолданбасын код арқылы қайта жұптаңыз."</string>
+    <string name="access19_secure">"Қауіпсіз байланыс орнатылмады. Сымсыз жөндеуді тексеріңіз."</string>
+    <string name="access19_connect">"Портқа қосылу мүмкін болмады. Сымсыз жөндеуді тексеріңіз."</string>
+    <string name="access19_read">"Байланыс орнатылды, бірақ SIM параметрлерін оқу мүмкін болмады."</string>
+</resources>

@@ -221,10 +221,12 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
     val active = report.voice?.technologies.orEmpty().takeUnless { expired }.orEmpty()
     val neutral = historical || active.isEmpty()
     val registered = report.voice?.registered.takeUnless { expired }
+    val noAccess = report.issue == DiagnosticIssue.ACCESS
     val status = if (expired) stale else when (registered) {
         true -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
         false -> localized(R.string.voice_ims_not_registered, "Нет регистрации IMS")
-        null -> localized(R.string.boot_ims_unknown, "IMS · Нет данных")
+        null -> if (noAccess) localized(R.string.voice_unconfirmed, "Голос не подтверждён")
+            else localized(R.string.boot_ims_unknown, "IMS · Нет данных")
     }
     Surface(Modifier.fillMaxWidth().testTag("diagnosisResult"), shape = RoundedCornerShape(24.dp),
         color = if (neutral) c.surfaceContainerHigh else c.primaryContainer,
@@ -243,23 +245,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
                 NetworkReasons(report.network, historical, now)
             if (current && !(isYandex && report.canContactCarrier()))
                 report.advice()?.let { Text(it, style = t.bodyMedium) }
-            if (current && (report.canContactCarrier() || report.partialFailure(now) != null)) {
-                val context = LocalContext.current
-                var copied by remember(report) { mutableStateOf(false) }
-                LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(2400); copied = false } }
-                FilledTonalButton(onClick = {
-                    val clipboard = context.getSystemService(ClipboardManager::class.java)
-                    val clip = ClipData.newPlainText("signal-ims", report.supportText(System.currentTimeMillis()))
-                    clip.description.extras = android.os.PersistableBundle().apply {
-                        putBoolean("android.content.extra.IS_SENSITIVE", true)
-                    }
-                    copied = runCatching { requireNotNull(clipboard).setPrimaryClip(clip) }.isSuccess
-                }, enabled = !loading, modifier = Modifier.fillMaxWidth().testTag("copySupport")) {
-                    Text(if (copied) localized(R.string.copied_ims, "Скопировано")
-                        else localized(R.string.copy_ims, "Скопировать обращение оператору"),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-            }
+            if (current && report.canContactCarrier()) SupportButton(report, loading)
         }
     }
     fun flag(value: Boolean?) = when (value) {
@@ -290,14 +276,17 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
         }
     }
     if (isYandex) directory()
-    if (report.issue == null) MobileEvidence(report, now, settingsAge == ReadingAge.CURRENT)
+    if (report.issue == null) MobileEvidence(report, now, settingsAge == ReadingAge.CURRENT) {
+        if (current && report.partialFailure(now) != null) SupportButton(report, loading)
+    }
     fun answer(value: Boolean?) = when (value) {
         true -> localized(R.string.cap_yes, "Да")
         false -> localized(R.string.cap_no, "Нет")
         null -> unknown
     }
     val measured = sampleTime(report.at)
-    if (!historical || registered == true) SettingsGroup(
+    val showServices = !noAccess || registered == false || registered == true && report.services != ImsServices()
+    if ((!historical || registered == true) && showServices) SettingsGroup(
         if (historical) "IMS · $previous · $measured" else "IMS · $measured"
     ) {
         if (registered == false) {
@@ -329,18 +318,19 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
             Modifier.padding(horizontal = 12.dp), style = t.bodyMedium, color = c.onSurfaceVariant)
     }
     if (settingsAge != ReadingAge.EXPIRED) {
-        SettingsGroup(localized(R.string.profile_sim, "Профиль SIM")) {
+        if (!noAccess || report.allowed != null) SettingsGroup(localized(R.string.profile_sim, "Профиль SIM")) {
             item("VoLTE", flag(report.allowed?.let { it and 1 != 0 }), Option.LTE.explanation)
             HorizontalDivider(color = c.outlineVariant)
             item("VoWiFi", flag(report.allowed?.let { it and 2 != 0 }), Option.WIFI.explanation)
         }
-        SettingsGroup(localized(R.string.editor_android_sim_settings, "Настройки SIM в Android")) {
+        if (!noAccess) SettingsGroup(localized(R.string.editor_android_sim_settings, "Настройки SIM в Android")) {
             item("VoLTE", flag(report.volte), Option.LTE.explanation + "\n\n" + IMS_HELP)
             HorizontalDivider(color = c.outlineVariant)
             item("VoWiFi", flag(report.vowifi), Option.WIFI.explanation + "\n\n" + IMS_HELP)
         }
-        if (subId >= 0) CallingPreference(subId, report.modes.home, report.modes.roaming)
-        NrPolicyGroup(report.nrMode ?: nr)
+        if (subId >= 0 && !noAccess) CallingPreference(subId, report.modes.home, report.modes.roaming)
+        val mode = report.nrMode ?: nr
+        if (!noAccess || mode != NrPolicy.Unknown) NrPolicyGroup(mode)
         SettingsGroup(localized(R.string.boot_after_restart, "После перезагрузки")) {
             item(localized(R.string.restore_apply_automatically, "Применять автоматически"), flag(report.restore), AUTO_HELP)
         }
@@ -348,6 +338,36 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
     if (!isYandex) directory()
 }
 
+@Composable
+private fun SupportButton(report: Diagnosis, loading: Boolean) {
+    val context = LocalContext.current
+    var feedback by remember(report) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(feedback) {
+        if (feedback != null) {
+            kotlinx.coroutines.delay(2400)
+            feedback = null
+        }
+    }
+    FilledTonalButton(onClick = {
+        feedback = try {
+            val copied = report.copySupport(System.currentTimeMillis()) { text ->
+                val clip = ClipData.newPlainText("signal-ims", text)
+                clip.description.extras = android.os.PersistableBundle().apply {
+                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                }
+                requireNotNull(context.getSystemService(ClipboardManager::class.java)).setPrimaryClip(clip)
+            }
+            if (copied) R.string.copied_ims else R.string.no_fresh_result
+        } catch (_: RuntimeException) {
+            R.string.support_copy_failed
+        }
+    }, enabled = !loading, modifier = Modifier.fillMaxWidth().testTag("copySupport").semantics {
+        liveRegion = LiveRegionMode.Polite
+    }) {
+        Text(androidx.compose.ui.res.stringResource(feedback ?: R.string.copy_ims),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
 
 // Keep the current registration separate from failures retained in Android’s history.
 @Composable
