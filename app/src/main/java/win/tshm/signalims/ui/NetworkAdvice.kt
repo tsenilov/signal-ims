@@ -78,7 +78,7 @@ internal fun Diagnosis.supportText(now: Long = System.currentTimeMillis()): Stri
             if (failure.cause != SetupCause.OTHER) add(failure.cause.name)
             failure.retryAt()?.let {
                 val target = stamp(it).removePrefix(" · ")
-                add(localized(R.string.retry_estimate, "Ориентировочный повтор · $target", target))
+                add(retryLabel(it, now, target))
             }
         }
     }.joinToString("\n")

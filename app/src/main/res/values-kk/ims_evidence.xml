@@ -12,4 +12,7 @@
     <string name="retry_remaining">"Қалған уақыт (сағ:мин) · %1$s"</string>
     <string name="request_mobile_ims">"VoWiFi жұмыс істейді. Нөмірім үшін мобильді желіде IMS және VoLTE қолжетімділігін тексеріңізші."</string>
     <string name="history_no_attempts">"Журналда сәтсіз әрекеттер жоқ. Осы желідегі қызметтерді диагностика арқылы тексеріңіз."</string>
+    <string name="retry_elapsed">"Қайталап көрудің болжалды уақыты өтті · %1$s"</string>
+    <string name="retry_last_minute">"Бір минут немесе одан аз уақыт қалды"</string>
+    <string name="setup_subscription">"Желі деректеріне сәйкес, бұл нөмірге сұралған қызмет қосылмаған."</string>
 </resources>

@@ -25,30 +25,42 @@ internal fun ImsFailure.retryAt(): Long? = retryMs?.takeIf {
     at > 0 && it in 1..604_800_000L && at <= Long.MAX_VALUE - it
 }?.let { at + it }
 
+// A past estimate says nothing about whether Android actually retried.
+internal fun retryLabel(until: Long, now: Long, target: String): String =
+    if (now >= until) localized(R.string.retry_elapsed, "Расчётное время повтора прошло · $target", target)
+    else localized(R.string.retry_estimate, "Ориентировочный повтор · $target", target)
+
+internal fun retryDisplayDelay(remaining: Long, active: Boolean): Long = when {
+    remaining <= 0L -> 0L
+    !active -> remaining
+    else -> (remaining - 1) % 60_000L + 1
+}
+
 @Composable
 private fun RetryTime(until: Long, active: Boolean) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val date = android.text.format.DateFormat.getDateFormat(context).format(Date(until))
     val target = date + " · " + sampleTime(until)
-    Text(androidx.compose.ui.res.stringResource(R.string.retry_estimate, target),
-        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-    if (!active) return
     var now by remember(until) { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(until, owner) {
+    LaunchedEffect(until, owner, active) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 now = System.currentTimeMillis()
-                val remaining = until - now
-                if (remaining <= 0L) break
-                delay((remaining - 1) % 60_000L + 1)
+                val wait = retryDisplayDelay(until - now, active)
+                if (wait == 0L) break
+                delay(wait)
             }
         }
     }
-    if (now < until) {
+    val pending = active && now < until
+    Text(retryLabel(until, now, target), style = MaterialTheme.typography.bodyMedium,
+        color = if (pending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+    if (pending) {
         val minutes = (until - now + 59_999L) / 60_000L
         val time = "%d:%02d".format(minutes / 60, minutes % 60)
-        Text(androidx.compose.ui.res.stringResource(R.string.retry_remaining, time),
+        Text(if (minutes == 1L) stringResource(R.string.retry_last_minute)
+            else stringResource(R.string.retry_remaining, time),
             style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -60,7 +72,8 @@ internal fun FailureRow(failure: ImsFailure, active: Boolean = false) {
     val reason = when (failure.cause) {
         SetupCause.MISSING_UNKNOWN_APN -> R.string.setup_apn
         SetupCause.IWLAN_USER_UNKNOWN -> if (failure.route == SetupRoute.WIFI) R.string.no_voice_wifi else R.string.setup_unknown
-        SetupCause.USER_AUTHENTICATION, SetupCause.SERVICE_OPTION_NOT_SUBSCRIBED -> R.string.setup_access
+        SetupCause.USER_AUTHENTICATION -> R.string.setup_access
+        SetupCause.SERVICE_OPTION_NOT_SUBSCRIBED -> R.string.setup_subscription
         else -> R.string.setup_unknown
     }
     var expanded by remember(failure) { mutableStateOf(false) }
@@ -89,6 +102,7 @@ internal fun MobileEvidence(report: Diagnosis, now: Long, fresh: Boolean, action
     val failures = network.recentLteFailures(now).takeUnless { lte }.orEmpty()
     val last = failures.firstOrNull()
     val support = fresh && network.lteSupported
+    val active = fresh && report.volte == true && (report.allowed ?: 0) and 1 != 0
     if (!support && last == null) return
     SettingsGroup(stringResource(if (last?.route == SetupRoute.WIFI_TO_CELL)
         R.string.sim_mobile_network else R.string.mobile_evidence)) {
@@ -97,10 +111,10 @@ internal fun MobileEvidence(report: Diagnosis, now: Long, fresh: Boolean, action
         if (last != null) {
             if (support) HorizontalDivider()
             Text(stringResource(R.string.last_attempt), style = MaterialTheme.typography.titleSmall)
-            FailureRow(last, active = fresh)
+            FailureRow(last, active = active)
             if (last.retryAt() == null) Text(stringResource(R.string.retry_missing),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (fresh && now - last.at in 0L until FRESH_MS) {
+            if (active && now - last.at in 0L until FRESH_MS) {
                 Text(stringResource(R.string.setup_help), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 action()

@@ -12,4 +12,7 @@
     <string name="retry_remaining">"Sisa waktu (jam:menit) · %1$s"</string>
     <string name="request_mobile_ims">"Panggilan Wi-Fi berfungsi. Mohon periksa akses IMS dan VoLTE nomor saya di jaringan seluler."</string>
     <string name="history_no_attempts">"Tidak ada kegagalan yang tercatat. Jalankan diagnostik untuk melihat dukungan jaringan saat ini."</string>
+    <string name="retry_elapsed">"Perkiraan waktu untuk mencoba lagi sudah lewat · %1$s"</string>
+    <string name="retry_last_minute">"Tersisa satu menit atau kurang"</string>
+    <string name="setup_subscription">"Menurut jaringan, nomor ini tidak berlangganan layanan yang diminta."</string>
 </resources>

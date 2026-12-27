@@ -154,6 +154,21 @@ class NetworkFindingsTest {
         assertEquals("", report.supportText(100_000_000))
     }
 
+    @Test fun retryEstimateExpiresExactlyAtDeadlineWithoutClaimingAnotherAttempt() {
+        val incident = ImsFailure(100_000L, SetupRoute.LTE, SetupCause.SERVICE_OPTION_NOT_SUBSCRIBED, 5000L)
+        val report = failed.copy(network = NetworkFindings(failures = listOf(incident)))
+        assertTrue(report.supportText(104_999L).contains("Ориентировочный повтор"))
+        val elapsed = report.supportText(105_000L)
+        assertTrue(elapsed.contains("Расчётное время повтора прошло"))
+        assertFalse(elapsed.contains("Ориентировочный повтор"))
+        assertTrue(elapsed.contains("SERVICE_OPTION_NOT_SUBSCRIBED"))
+        assertEquals(1L, retryDisplayDelay(60_001L, true))
+        assertEquals(60_000L, retryDisplayDelay(60_000L, true))
+        assertEquals(120_001L, retryDisplayDelay(120_001L, false))
+        assertEquals(0L, retryDisplayDelay(0L, true))
+        assertEquals(0L, retryDisplayDelay(-1L, false))
+    }
+
     @Test fun retainedDelayIsSpecificAndDoesNotRestart() {
         val event = ImsFailure(1000, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED)
         val saved = listOf(event.copy(retryMs = 5000))

@@ -12,4 +12,7 @@
     <string name="retry_remaining">"शेष समय (घंटे:मिनट) · %1$s"</string>
     <string name="request_mobile_ims">"वाई-फ़ाई कॉल काम कर रही हैं। कृपया मेरे नंबर पर मोबाइल नेटवर्क के लिए IMS और VoLTE की उपलब्धता जाँचें।"</string>
     <string name="history_no_attempts">"कोई विफल प्रयास दर्ज नहीं है। मौजूदा नेटवर्क की सेवाएँ देखने के लिए जाँच चलाएँ।"</string>
+    <string name="retry_elapsed">"दोबारा कोशिश का अनुमानित समय बीत गया · %1$s"</string>
+    <string name="retry_last_minute">"एक मिनट या उससे कम समय बाकी है"</string>
+    <string name="setup_subscription">"नेटवर्क के मुताबिक इस नंबर पर अनुरोध की गई सेवा चालू नहीं है।"</string>
 </resources>

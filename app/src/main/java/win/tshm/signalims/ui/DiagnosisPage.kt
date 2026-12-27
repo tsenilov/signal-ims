@@ -184,6 +184,7 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
                              subId: Int = -1, sim: SimSummary? = null, cooldown: Boolean = false, refresh: () -> Unit) {
     val again = localized(R.string.diagnosis_refresh, "Проверить заново")
     val checking = localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
+    val lineName = listOfNotNull(name, sim?.location).joinToString(" · ")
     DetailPage(title, back, action = {
         IconButton(onClick = refresh, enabled = !loading && !cooldown,
             modifier = Modifier.size(48.dp).testTag("repeatCheck").semantics {
@@ -196,10 +197,11 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
             else Icon(Icons.Rounded.Refresh, null)
         }
     }) {
-        if (loading && result == null) Text(checking, Modifier.semantics {
+        if (result == null) Text(lineName, style = MaterialTheme.typography.titleMedium)
+        if (loading) Text(checking, Modifier.semantics {
             liveRegion = LiveRegionMode.Polite
         })
-        if (result != null) DiagnosisResults(name, result, nr, loading, isYandex, subId, sim)
+        if (result != null) DiagnosisResults(lineName, result, nr, loading, isYandex, subId, sim)
         else if (!loading) Text(localized(R.string.device_android_could_not_query_ims_refresh,
             "Android не выполнил запрос IMS. Обновите состояние."))
     }
@@ -233,7 +235,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
         color = if (neutral) c.surfaceContainerHigh else c.primaryContainer,
         contentColor = if (neutral) c.onSurface else c.onPrimaryContainer) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (historical) Text(previous, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            if (historical || loading) Text(previous, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 style = t.labelLarge)
             CheckTime(report.at, name, now)
             Text(active.ifEmpty { status }, Modifier.semantics {
@@ -278,7 +280,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
         }
     }
     if (isYandex) directory()
-    if (report.issue == null) MobileEvidence(report, now, settingsAge == ReadingAge.CURRENT) {
+    if (report.issue == null) MobileEvidence(report, now, current) {
         if (current && report.partialFailure(now) != null) SupportButton(report, loading)
     }
     fun answer(value: Boolean?) = when (value) {

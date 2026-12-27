@@ -273,6 +273,7 @@ class CarrierScreenTest {
                 }
             }
             val refreshingDiagnosis = androidx.compose.runtime.mutableStateOf(false)
+            val expiredRetry = androidx.compose.runtime.mutableStateOf(false)
             val diagnosisAt = androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis() - 3_000)
             val settingsAt = androidx.compose.runtime.mutableLongStateOf(diagnosisAt.longValue)
             var selectedGuide: CarrierEntry? = null
@@ -291,7 +292,9 @@ class CarrierScreenTest {
                                         voice = null, issue = DiagnosticIssue.ACCESS)
                                     "diagnosisMobile" -> report.copy(network = NetworkFindings(
                                         lteSupported = true, failures = listOf(
-                                            ImsFailure(checkedAt - 30_000, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 7200000L),
+                                            if (expiredRetry.value) ImsFailure(checkedAt - 30_000, SetupRoute.LTE,
+                                                SetupCause.SERVICE_OPTION_NOT_SUBSCRIBED, 5000L)
+                                            else ImsFailure(checkedAt - 30_000, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 7200000L),
                                             ImsFailure(checkedAt - 140_000, SetupRoute.LEGACY, SetupCause.MISSING_UNKNOWN_APN))))
                                     "diagnosisServices" -> report.copy(
                                         modes = win.tshm.signalims.control.CallingModes(2, 1),
@@ -691,6 +694,7 @@ class CarrierScreenTest {
                 assertTrue(refresh.boundsInRoot.bottom <= checkNotNull(tag("detailBody")).boundsInRoot.top)
                 assertTrue(labels.any { it.text == "5G NSA + SA" })
                 assertTrue(labels.any { "только что" in it.text })
+                assertTrue(labels.any { "Слот 2 · eSIM" in it.text })
                 assertEquals(name in listOf("diagnosis", "diagnosisServices", "diagnosisMobile"), labels.any { it.text == "IMS зарегистрирован" })
                 // IMS capabilities can be unknown even when both call switches are known.
                 val unknown = labels.count { it.text == "Нет данных" }
@@ -707,6 +711,13 @@ class CarrierScreenTest {
                     assertFalse(labels.any { it.text == "MISSING_UNKNOWN_APN" })
                     assertFalse(labels.any { it.text.startsWith("3G · ") })
                     assertTrue(labels.any { it.text.contains("Ориентировочный повтор") })
+                    assertTrue(labels.any { it.text.startsWith("Осталось (ч:мин)") })
+                    expiredRetry.value = true
+                    settle()
+                    val past = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                    assertTrue(past.any { it.text == activity.getString(R.string.setup_subscription) })
+                    assertTrue(past.any { it.text.startsWith("Расчётное время повтора прошло") })
+                    assertFalse(past.any { it.text.startsWith("Осталось") })
                 }
                 if (name == "diagnosisLarge") {
                     assertTrue(unknown >= 4)
@@ -780,6 +791,9 @@ class CarrierScreenTest {
                 assertNotNull(tag("diagnosisResult"))
                 assertEquals(stamp, checkNotNull(tag("checkTime")).config[SemanticsProperties.Text])
                 assertNotNull(tag("checkingDiagnosis"))
+                val refreshing = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                assertTrue(refreshing.any { it.text == activity.getString(R.string.voice_checking_registration) })
+                assertTrue(refreshing.any { it.text == activity.getString(R.string.update_last_check).trimEnd() })
                 assertTrue(checkNotNull(tag("repeatCheck")).config.contains(SemanticsProperties.Disabled))
                 assertNull(tag("apply"))
             }

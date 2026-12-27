@@ -12,4 +12,7 @@
     <string name="retry_remaining">"বাকি সময় (ঘণ্টা:মিনিট) · %1$s"</string>
     <string name="request_mobile_ims">"Wi-Fi কলিং কাজ করছে। আমার নম্বরে মোবাইল নেটওয়ার্কে IMS ও VoLTE সুবিধা আছে কি না যাচাই করুন।"</string>
     <string name="history_no_attempts">"ব্যর্থ প্রচেষ্টার কোনো রেকর্ড নেই। বর্তমান নেটওয়ার্কের সুবিধা জানতে ডায়াগনস্টিকস দেখুন।"</string>
+    <string name="retry_elapsed">"আবার চেষ্টা করার আনুমানিক সময় পেরিয়ে গেছে · %1$s"</string>
+    <string name="retry_last_minute">"আর ১ মিনিট বা তার কম বাকি"</string>
+    <string name="setup_subscription">"নেটওয়ার্ক জানিয়েছে যে এই নম্বরে অনুরোধ করা পরিষেবাটির সাবস্ক্রিপশন নেই।"</string>
 </resources>

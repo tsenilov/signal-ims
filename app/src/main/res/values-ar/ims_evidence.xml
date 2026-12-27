@@ -12,4 +12,7 @@
     <string name="retry_remaining">"الوقت المتبقي (ساعة:دقيقة) · %1$s"</string>
     <string name="request_mobile_ims">"تعمل مكالمات Wi-Fi. يرجى التحقق من توفر IMS وVoLTE لرقمي عبر شبكة الجوال."</string>
     <string name="history_no_attempts">"لا توجد محاولات فاشلة مسجلة. تحقق من دعم الشبكة الحالية عبر التشخيص."</string>
+    <string name="retry_elapsed">"انقضى الوقت المقدّر لإعادة المحاولة · %1$s"</string>
+    <string name="retry_last_minute">"تبقّت دقيقة واحدة أو أقل"</string>
+    <string name="setup_subscription">"أفادت الشبكة بأن هذا الخط غير مشترك في الخدمة المطلوبة."</string>
 </resources>

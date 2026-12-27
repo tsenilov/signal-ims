@@ -12,4 +12,7 @@
     <string name="retry_remaining">"Засталося (г:хв) · %1$s"</string>
     <string name="request_mobile_ims">"VoWiFi працуе. Праверце, калі ласка, доступ да IMS і VoLTE праз мабільную сетку для майго нумара."</string>
     <string name="history_no_attempts">"Адмоў у журнале няма. Праверце даступнасць паслуг у бягучай сетцы праз самадыягностыку."</string>
+    <string name="retry_elapsed">"Разліковы час паўтору мінуў · %1$s"</string>
+    <string name="retry_last_minute">"Засталося не больш за хвіліну"</string>
+    <string name="setup_subscription">"Паводле звестак сеткі, запытаная паслуга не падключана на гэтым нумары."</string>
 </resources>

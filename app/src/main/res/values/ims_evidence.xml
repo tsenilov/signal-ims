@@ -12,4 +12,7 @@
     <string name="retry_remaining">"Time left (h:mm) · %1$s"</string>
     <string name="request_mobile_ims">"Wi-Fi calling works. Please check IMS and VoLTE access on the mobile network for my line."</string>
     <string name="history_no_attempts">"No failed attempts recorded. Check diagnostics for current network support."</string>
+    <string name="retry_elapsed">"Estimated retry time has passed · %1$s"</string>
+    <string name="retry_last_minute">"1 minute or less left"</string>
+    <string name="setup_subscription">"The network reported that this line is not subscribed to the requested service."</string>
 </resources>

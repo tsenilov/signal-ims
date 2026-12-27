@@ -12,4 +12,7 @@
     <string name="retry_remaining">"剩余时间（小时:分钟）· %1$s"</string>
     <string name="request_mobile_ims">"Wi-Fi 通话正常。请检查我的号码能否通过移动网络使用 IMS 和 VoLTE。"</string>
     <string name="history_no_attempts">"没有失败记录。请运行自检，查看当前网络支持的服务。"</string>
+    <string name="retry_elapsed">"预计重试时间已过 · %1$s"</string>
+    <string name="retry_last_minute">"剩余时间不超过 1 分钟"</string>
+    <string name="setup_subscription">"网络报告此号码未开通所请求的服务。"</string>
 </resources>
