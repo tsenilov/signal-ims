@@ -29,7 +29,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.sync.withLock
@@ -165,13 +164,13 @@ internal class BootPlan(private val app: Context) {
             lines.none { report -> report.slot == it.slot + 1 } }
         val summary = (lines + previous.map { Notice(NoticeKind.SYSTEM_RESTORED, it.slot + 1) })
             .sortedBy { it.slot ?: Int.MAX_VALUE }
-        val text = summary.joinToString("\n") { it.render() }
         // Publish both journals and their summary in one edit. Cancellation
         // during validation must leave every pre-IPC marker intact.
         editor.putString("result", summary.joinToString("\n") { it.encode() }).putInt("resultBoot", boot()).apply()
         // A notification service failure must not replace the saved outcome
         // with a connection error, or schedule another recovery attempt.
-        try { notifyResult(text) }
+        if (!summary.needsBootNotification()) return
+        try { notifyResult(summary.joinToString("\n") { it.render() }) }
         catch (e: CancellationException) { throw e }
         catch (_: RuntimeException) { /* Per-SIM history is still available. */ }
     }
@@ -403,7 +402,7 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             val wifi = cm?.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
             if (!wifi) return@withContext waitOrReport(Notice(NoticeKind.NEED_WIFI))
             val port = withTimeoutOrNull(14000) {
-                LocalDiscovery(app).observe().first { it.connect != null }.connect
+                LocalDiscovery(app).observe(includePairing = false).connectionPort()
             } ?: return@withContext waitOrReport(Notice(NoticeKind.NEED_DEBUG))
             val early = radioLock.withLock {
                 // An in-flight package replacement can terminate this process.

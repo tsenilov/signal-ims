@@ -199,4 +199,16 @@ internal class BootRecoveryTest : Radio, CarrierPort {
             assertEquals(listOf("apply", "clear"), events)
         }
     }
+
+    @Test fun routineChecksStayInHistoryButEitherSimCanRequireAttention() {
+        val system = Notice(NoticeKind.SYSTEM_RESTORED, 1)
+        val current = Notice(NoticeKind.CURRENT, 2, Snapshot(true, true, true, wifiVoice = true))
+        assertFalse(listOf(system, current).needsBootNotification())
+        assertTrue(listOf(current.copy(live = null)).needsBootNotification())
+        assertTrue(listOf(current.copy(live = Snapshot(true, true, true))).needsBootNotification())
+        assertTrue(listOf(system, current.copy(kind = NoticeKind.RESTORED)).needsBootNotification())
+        for (kind in NoticeKind.entries - setOf(NoticeKind.SYSTEM_RESTORED, NoticeKind.CURRENT)) {
+            assertTrue(kind.name, listOf(Notice(kind, 1), current).needsBootNotification())
+        }
+    }
 }

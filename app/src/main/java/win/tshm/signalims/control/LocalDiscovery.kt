@@ -13,6 +13,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOn
 
 internal data class Ports(val pairing: Int? = null, val connect: Int? = null)
@@ -79,6 +80,11 @@ internal class Announcements<T> {
     }
 }
 
+// Android may replay the old endpoint before replacing it after a Wi-Fi switch.
+// Keep the original discovery deadline and ignore ambiguous or stale announcements.
+internal suspend fun Flow<Ports>.connectionPort(excluding: Int? = null): Int? =
+    firstOrNull { it.connect != null && it.connect != excluding }?.connect
+
 internal class LocalDiscovery(context: Context) {
     private val app = context.applicationContext
 
@@ -89,7 +95,7 @@ internal class LocalDiscovery(context: Context) {
     }
 
     @Suppress("DEPRECATION")
-    fun observe(): Flow<Ports> = flow {
+    fun observe(includePairing: Boolean = true): Flow<Ports> = flow {
         val nsd = checkNotNull(app.getSystemService(NsdManager::class.java))
         val events = Channel<Event>(64)
         val listeners = mutableListOf<NsdManager.DiscoveryListener>()
@@ -99,6 +105,7 @@ internal class LocalDiscovery(context: Context) {
         try {
             emit(Ports())
             for (kind in AdbService.entries) {
+                if (!includePairing && kind == AdbService.PAIRING) continue
                 val listener = discoveryListener(kind, events)
                 nsd.discoverServices(kind.type, NsdManager.PROTOCOL_DNS_SD, listener)
                 listeners += listener

@@ -6,6 +6,7 @@ import org.junit.Assert.*
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.flowOf
 
 class LocalDiscoveryTest {
     private val current = InetAddress.getByAddress(byteArrayOf(10, 0, 0, 1))
@@ -136,9 +137,28 @@ class LocalDiscoveryTest {
         assertEquals(Ports(), services.ports())
     }
 
+    @Test fun oldAnnouncementDoesNotEndRecoveryBeforeReplacementArrives() = runBlocking {
+        val tried = mutableListOf<Int>()
+        val announcements = flowOf(Ports(connect = 31000), Ports(pairing = 31001),
+            Ports(), Ports(connect = 32000), Ports(connect = 33000))
+        val accepted = readSession(31000, { announcements.connectionPort(excluding = 31000) }) {
+            tried += it
+            if (it == 31000) throw IOException()
+            false // e.g. an update began during rediscovery
+        }
+        assertFalse(accepted)
+        assertEquals(listOf(31000, 32000), tried)
+    }
+
+    @Test fun onlyPairingOrTheFailedPortCannotStartAnotherRead() = runBlocking {
+        val announcements = flowOf(Ports(pairing = 32000), Ports(connect = 31000), Ports())
+        assertNull(announcements.connectionPort(excluding = 31000))
+        assertEquals(31000, announcements.connectionPort())
+    }
+
     @Test fun stalePortRediscoversOnceForReadOnlySession() = runBlocking {
         val tried = mutableListOf<Int>()
-        readSession(31000, { 32000 }) {
+        readSession<Unit>(31000, { 32000 }) {
             tried += it
             if (it == 31000) throw IOException()
         }

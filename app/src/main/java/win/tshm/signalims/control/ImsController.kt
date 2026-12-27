@@ -54,10 +54,10 @@ private fun AccessFailure.description() = when (this) {
 }
 
 // A transport change can only initiate a new read. Never retry a write, a pairing or a reset.
-internal suspend fun readSession(
-    port: Int, discover: suspend () -> Int?, read: suspend (Int) -> Unit
-) {
-    try {
+internal suspend fun <T> readSession(
+    port: Int, discover: suspend () -> Int?, read: suspend (Int) -> T
+): T {
+    return try {
         read(port)
     } catch (e: CancellationException) {
         throw e
@@ -322,13 +322,13 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun startDiscovery() {
+    fun startDiscovery(includePairing: Boolean = true) {
         if (search?.isActive == true || data.value.connected) return
         data.update { it.copy(searching = true, message = null, pairingPort = null, connectPort = null) }
         search = viewModelScope.launch {
             try {
                 withTimeoutOrNull(180_000) {
-                    LocalDiscovery(app).observe().collect { found ->
+                    LocalDiscovery(app).observe(includePairing).collect { found ->
                         data.update { it.copy(pairingPort = found.pairing, connectPort = found.connect) }
                     }
                 }
@@ -393,7 +393,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
 
     private fun establish(code: String?, pairing: Int?, manual: Int? = null, automatic: Boolean = false) {
         if (data.value.busy || data.value.connected) return
-        if (manual == null) startDiscovery()
+        if (manual == null) startDiscovery(includePairing = !automatic)
         data.update { it.copy(busy = true, message = if (code != null) localized(R.string.access_pairing, "Сопряжение…") else localized(R.string.access_looking_for_this_phone, "Ищем телефон…")) }
         val task = viewModelScope.launch {
             var paired = false
@@ -419,7 +419,9 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 search?.cancel()
                 search = null
                 data.update { it.copy(pairingPort = null, searching = false) }
-                if (!session(port, null)) return@launch
+                val connected = if (automatic && code == null && manual == null && data.value.knownPair)
+                    readWithDiscovery(port) else session(port, null)
+                if (!connected) return@launch
                 secureFailures = 0
                 pairPrefs.edit().putBoolean("paired", true).putBoolean("resume", true).remove("certificateRejected").apply()
             } catch (e: CancellationException) {
@@ -957,11 +959,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         val task = viewModelScope.launch {
             try {
                 if (operation == null && old.knownPair) {
-                    readSession(port, discover = {
-                        withTimeoutOrNull(9000) {
-                            LocalDiscovery(app).observe().first { it.connect != null }.connect
-                        }
-                    }) { current -> session(current, null) }
+                    readWithDiscovery(port)
                 } else if (session(port, message, owner, operation) && watch != null) watchRegistration(watch, port)
             } catch (e: CancellationException) {
                 throw e
@@ -977,6 +975,13 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         }
         if (automatic) automaticRead = task
     }
+
+    private suspend fun readWithDiscovery(port: Int): Boolean =
+        readSession(port, discover = {
+            withTimeoutOrNull(9000) {
+                LocalDiscovery(app).observe(includePairing = false).connectionPort(excluding = port)
+            }
+        }) { current -> session(current, null) }
 
     private suspend fun session(port: Int, success: String?, owner: Int? = null, action: ((Kadb) -> Unit)? = null): Boolean {
         return withContext(Dispatchers.IO) {

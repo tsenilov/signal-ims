@@ -91,3 +91,13 @@ internal data class Notice(val kind: NoticeKind, val slot: Int? = null, val live
         return if (slot != null) "SIM $slot — $message" else message
     }
 }
+
+// Keep routine confirmations in history. A change, an uncertain voice route
+// or a problem on either SIM still deserves the full combined notification.
+internal fun List<Notice>.needsBootNotification() = any {
+    when (it.kind) {
+        NoticeKind.SYSTEM_RESTORED -> false
+        NoticeKind.CURRENT -> (it.live?.confirmedVoice ?: 0) == 0
+        else -> true
+    }
+}
