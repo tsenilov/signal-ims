@@ -271,6 +271,10 @@ internal fun missingCallback(attached: Boolean, event: LiveIms?, id: Identity, a
 
 class ImsController(private val app: Application) : AndroidViewModel(app) {
     @Volatile internal var wifiPowerOff = false
+        set(value) {
+            field = value
+            if (value) pauseResumeCheck()
+        }
     private val boot = BootPlan(app)
     private val failures = app.getSharedPreferences("activation_results", 0)
     private val pairPrefs = app.getSharedPreferences("wireless", 0)
@@ -379,7 +383,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
             if (failure == AccessFailure.CERTIFICATE) prefs.putBoolean("certificateRejected", true)
             prefs.apply()
         }
-        return offline(error.takeIf { it is ControlError }?.message ?: failure.description())
+        return offline(failure.description())
             .copy(offerPairing = failure != AccessFailure.READ)
     }
 
@@ -401,18 +405,18 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                         }
                     }
                     paired = true
-                    pairPrefs.edit().putBoolean("paired", true).apply()
+                    pairPrefs.edit().putBoolean("paired", true).remove("certificateRejected").apply()
                     data.update { it.copy(knownPair = true) }
                 }
                 val port = manual ?: withTimeoutOrNull(12000) {
                     state.first { it.connectPort != null || !it.searching }.connectPort
                 } ?: throw ControlError(if (paired) localized(R.string.access_code_accepted_tap_connect_when_debugging, "Код принят. Нажмите «Подключиться», когда отладка станет доступна.")
                     else localized(R.string.access_connection_port_not_found_check_wi, "Порт подключения не найден. Проверьте Wi-Fi и беспроводную отладку."))
-                if (!session(port, null)) return@launch
-                pairPrefs.edit().putBoolean("paired", true).putBoolean("resume", true).remove("certificateRejected").apply()
                 search?.cancel()
                 search = null
                 data.update { it.copy(pairingPort = null, searching = false) }
+                if (!session(port, null)) return@launch
+                pairPrefs.edit().putBoolean("paired", true).putBoolean("resume", true).remove("certificateRejected").apply()
             } catch (e: CancellationException) {
                 stopDiscovery()
                 throw e
@@ -539,12 +543,13 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 var hints = NetworkFindings()
                 var modes = CallingModes()
                 var capabilities: ServiceSample? = null
+                val context = currentCoroutineContext()
                 val live = try {
-                    port?.let { withDevice(app, it) { adb ->
+                    port?.let { withDevice(app, it, { context.ensureActive() }) { adb ->
                         val (sample, preferences, services) = Device(app, adb, id).details(start.order)
                         capabilities = services
                         modes = preferences
-                        sample.also { hints = adb.failureHints(id, it) }
+                        sample.also { context.ensureActive(); hints = adb.failureHints(id, it) }
                     } }
                 } catch (e: CancellationException) { throw e }
                   catch (_: Exception) { null }
@@ -735,25 +740,25 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 !shouldReadVoice(line, requested, id, ImsEvents.latest.value, trigger, wifiPowerOff, validatedOrder)) return@withLock
             if (trigger == null && !missingCallback(ImsEvents.attached(id), ImsEvents.latest.value, id, boundary)) return@withLock
             if (win.tshm.signalims.updates.Updater.pendingInstall(app)) return@withLock
-            val fresh = readLine(id, port, line)
+            val fresh = readLine(id, port, line, currentCoroutineContext())
             if (!wifiPowerOff && identities[id.subId] == id)
                 data.compareAndSet(state, state.copy(lines = state.lines + (id.subId to fresh)))
         }
     }
 
     private suspend fun sampleLine(id: Identity, port: Int, line: LineState) = withContext(Dispatchers.IO) {
-        radioLock.withLock { readLine(id, port, line) }
+        radioLock.withLock { readLine(id, port, line, currentCoroutineContext()) }
     }
 
-    private fun readLine(id: Identity, port: Int, line: LineState): LineState {
+    private fun readLine(id: Identity, port: Int, line: LineState, context: kotlin.coroutines.CoroutineContext): LineState {
         if (id !in app.activeLines()) throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
         val start = VoiceStamp()
         // A voice callback must not wait for a registry or radio-log scan.
         // Leave the full diagnosis uncached until a complete read succeeds.
-        val (live, modes, services) = withDevice(app, port) { adb ->
+        val (live, modes, services) = withDevice(app, port, { context.ensureActive() }) { adb ->
             Device(app, adb, id).details(start.order)
         }
-        val stamp = VoiceStamp(order = start.order)
+        val stamp = start
         if (id !in app.activeLines()) throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
         val policy = app.voicePolicy(id.subId)
         return line.withReadback(live, RecoveryStore(app, id).load(), app.idle(), policy.available, stamp)
@@ -1004,7 +1009,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                             checkpoint()
                             val (live, modes, services) = try { Device(app, adb, id).details(start.order) }
                                 catch (_: ControlError) { Triple(null, CallingModes(), null) }
-                            val stamp = VoiceStamp(order = start.order)
+                            val stamp = start
                             val profile = ProfileFile(app, id).load()
                             var problem: String? = null
                             var external = false
@@ -1050,7 +1055,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                         val rows = samples.mapValues { (sub, line) ->
                             val id = ids.getValue(sub)
                             val previous = before.lines[sub]?.takeIf { identities[sub] == id }
-                            line.guardVoice(id, previous, ImsEvents.latest.value)
+                            line.guardVoice(id, previous, ImsEvents.historyEvents.value[id] ?: ImsEvents.latest.value)
                         }
                         val published = ControlState(diagnostics = before.diagnostics.filterKeys { ids[it] != null && ids[it] == identities[it] },
                             connected = true, busy = true, knownPair = true, lines = rows, message = note, messageSubId = owner,
@@ -1067,7 +1072,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                         if (ids.values.toSet() != app.activeLines().toSet())
                             throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
                         data.update { current ->
-                            if (identities != ids) current else current.withHistory(published, ids, hints, ImsEvents.latest.value)
+                            if (identities != ids) current else current.withHistory(published, ids, hints, ImsEvents.historyEvents.value)
                         }
                         accepted
                     }
@@ -1088,11 +1093,12 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
 // History may arrive after a fresh callback. Merge only with this exact session
 // and preserve newer voice observations instead of restoring the earlier rows.
 internal fun ControlState.withHistory(published: ControlState, ids: Map<Int, Identity>,
-                                      hints: Map<Identity, NetworkFindings>, event: LiveIms?): ControlState {
+                                      hints: Map<Identity, NetworkFindings>, events: Map<Identity, LiveIms>): ControlState {
     if (!readingHistory || connectPort != published.connectPort) return this
     return copy(lines = lines.mapValues { (sub, row) ->
         val id = ids[sub] ?: return@mapValues row
         val findings = hints[id] ?: return@mapValues row
+        val event = events[id]
         if (row !== published.lines[sub] || row.slot != id.slot) row
         else row.copy(findings = if (event?.identity == id && event.order > row.voiceOrder)
             findings.historyOnly() else findings)

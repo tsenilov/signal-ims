@@ -41,15 +41,15 @@ internal class AccessRecoveryTest {
         val published = ControlState(connected = true, connectPort = 31000, lines = rows, readingHistory = true)
         val hints = mapOf(first to NetworkFindings(noLteVoice = true, lastLteSuccess = 3L),
             second to NetworkFindings(wifiUnknown = true))
-        val merged = published.withHistory(published, ids, hints, event)
+        val merged = published.withHistory(published, ids, hints, mapOf(first to event))
         assertFalse(merged.lines.getValue(14).findings.any)
         assertEquals(3L, merged.lines.getValue(14).findings.lastLteSuccess)
         assertTrue(merged.lines.getValue(22).findings.wifiUnknown)
         val fresh = rows.getValue(14).copy(registered = true, voiceOrder = 8L)
         val next = published.copy(lines = rows + (14 to fresh))
-        assertSame(fresh, next.withHistory(published, ids, hints, null).lines[14])
+        assertSame(fresh, next.withHistory(published, ids, hints, emptyMap()).lines[14])
         assertEquals(published, published.withHistory(published, ids,
-            mapOf(first.copy(carrier = 999) to NetworkFindings(true)), null))
+            mapOf(first.copy(carrier = 999) to NetworkFindings(true)), emptyMap()))
     }
 
     @Test fun delayedResponseUsesBothClocksFromTheCallback() {
