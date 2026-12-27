@@ -50,7 +50,7 @@ internal fun networkCommand(ids: List<Identity>): String {
         echo 'line ${id.slot} ${id.subId}'
         printf '%s\n' "${'$'}events_${id.slot}"
         if [ "${'$'}eligible_${id.slot}" = 1 ]; then
-          printf '%s\n' "${'$'}radio" | sed -nE 's/^${id.slot} ((retry|handover) [0-9-]+ [0-9:.]+ [A-Z_0-9]+ [0-9]+)$/\1/p' | tail -80
+          printf '%s\n' "${'$'}radio" | sed -nE 's/^${id.slot} ((retry|handover) [0-9-]+ [0-9:.]+ [A-Z_0-9]+ -?[0-9]+)$/\1/p' | tail -80
         fi
     """.trimIndent() }
     return """
@@ -69,13 +69,14 @@ internal fun networkCommand(ids: List<Identity>): String {
           radio=$(logcat -b radio -d -t 48000 -v time -s "${'$'}@" 2>/dev/null |
           grep -E 'onDataNetworkSetupDataFailed:|onEvaluateDataHandoverRetry:' |
           sed -nE '
-          s/^([0-9-]+ [0-9:.]+) [A-Z]\/(DNC|DRM)-([0-9]+) *\([^)]*\):.*onDataNetworkSetupDataFailed: \[DataNetwork: DN-[0-9]+-C, ims, .*cause=([A-Z_0-9]+).*retryDelayMillis=([0-9]+)ms.*/\3 retry \1 \4 \5/p
-          s/^([0-9-]+ [0-9:.]+) [A-Z]\/(DNC|DRM)-([0-9]+) *\([^)]*\):.*onEvaluateDataHandoverRetry: .*[^a-zA-Z0-9_]ims[, }].*cause=([A-Z_0-9]+).*retryDelayMillis=([0-9]+)ms.*/\3 handover \1 \4 \5/p')
+          s/^([0-9-]+ [0-9:.]+) [A-Z]\/(DNC|DRM)-([0-9]+) *\([^)]*\):.*onDataNetworkSetupDataFailed: \[DataNetwork: DN-[0-9]+-C, ims, .*cause=([A-Z_0-9]+).*retryDelayMillis=(-?[0-9]+)ms.*/\3 retry \1 \4 \5/p
+          s/^([0-9-]+ [0-9:.]+) [A-Z]\/(DNC|DRM)-([0-9]+) *\([^)]*\):.*onEvaluateDataHandoverRetry: .*[^a-zA-Z0-9_]ims[, }].*cause=([A-Z_0-9]+).*retryDelayMillis=(-?[0-9]+)ms.*/\3 handover \1 \4 \5/p')
         fi
     """.trimIndent() + "\n" + emit
 }
 
-internal fun networkFindings(id: Identity, output: String, now: LocalDateTime): NetworkFindings {
+internal fun networkFindings(id: Identity, output: String, now: LocalDateTime,
+                             onMissingSetup: (Identity) -> Unit = {}): NetworkFindings {
     val rows = output.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
     val section = rows.indices.singleOrNull { rows[it] == "slot ${id.slot}" }
     val noVoice = section != null && rows.getOrNull(section + 1) == "lte 3"
@@ -89,19 +90,21 @@ internal fun networkFindings(id: Identity, output: String, now: LocalDateTime): 
         } catch (_: java.time.DateTimeException) { null } else null
     val zone = java.time.ZoneId.systemDefault()
     val events = connectionLog(id, rows, now)
+    if (events.needsSetup) onMissingSetup(id)
     return NetworkFindings(noVoice, rejection != null,
         if (noVoice) now.atZone(zone).toInstant().toEpochMilli() else null,
         rejection?.atZone(zone)?.toInstant()?.toEpochMilli(),
         section != null && rows.getOrNull(section + 1) == "lte 2", events.failures, events.lteSuccess)
 }
 
-internal fun splitFindings(ids: List<Identity>, output: String, now: LocalDateTime): Map<Identity, NetworkFindings> {
+internal fun splitFindings(ids: List<Identity>, output: String, now: LocalDateTime,
+                           onMissingSetup: (Identity) -> Unit = {}): Map<Identity, NetworkFindings> {
     val rows = output.lines()
     val headers = rows.takeWhile { !it.startsWith("line ") }
     return ids.associateWith { id ->
         val marker = "line ${id.slot} ${id.subId}"
         val selected = rows.dropWhile { it != marker }.drop(1).takeWhile { !it.startsWith("line ") }
-        networkFindings(id, (headers + selected).joinToString("\n"), now)
+        networkFindings(id, (headers + selected).joinToString("\n"), now, onMissingSetup)
     }
 }
 
@@ -112,7 +115,7 @@ internal fun setupRetryCommand(ids: List<Identity>): String {
     val subs = ids.joinToString("|") { it.subId.toString() }
     val causes = setupCauses.joinToString("|") { it.name }
     return """
-        dumpsys -t 12 activity service com.android.phone/.TelephonyDebugService 2>/dev/null |
+        dumpsys -t 2 activity service com.android.phone/.TelephonyDebugService 2>/dev/null |
         grep -F ' - onEvaluateDataSetupRetry: ' |
         sed -nE '
         /mSubId.*mSubId/d
@@ -121,17 +124,16 @@ internal fun setupRetryCommand(ids: List<Identity>): String {
 }
 
 internal fun readFindings(ids: List<Identity>, now: () -> LocalDateTime,
+                          startedAt: Long = monotonicMs(), clock: () -> Long = ::monotonicMs,
                           read: (String) -> String?): Map<Identity, NetworkFindings> {
     if (ids.isEmpty()) return emptyMap()
     val output = read(networkCommand(ids)) ?: return emptyMap()
     val observed = now()
-    val primary = splitFindings(ids, output, observed)
-    val missing = ids.filter { id ->
-        primary.getValue(id).failures.any {
-            it.route == SetupRoute.LTE && it.cause in setupCauses && it.retryMs == null
-        }
-    }
-    if (missing.isEmpty()) return primary
+    val missing = mutableListOf<Identity>()
+    val primary = splitFindings(ids, output, observed) { missing.add(it) }
+    // Leave four seconds of the 12 s diagnosis window for the optional 2 s
+    // service dump, shell overhead and publishing the primary observations.
+    if (missing.isEmpty() || clock() - startedAt >= 8_000L) return primary
     val fallback = try {
         read(setupRetryCommand(missing))
     } catch (e: CancellationException) {
@@ -146,8 +148,8 @@ internal fun readFindings(ids: List<Identity>, now: () -> LocalDateTime,
     return primary + splitFindings(missing, "$setup\n$output", observed)
 }
 
-internal fun Kadb.scanFindings(ids: List<Identity>): Map<Identity, NetworkFindings> = try {
-    readFindings(ids, { LocalDateTime.now() }) { command ->
+internal fun Kadb.scanFindings(ids: List<Identity>, startedAt: Long = monotonicMs()): Map<Identity, NetworkFindings> = try {
+    readFindings(ids, { LocalDateTime.now() }, startedAt) { command ->
         shell(command).takeIf { it.exitCode == 0 }?.output
     }
 } catch (e: CancellationException) {
@@ -157,6 +159,6 @@ internal fun Kadb.scanFindings(ids: List<Identity>): Map<Identity, NetworkFindin
     emptyMap()
 }
 
-internal fun Kadb.failureHints(id: Identity, snapshot: Snapshot?): NetworkFindings =
+internal fun Kadb.failureHints(id: Identity, snapshot: Snapshot?, startedAt: Long): NetworkFindings =
     if (snapshot != null && (snapshot.volte == true || snapshot.vowifi == true))
-        scanFindings(listOf(id))[id] ?: NetworkFindings() else NetworkFindings()
+        scanFindings(listOf(id), startedAt)[id] ?: NetworkFindings() else NetworkFindings()

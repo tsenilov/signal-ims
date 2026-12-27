@@ -82,6 +82,39 @@ class SetupRetryTest {
         }
     }
 
+    @Test fun invalidOrAmbiguousRadioDelayNeverStartsAServiceDump() {
+        for (invalid in listOf("$radio\n$radio", radio.replace("10000", "0"),
+            radio.replace("10000", "-1"), radio.replace("10000", "604800001"),
+            radio.replace("10000", "99999999999999999999"))) {
+            val result = readFindings(listOf(id), { now }) { command ->
+                assertFalse("TelephonyDebugService" in command)
+                "$registry\n$invalid"
+            }
+            assertNull(result.getValue(id).failures.single().retryMs)
+        }
+    }
+
+    @Test fun slowPrimaryReadKeepsTheObservationAndSkipsTheServiceDump() {
+        for (elapsed in listOf(7_999L, 8_000L, 11_000L)) {
+            var calls = 0
+            val result = readFindings(listOf(id), { now }, startedAt = 500L, clock = { 500L + elapsed }) { command ->
+                if (++calls == 1) registry else {
+                    assertTrue("dumpsys -t 2 activity service" in command)
+                    setup
+                }
+            }
+            val event = result.getValue(id).failures.single()
+            assertEquals(SetupCause.ERROR_UNSPECIFIED, event.cause)
+            if (elapsed < 8_000L) {
+                assertEquals(2, calls)
+                assertEquals(10_800_000L, event.retryMs)
+            } else {
+                assertEquals(1, calls)
+                assertNull(event.retryMs)
+            }
+        }
+    }
+
     @Test fun unavailableServiceDoesNotEraseRegistryFindings() {
         val result = readFindings(listOf(id), { now }) { command ->
             if ("TelephonyDebugService" in command) error("service unavailable")

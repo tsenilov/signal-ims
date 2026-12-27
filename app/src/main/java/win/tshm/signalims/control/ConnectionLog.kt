@@ -28,37 +28,36 @@ data class ImsFailure(val at: Long, val route: SetupRoute, val cause: SetupCause
     }
 }
 
-internal data class ConnectionLog(val failures: List<ImsFailure>, val lteSuccess: Long?)
+internal data class ConnectionLog(val failures: List<ImsFailure>, val lteSuccess: Long?, val needsSetup: Boolean)
 private val radioStamp = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss.SSS", java.util.Locale.ROOT)
 
 private data class Attempt(val time: LocalDateTime, val handover: Boolean,
                            val suspended: Rejection? = null)
 private data class Rejection(val time: LocalDateTime, val route: SetupRoute, val code: String)
 
+private fun Rejection.matchesRadio(row: List<String>): Boolean {
+    if (row.size != 5 || route !in mobileAttempts || row[3] != code ||
+        row[0] != (if (route == SetupRoute.LTE) "retry" else "handover")) return false
+    val stamp = row[1] + " " + row[2]
+    // The two buffers can straddle a second, day or year boundary.
+    val base = time.withNano(time.nano / 1_000_000 * 1_000_000)
+    val fraction = row[2].substringAfter('.', "").toIntOrNull()?.takeIf { it in 0..999 } ?: return false
+    val offset = fraction - base.nano / 1_000_000
+    return listOf(offset, offset - 1000, offset + 1000).any {
+        it in -250..250 && radioStamp.format(base.plusNanos(it * 1_000_000L)) == stamp
+    }
+}
+
 // Only the registry establishes a failure. Either source of delay must
 // match a single confirmed attempt without creating another event.
-private fun Rejection.delay(retries: List<List<String>>, attempts: List<Rejection>,
+private fun Rejection.delay(candidates: List<List<String>>, attempts: List<Rejection>,
                             setup: List<SetupDelay>): Long? {
-    if (route !in mobileAttempts) return null
-    fun matches(row: List<String>, failure: Rejection): Boolean {
-        if (row.size != 5 || failure.route != route || row[3] != failure.code ||
-            row[0] != (if (route == SetupRoute.LTE) "retry" else "handover")) return false
-        val stamp = row[1] + " " + row[2]
-        // The two buffers can straddle a second, day or year boundary.
-        val base = failure.time.withNano(failure.time.nano / 1_000_000 * 1_000_000)
-        val fraction = row[2].substringAfter('.', "").toIntOrNull()?.takeIf { it in 0..999 } ?: return false
-        val offset = fraction - base.nano / 1_000_000
-        return listOf(offset, offset - 1000, offset + 1000).any {
-            it in -250..250 && radioStamp.format(base.plusNanos(it * 1_000_000L)) == stamp
-        }
-    }
-    val candidates = retries.filter { matches(it, this) }
     if (candidates.isEmpty() && route == SetupRoute.LTE) {
         val record = setup.singleOrNull { it.matches(this) } ?: return null
         return record.delay.takeIf { attempts.count(record::matches) == 1 }
     }
     val radio = candidates.singleOrNull() ?: return null
-    if (attempts.count { matches(radio, it) } != 1) return null
+    if (attempts.count { it.route == route && it.matchesRadio(radio) } != 1) return null
     return radio[4].toLongOrNull()?.takeIf { it in 1..604_800_000L }
 }
 
@@ -126,11 +125,16 @@ internal fun connectionLog(id: Identity, rows: List<String>, now: LocalDateTime)
         }
         failures.add(Rejection(suspended?.time ?: time, target, code))
     }
-    val events = failures.map {
-        val cause = SetupCause.entries.firstOrNull { cause -> cause.name == it.code } ?: SetupCause.OTHER
-        ImsFailure(it.time.atZone(zone).toInstant().toEpochMilli(), it.route, cause, it.delay(retries, failures, setup))
-    }
-    return ConnectionLog(events.distinctBy { it.at to it.route }.sortedByDescending { it.at }.take(10), success)
+    val events = failures.map { failure ->
+        val cause = SetupCause.entries.firstOrNull { it.name == failure.code } ?: SetupCause.OTHER
+        val candidates = retries.filter(failure::matchesRadio)
+        val event = ImsFailure(failure.time.atZone(zone).toInstant().toEpochMilli(), failure.route, cause,
+            failure.delay(candidates, failures, setup))
+        // Ambiguous or invalid radio entries block enrichment even when retryMs is null.
+        val missing = candidates.isEmpty() && event.route == SetupRoute.LTE && cause in setupCauses && event.retryMs == null
+        event to missing
+    }.distinctBy { it.first.at to it.first.route }.sortedByDescending { it.first.at }.take(10)
+    return ConnectionLog(events.map { it.first }, success, events.any { it.second })
 }
 
 internal fun NetworkFindings.recentLteFailures(now: Long): List<ImsFailure> =

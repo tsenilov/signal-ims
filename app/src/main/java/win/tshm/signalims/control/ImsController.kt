@@ -516,6 +516,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     // One foreground request on the selected line. Never initiate pairing,
     // modify the profile or replace editor state with a diagnostic result.
     internal suspend fun diagnose(id: Identity, online: Boolean, allowRecent: Boolean = false): Diagnosis? = withContext(Dispatchers.IO) {
+        val diagnosisStarted = monotonicMs()
         try {
             if (online && allowRecent) {
                 resumeCheck?.join()
@@ -560,7 +561,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                         val (sample, preferences, services) = Device(app, adb, id).details(start.order)
                         capabilities = services
                         modes = preferences
-                        sample.also { context.ensureActive(); hints = adb.failureHints(id, it) }
+                        sample.also { context.ensureActive(); hints = adb.failureHints(id, it, diagnosisStarted) }
                     } }
                 } catch (e: CancellationException) { throw e }
                   catch (_: Exception) { null }
