@@ -189,6 +189,9 @@ internal fun LineState.guardVoice(id: Identity, previous: LineState?, latest: Li
 // The timestamp remains the original reading. Reopening details must not
 // extend the freshness window or wake ADB every time a tab is revisited.
 internal fun LineState.recentDiagnosis(id: Identity, event: LiveIms?, now: Long, allowed: Int?): Diagnosis? {
+    // Let opening diagnostics finish a pending lookup once. A confirmed
+    // LTE voice registration already supersedes the failed attempt.
+    if (findings.retryLookupPending && !(registered == true && lteVoice == true)) return null
     if (slot != id.slot || registered == null || checkedAt == null || allowed == null ||
         volte == null || vowifi == null || pending || profilePending || blocked != null ||
         voiceOrder <= 0L || now - voiceElapsed !in 0L until CACHE_MS ||
@@ -221,6 +224,9 @@ internal fun Diagnosis.withFrameworkReading(id: Identity, event: LiveIms, readin
     if (event.registered && (event.voice == null || event.bearer == null ||
             event.bearer == Bearer.OTHER || (event.voice && event.bearer != Bearer.CROSS_SIM &&
                 reading.snapshot.confirmedVoice == 0))) return null
+    // The settings cache can also be used after a newer framework event.
+    // Decide from the verified route, since CELL alone may mean NR.
+    if (network.retryLookupPending && !(event.registered && reading.snapshot.lteVoice == true)) return null
     return copy(voice = reading.snapshot, at = reading.at, order = reading.order, previousOnly = false,
         network = network.historyOnly(), serviceSample = null, services = ImsServices())
 }

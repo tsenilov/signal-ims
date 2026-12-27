@@ -16,7 +16,7 @@ class SetupRetryTest {
     private val radio = "retry 03-10 10:20:05.471 ERROR_UNSPECIFIED 10000"
 
     private fun read(extra: String, records: String = registry) =
-        readFindings(listOf(id), { now }) { if ("TelephonyDebugService" in it) extra else records }
+        readFindings(listOf(id), { now }) { if ("TelephonyDebugService" in it) "$extra\nsetup-complete" else records }
             .getValue(id).failures
 
     @Test fun deviceFilterDiscardsUnrelatedRecordsAndPrivateFields() {
@@ -35,7 +35,7 @@ class SetupRetryTest {
         process.outputStream.bufferedWriter().use { it.write(rows.joinToString("\n", postfix = "\n")) }
         val filtered = process.inputStream.bufferedReader().use { it.readText() }
         assertEquals(0, process.waitFor())
-        assertEquals("$setup\n", filtered)
+        assertEquals("$setup\nsetup-complete\n", filtered)
     }
 
     @Test fun missingRadioDelayIsRecoveredAndSurvivesJournalEncoding() {
@@ -61,7 +61,7 @@ class SetupRetryTest {
         val result = readFindings(listOf(other, id), { now }) { command ->
             commands.add(command)
             if (commands.size == 1) registry + "\n" + registry.replace("1 31", "0 12")
-            else setup + "\n" + setup.replace("setup 31", "setup 12").replace("10800000", "25000")
+            else setup + "\n" + setup.replace("setup 31", "setup 12").replace("10800000", "25000") + "\nsetup-complete"
         }
         assertEquals(2, commands.size)
         assertTrue(commands.last().contains("TelephonyDebugService"))
@@ -100,7 +100,7 @@ class SetupRetryTest {
             val result = readFindings(listOf(id), { now }, startedAt = 500L, clock = { 500L + elapsed }) { command ->
                 if (++calls == 1) registry else {
                     assertTrue("dumpsys -t 2 activity service" in command)
-                    setup
+                    "$setup\nsetup-complete"
                 }
             }
             val event = result.getValue(id).failures.single()
@@ -121,5 +121,45 @@ class SetupRetryTest {
             registry
         }
         assertNull(result.getValue(id).failures.single().retryMs)
+    }
+
+    @Test fun upgradeRestoresOldFailureOnSecondReadWithoutUsingPartialData() {
+        val records = registry.replace(".470", ".449531")
+        val archived = setup.replace(".469000", ".469417").replace("10800000", "13111000")
+        var count = 0
+        val restored = readFindings(listOf(id), { now }) {
+            when (++count) {
+                1 -> records
+                2 -> "$setup\n" // incomplete, conflicting delay must be discarded
+                else -> "  $archived\r\nsetup-complete\r\n"
+            }
+        }.getValue(id)
+        assertEquals(3, count)
+        assertFalse(restored.retryLookupPending)
+        assertEquals(13_111_000L, restored.failures.single().retryMs)
+    }
+
+    @Test fun missingEstimateCanBypassInitialCacheOnlyOnce() {
+        for (initial in listOf(true, false)) {
+            var count = 0
+            val result = readFindings(listOf(id), { now }, initialScan = initial) {
+                if (++count == 1) registry else "setup-complete"
+            }.getValue(id)
+            assertEquals(2, count)
+            assertEquals(initial, result.historyOnly().retryLookupPending)
+            assertFalse(result.forCalls(2).retryLookupPending)
+            assertNull(result.failures.single().retryMs)
+        }
+    }
+
+    @Test fun partialDumpCannotOverrunBudgetOrSupplyAnEstimate() {
+        var count = 0
+        val result = readFindings(listOf(id), { now }, startedAt = 0L,
+            clock = { if (count < 2) 7000L else 9000L }) {
+            if (++count == 1) registry else setup
+        }.getValue(id)
+        assertEquals(2, count)
+        assertTrue(result.retryLookupPending)
+        assertNull(result.failures.single().retryMs)
     }
 }

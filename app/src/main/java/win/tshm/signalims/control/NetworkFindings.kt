@@ -10,16 +10,17 @@ data class NetworkFindings(val noLteVoice: Boolean = false, val wifiUnknown: Boo
                            val lteAt: Long? = null, val wifiAt: Long? = null,
                            val lteSupported: Boolean = false,
                            val failures: List<ImsFailure> = emptyList(),
-                           val lastLteSuccess: Long? = null) {
+                           val lastLteSuccess: Long? = null,
+                           val retryLookupPending: Boolean = false) {
     fun forCalls(enabled: Int) = NetworkFindings(noLteVoice && enabled and 1 != 0,
         wifiUnknown && enabled and 2 != 0, lteAt.takeIf { enabled and 1 != 0 },
         wifiAt.takeIf { enabled and 2 != 0 },
         lteSupported && enabled and 1 != 0, failures.filter { enabled and (if (it.route == SetupRoute.WIFI) 2 else 1) != 0 },
-        lastLteSuccess.takeIf { enabled and 1 != 0 })
+        lastLteSuccess.takeIf { enabled and 1 != 0 }, retryLookupPending && enabled and 1 != 0)
 
     // A later Wi-Fi registration supersedes live errors, not an earlier LTE attempt.
     fun historyOnly() = NetworkFindings(lteSupported = lteSupported, failures = failures,
-        lastLteSuccess = lastLteSuccess)
+        lastLteSuccess = lastLteSuccess, retryLookupPending = retryLookupPending)
     val any get() = noLteVoice || wifiUnknown
 }
 
@@ -115,9 +116,11 @@ internal fun setupRetryCommand(ids: List<Identity>): String {
     val subs = ids.joinToString("|") { it.subId.toString() }
     val causes = setupCauses.joinToString("|") { it.name }
     return """
-        dumpsys -t 2 activity service com.android.phone/.TelephonyDebugService 2>/dev/null |
-        grep -F ' - onEvaluateDataSetupRetry: ' |
+        { dumpsys -t 2 activity service com.android.phone/.TelephonyDebugService 2>/dev/null &&
+          echo 'setup-complete'; } |
+        grep -F -e ' - onEvaluateDataSetupRetry: ' -e 'setup-complete' |
         sed -nE '
+        /^setup-complete$/p
         /mSubId.*mSubId/d
         s/^ *([0-9T:.-]+) - onEvaluateDataSetupRetry: \[DataProfile=\[ApnSetting\] [^,]*, [0-9]+, [^,]*, ims, .*\], transport=WWAN, cause=($causes)\(0x[0-9a-fA-F]+\), retryDelayMillis=([0-9]+)ms, \[NetworkRequestList: size=1, leading by .*Specifier: <TelephonyNetworkSpecifier \[mSubId = ($subs)\]>.*/setup \4 \1 \2 \3/p'
     """.trimIndent()
@@ -125,31 +128,48 @@ internal fun setupRetryCommand(ids: List<Identity>): String {
 
 internal fun readFindings(ids: List<Identity>, now: () -> LocalDateTime,
                           startedAt: Long = monotonicMs(), clock: () -> Long = ::monotonicMs,
-                          read: (String) -> String?): Map<Identity, NetworkFindings> {
+                          initialScan: Boolean = true, read: (String) -> String?): Map<Identity, NetworkFindings> {
     if (ids.isEmpty()) return emptyMap()
     val output = read(networkCommand(ids)) ?: return emptyMap()
     val observed = now()
     val missing = mutableListOf<Identity>()
     val primary = splitFindings(ids, output, observed) { missing.add(it) }
-    // Leave four seconds of the 12 s diagnosis window for the optional 2 s
-    // service dump, shell overhead and publishing the primary observations.
-    if (missing.isEmpty() || clock() - startedAt >= 8_000L) return primary
-    val fallback = try {
-        read(setupRetryCommand(missing))
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
+    if (missing.isEmpty()) return primary
+
+    // A truncated dump can hide a second matching record. Never use partial
+    // output. Retry a failed read once on the same connection, within budget.
+    fun lookup(): String? {
+        val result = try {
+            read(setupRetryCommand(missing))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        val rows = result.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        if (rows.lastOrNull() != "setup-complete") return null
+        return rows.filter { it.startsWith("setup ") }.joinToString("\n")
     }
-    if (fallback.isNullOrBlank()) return primary
-    // Share only filtered setup records across sections. The parser verifies
-    // the subscription again and requires one matching attempt in both directions.
-    val setup = fallback.lineSequence().filter { it.startsWith("setup ") }.joinToString("\n")
-    return primary + splitFindings(missing, "$setup\n$output", observed)
+    fun hasTime() = clock() - startedAt < 8_000L
+    val setup = if (hasTime()) lookup() ?: if (hasTime()) lookup() else null else null
+    val enriched = if (setup.isNullOrEmpty()) primary else
+        primary + splitFindings(missing, "$setup\n$output", observed)
+    if (!initialScan) return enriched
+
+    // A first visit to diagnostics may refresh a missing estimate once.
+    // Do not repeatedly bypass the cache on devices without this log.
+    return enriched.mapValues { (id, finding) ->
+        val latest = finding.failures.firstOrNull { it.route in mobileAttempts }
+        if (id in missing && latest?.route == SetupRoute.LTE && latest.retryMs == null &&
+            latest.cause in setupCauses && latest.at > (finding.lastLteSuccess ?: 0L))
+            finding.copy(retryLookupPending = true)
+        else finding
+    }
 }
 
-internal fun Kadb.scanFindings(ids: List<Identity>, startedAt: Long = monotonicMs()): Map<Identity, NetworkFindings> = try {
-    readFindings(ids, { LocalDateTime.now() }, startedAt) { command ->
+internal fun Kadb.scanFindings(ids: List<Identity>, startedAt: Long = monotonicMs(),
+                               initialScan: Boolean = true): Map<Identity, NetworkFindings> = try {
+    readFindings(ids, { LocalDateTime.now() }, startedAt, initialScan = initialScan) { command ->
         shell(command).takeIf { it.exitCode == 0 }?.output
     }
 } catch (e: CancellationException) {
@@ -161,4 +181,4 @@ internal fun Kadb.scanFindings(ids: List<Identity>, startedAt: Long = monotonicM
 
 internal fun Kadb.failureHints(id: Identity, snapshot: Snapshot?, startedAt: Long): NetworkFindings =
     if (snapshot != null && (snapshot.volte == true || snapshot.vowifi == true))
-        scanFindings(listOf(id), startedAt)[id] ?: NetworkFindings() else NetworkFindings()
+        scanFindings(listOf(id), startedAt, initialScan = false)[id] ?: NetworkFindings() else NetworkFindings()

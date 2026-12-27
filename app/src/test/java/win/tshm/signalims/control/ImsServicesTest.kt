@@ -44,6 +44,33 @@ internal class ImsServicesTest {
             current.copy(snapshot = loss.snapshot(0)), 200L)?.voice?.registered)
     }
 
+    @Test fun pendingSetupLookupBypassesBothCachesUntilReadOrLteRecovery() {
+        val pending = NetworkFindings(retryLookupPending = true, failures = listOf(
+            ImsFailure(1900L, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED)))
+        val line = LineState(id.slot, true, true, true, wifiVoice = true, checkedAt = 2000L,
+            voiceElapsed = 1000L, voiceOrder = 10L, settingsAt = 2000L, settingsOrder = 10L,
+            confirmedPolicy = 3, findings = pending)
+        fun state(row: LineState) = ControlState(connected = true, connectPort = 12345,
+            lines = mapOf(id.subId to row))
+        val initial = state(line)
+        assertNull(initial.cachedDiagnosis(id, id, null, 1400L))
+        assertNull(state(line.copy(registered = false)).cachedDiagnosis(id, id, null, 1400L))
+        val recovered = state(line.copy(wifiVoice = false, lteVoice = true))
+        val lte = requireNotNull(recovered.cachedDiagnosis(id, id, null, 1400L))
+        val wifi = event.copy(bearer = Bearer.WIFI, voice = true, order = 11L, observedAt = 2200L, elapsed = 1200L)
+        val cell = wifi.copy(bearer = Bearer.CELL)
+        fun read(e: LiveIms, tech: Int) = OfflineReading(id, e.snapshot(tech), e.observedAt, e.order)
+        assertNull(lte.withFrameworkReading(id, wifi, read(wifi, 0), 1400L))
+        val settings = requireNotNull(initial.settingsForEvent(id, id, cell, 9L, 2400L))
+        assertNull(settings.withFrameworkReading(id, cell, read(cell, 20), 1400L))
+        assertNotNull(settings.withFrameworkReading(id, cell, read(cell, 13), 1400L))
+        // A completed lookup with no matching delay must not force another read.
+        val done = state(line.copy(findings = pending.copy(retryLookupPending = false)))
+        assertNotNull(done.cachedDiagnosis(id, id, null, 1400L))
+        assertNotNull(done.settingsForEvent(id, id, wifi, 9L, 2400L)
+            ?.withFrameworkReading(id, wifi, read(wifi, 0), 1400L))
+    }
+
     @Test fun returnOfWifiCanShowAnEventWhichBeatTheFullRead() {
         val start = VoiceStamp(10L, 2000L, 1000L)
         val wifi = event.copy(bearer = Bearer.WIFI, voice = true, order = 11L, observedAt = 2200L, elapsed = 1200L)
