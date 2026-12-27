@@ -374,17 +374,21 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         establish(code, pairingPort)
     }
 
+    private var secureFailures = 0
+
     private fun failedAccess(error: Exception): ControlState {
         val failure = accessFailure(error)
         // Android can close TLS without giving the client the server-side reason.
         // Never diagnose a revoked certificate from EOF or a connection reset.
-        if (failure != AccessFailure.READ) {
+        secureFailures = if (failure == AccessFailure.SECURE_CHANNEL) secureFailures + 1 else 0
+        if (failure == AccessFailure.CERTIFICATE) {
             val prefs = pairPrefs.edit().putBoolean("resume", false)
-            if (failure == AccessFailure.CERTIFICATE) prefs.putBoolean("certificateRejected", true)
+            prefs.putBoolean("certificateRejected", true)
             prefs.apply()
         }
         return offline(failure.description())
-            .copy(offerPairing = failure != AccessFailure.READ)
+            .let { it.copy(offerPairing = failure != AccessFailure.READ,
+                pairAgain = it.pairAgain || secureFailures >= 2) }
     }
 
     private fun establish(code: String?, pairing: Int?, manual: Int? = null, automatic: Boolean = false) {
@@ -416,6 +420,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 search = null
                 data.update { it.copy(pairingPort = null, searching = false) }
                 if (!session(port, null)) return@launch
+                secureFailures = 0
                 pairPrefs.edit().putBoolean("paired", true).putBoolean("resume", true).remove("certificateRejected").apply()
             } catch (e: CancellationException) {
                 stopDiscovery()

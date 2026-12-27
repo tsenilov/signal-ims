@@ -6,4 +6,7 @@
     <string name="diagnosis_hide_codes">إخفاء رموز الشبكة</string>
     <string name="diagnosis_just_now">الآن</string>
     <string name="diagnosis_refresh">إعادة الفحص</string>
+    <string name="check_pending">يرجى الانتظار…</string>
+    <string name="last_attempt">آخر محاولة فاشلة</string>
+    <string name="retry_missing">وقت المحاولة التالية غير متاح في سجل Android.</string>
 </resources>

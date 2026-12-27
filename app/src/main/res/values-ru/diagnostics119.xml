@@ -6,4 +6,7 @@
     <string name="diagnosis_hide_codes">Скрыть коды сети</string>
     <string name="diagnosis_just_now">только что</string>
     <string name="diagnosis_refresh">Проверить заново</string>
+    <string name="check_pending">Подождите…</string>
+    <string name="last_attempt">Последняя неудачная попытка</string>
+    <string name="retry_missing">В журнале Android нет времени следующей попытки.</string>
 </resources>

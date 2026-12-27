@@ -6,4 +6,7 @@
     <string name="diagnosis_hide_codes">নেটওয়ার্ক কোড লুকান</string>
     <string name="diagnosis_just_now">এইমাত্র</string>
     <string name="diagnosis_refresh">আবার যাচাই করুন</string>
+    <string name="check_pending">অপেক্ষা করুন…</string>
+    <string name="last_attempt">শেষ ব্যর্থ চেষ্টা</string>
+    <string name="retry_missing">Android লগে পরবর্তী চেষ্টার সময় নেই।</string>
 </resources>

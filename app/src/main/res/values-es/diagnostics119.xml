@@ -6,4 +6,7 @@
     <string name="diagnosis_hide_codes">Ocultar códigos de red</string>
     <string name="diagnosis_just_now">ahora mismo</string>
     <string name="diagnosis_refresh">Volver a comprobar</string>
+    <string name="check_pending">Espera…</string>
+    <string name="last_attempt">Último intento fallido</string>
+    <string name="retry_missing">El registro de Android no indica cuándo se volverá a intentar.</string>
 </resources>

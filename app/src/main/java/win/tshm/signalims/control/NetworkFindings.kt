@@ -50,7 +50,7 @@ internal fun networkCommand(ids: List<Identity>): String {
         echo 'line ${id.slot} ${id.subId}'
         printf '%s\n' "${'$'}events_${id.slot}"
         if [ "${'$'}eligible_${id.slot}" = 1 ]; then
-          printf '%s\n' "${'$'}radio" | sed -nE 's/^${id.slot} ((retry|handover) [0-9-]+ [0-9:.]+ [A-Z_0-9]+ [0-9]+)$/\1/p' | tail -16
+          printf '%s\n' "${'$'}radio" | sed -nE 's/^${id.slot} ((retry|handover) [0-9-]+ [0-9:.]+ [A-Z_0-9]+ [0-9]+)$/\1/p' | tail -80
         fi
     """.trimIndent() }
     return """
@@ -66,7 +66,8 @@ internal fun networkCommand(ids: List<Identity>): String {
     """.trimIndent() + "\n" + collect + "\n" + """
         radio=''
         if [ "${'$'}#" -gt 0 ]; then
-          radio=$(logcat -b radio -d -t 12000 -v time -s "${'$'}@" 2>/dev/null |
+          radio=$(logcat -b radio -d -t 48000 -v time -s "${'$'}@" 2>/dev/null |
+          grep -E 'onDataNetworkSetupDataFailed:|onEvaluateDataHandoverRetry:' |
           sed -nE '
           s/^([0-9-]+ [0-9:.]+) [A-Z]\/(DNC|DRM)-([0-9]+) *\([^)]*\):.*onDataNetworkSetupDataFailed: \[DataNetwork: DN-[0-9]+-C, ims, .*cause=([A-Z_0-9]+).*retryDelayMillis=([0-9]+)ms.*/\3 retry \1 \4 \5/p
           s/^([0-9-]+ [0-9:.]+) [A-Z]\/(DNC|DRM)-([0-9]+) *\([^)]*\):.*onEvaluateDataHandoverRetry: .*[^a-zA-Z0-9_]ims[, }].*cause=([A-Z_0-9]+).*retryDelayMillis=([0-9]+)ms.*/\3 handover \1 \4 \5/p')

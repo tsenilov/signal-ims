@@ -114,11 +114,11 @@ internal val carrierEntries = documented + operators.values.distinct()
     .map { CarrierEntry("RU", it.international) }
 
 @Composable
-internal fun OfferSummary(entry: CarrierEntry) {
+internal fun OfferSummary(entry: CarrierEntry, noteShown: Boolean = false) {
     entry.groupedOffers().forEach { (status, names) ->
         // The dated terms already name both excluded services.
         if (entry.note == R.string.yandex_note && status == Offer.EXCLUDED) {
-            Text(stringResource(R.string.yandex_note), style = MaterialTheme.typography.bodyMedium)
+            if (!noteShown) Text(stringResource(R.string.yandex_note), style = MaterialTheme.typography.bodyMedium)
         } else Text(names.joinToString(" / ") + " · " + stringResource(status.title),
             style = MaterialTheme.typography.bodyMedium,
             color = if (status == Offer.UNKNOWN) MaterialTheme.colorScheme.onSurfaceVariant

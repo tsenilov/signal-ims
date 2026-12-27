@@ -6,4 +6,7 @@
     <string name="diagnosis_hide_codes">Желі кодтарын жасыру</string>
     <string name="diagnosis_just_now">жаңа ғана</string>
     <string name="diagnosis_refresh">Қайта тексеру</string>
+    <string name="check_pending">Күте тұрыңыз…</string>
+    <string name="last_attempt">Соңғы сәтсіз әрекет</string>
+    <string name="retry_missing">Android журналында келесі әрекеттің уақыты жоқ.</string>
 </resources>

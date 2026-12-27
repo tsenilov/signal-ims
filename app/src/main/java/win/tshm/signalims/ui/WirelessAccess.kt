@@ -141,6 +141,11 @@ private fun PairingSetup(state: ControlState, controller: ImsController, openSet
                 else -> localized(R.string.wireless_open_debugging_settings, "Открыть настройки отладки")
             })
         }
+        if (state.knownPair && state.offerPairing && state.pairAgain) {
+            OutlinedButton(onClick = { controller.connect() }, modifier = Modifier.fillMaxWidth()) {
+                Text(localized(R.string.wireless_connect, "Подключиться"))
+            }
+        }
         if (state.knownPair && state.offerPairing && !state.pairAgain) {
             OutlinedButton(onClick = start, modifier = Modifier.fillMaxWidth()) {
                 Text(localized(R.string.wireless_pair_again_with_code, "Сопрячь заново по коду"))

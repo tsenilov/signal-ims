@@ -266,8 +266,15 @@ internal fun MySims(
     val request = { permission.launch(Manifest.permission.READ_PHONE_STATE) }
     val items = (state as? Sims.Active)?.items.orEmpty()
     val canConnect = requested && items.isNotEmpty()
-    var selected by remember { mutableIntStateOf(-1) }
-    val sim = items.firstOrNull { it.subId == selected } ?: items.firstOrNull()
+    val tabs = remember(context) { context.getSharedPreferences("sim_tabs", Context.MODE_PRIVATE) }
+    var selected by remember(tabs) { mutableStateOf(tabs.getString("last", null)) }
+    val tabKeys = remember(items) { items.associateWith { it.identity?.fileName } }
+    fun selectTab(item: SimSummary) {
+        val token = tabKeys[item] ?: return
+        selected = token
+        tabs.edit().putString("last", token).apply()
+    }
+    val sim = items.firstOrNull { selected != null && tabKeys[it] == selected } ?: items.firstOrNull()
     val identity = sim?.identity
     val line = sim?.let { item -> control.lines[item.subId]?.takeIf {
         it.slot == item.slot && item.identity?.let(controller::matches) == true
@@ -323,9 +330,17 @@ internal fun MySims(
                 if (signal.registered != true) {
                     tracker.sample(id, signal.order, signal.elapsed, signal.observedAt, 0, true)
                 } else if (identity != id && signal.voice == true) {
-                    val sample = withContext(Dispatchers.IO) {
+                    suspend fun readRoute() = withContext(Dispatchers.IO) {
                         try { context.voiceReading(id, signal) } catch (_: RuntimeException) { null }
-                    } ?: return@collectLatest
+                    }
+                    var sample = readRoute() ?: return@collectLatest
+                    if (signal.bearer == win.tshm.signalims.control.Bearer.CELL &&
+                        sample.snapshot.confirmedVoice == 0) {
+                        delay(850)
+                        if (sessions[id] !== tracker || ImsEvents.historyEvents.value[id] != signal ||
+                            !ImsEvents.attached(id)) return@collectLatest
+                        sample = readRoute() ?: return@collectLatest
+                    }
                     if (sessions[id] === tracker && ImsEvents.historyEvents.value[id] == signal &&
                         sample.snapshot.confirmedVoice != 0 && ImsEvents.attached(id))
                         tracker.sample(id, signal.order, signal.elapsed, signal.observedAt,
@@ -494,7 +509,7 @@ internal fun MySims(
             if (items.size > 1) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items.forEach { item ->
-                        FilterChip(selected = item == sim, onClick = { selected = item.subId },
+                        FilterChip(selected = item == sim, onClick = { selectTab(item) },
                             enabled = !control.busy, modifier = Modifier.weight(1f),
                             label = { Text("${item.slot + 1} · ${item.name}") })
                     }
@@ -524,7 +539,7 @@ internal fun MySims(
         if (requested && sim != null && journal != null) {
             if (items.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items.forEach { item ->
-                    FilterChip(selected = item == sim, onClick = { selected = item.subId },
+                    FilterChip(selected = item == sim, onClick = { selectTab(item) },
                         modifier = Modifier.weight(1f), label = { Text("${item.slot + 1} · ${item.name}") })
                 }
             }

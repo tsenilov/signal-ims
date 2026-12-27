@@ -221,6 +221,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
     val active = report.voice?.technologies.orEmpty().takeUnless { expired }.orEmpty()
     val neutral = historical || active.isEmpty()
     val registered = report.voice?.registered.takeUnless { expired }
+    val restricted = isYandex && registered == false && current
     val noAccess = report.issue == DiagnosticIssue.ACCESS
     val status = if (expired) stale else when (registered) {
         true -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
@@ -241,11 +242,12 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
             }, style = t.headlineSmall)
             if (registered == true) Text(if (active.isEmpty())
                 localized(R.string.voice_unconfirmed, "Голос не подтверждён") else status, style = t.bodyMedium)
+            if (restricted) Text(androidx.compose.ui.res.stringResource(R.string.yandex_note), style = t.bodyMedium)
             if (report.canContactCarrier() && (current || report.network.any))
                 NetworkReasons(report.network, historical, now)
             if (current && !(isYandex && report.canContactCarrier()))
                 report.advice()?.let { Text(it, style = t.bodyMedium) }
-            if (current && report.canContactCarrier()) SupportButton(report, loading)
+            if (!restricted && current && report.canContactCarrier()) SupportButton(report, loading)
         }
     }
     fun flag(value: Boolean?) = when (value) {
@@ -268,7 +270,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
     @Composable fun directory() {
         val entry = directoryDefault(sim?.operator) ?: return
         SettingsGroup(localized(R.string.directory_title, "Справочник операторов") + " · " + name) {
-            OfferSummary(entry)
+            OfferSummary(entry, noteShown = restricted)
             if (entry.note in listOf(R.string.offer_moscow, R.string.offer_beeline, R.string.offer_abroad))
                 Text(androidx.compose.ui.res.stringResource(requireNotNull(entry.note)), style = t.bodySmall)
             if (entry.note == R.string.yandex_note) YandexTerms()

@@ -294,12 +294,14 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
             val language = win.tshm.signalims.appLanguage()
             val separateCheck = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f ||
                 androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+            val checkLabel = if (busy || waiting) androidx.compose.ui.res.stringResource(R.string.check_pending)
+                else localized(R.string.self_check, "Самодиагностика")
             val showDiagnosis = { returnOffset = scroll.value; diagnose = true }
             if (separateCheck && sim.identity != null) {
                 Spacer(Modifier.height(8.dp))
                 FilledTonalButton(onClick = showDiagnosis, enabled = !busy && !waiting,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("quickDiagnosis")) {
-                    Text(localized(R.string.self_check, "Самодиагностика"))
+                    Text(checkLabel)
                 }
             }
             for ((title, options) in remember(language) { groups }) {
@@ -322,7 +324,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                         TextButton(onClick = showDiagnosis,
                             modifier = Modifier.testTag("quickDiagnosis").widthIn(max = 174.dp),
                             enabled = !busy && !waiting) {
-                            Text(localized(R.string.self_check, "Самодиагностика"), style = t.labelLarge)
+                            Text(checkLabel, style = t.labelLarge)
                         }
                     } else if (Option.NR_BOTH in options) NrGuide(title, policy)
                     else if (line.externalProfile) GroupHelp(title, options, readOnly)

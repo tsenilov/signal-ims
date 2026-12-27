@@ -161,4 +161,19 @@ class ConnectionLogTest {
             pixel.replace("1 11 2026-12-26T20:20:26", "1 12 2026-12-26T20:20:26")))
             assertTrue(pixelFailures(rows).isEmpty())
     }
+
+    @Test fun failedWifiTransferSurvivesSuspensionAndRecoveryWithoutDoubleCounting() {
+        val rows = """
+            wifi 1 7 2026-03-10T00:00:31.079462 HANDOVERINPROGRESS NONE
+            wifi 1 7 2026-03-10T00:00:31.165744 CONNECTED ERROR_UNSPECIFIED
+            wifi 1 7 2026-03-10T00:00:35.853646 SUSPENDED ERROR_UNSPECIFIED
+            wifi 1 7 2026-03-10T00:01:51.561100 CONNECTED ERROR_UNSPECIFIED
+        """.trimIndent()
+        val end = now.plusMinutes(2)
+        assertNull(networkFindings(id, rows, end).failures.single().retryMs)
+        val enriched = rows + "\nhandover 03-10 00:00:31.167 ERROR_UNSPECIFIED 19685000"
+        val failure = networkFindings(id, enriched, end).failures.single()
+        assertEquals(SetupRoute.WIFI_TO_CELL, failure.route)
+        assertEquals(19685000L, failure.retryMs)
+    }
 }

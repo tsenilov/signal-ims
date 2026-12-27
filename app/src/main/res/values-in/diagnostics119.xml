@@ -6,4 +6,7 @@
     <string name="diagnosis_hide_codes">Sembunyikan kode jaringan</string>
     <string name="diagnosis_just_now">baru saja</string>
     <string name="diagnosis_refresh">Periksa lagi</string>
+    <string name="check_pending">Harap tunggu…</string>
+    <string name="last_attempt">Upaya terakhir yang gagal</string>
+    <string name="retry_missing">Waktu percobaan berikutnya tidak tersedia di log Android.</string>
 </resources>

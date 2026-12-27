@@ -719,7 +719,7 @@ class CarrierScreenTest {
                     assertTrue(labels.any { it.text == "Сначала мобильная сеть" })
                     assertTrue(labels.any { it.text == "Сначала Wi-Fi" })
                 }
-                assertEquals(name in listOf("diagnosisFailure", "diagnosisMobile"), tag("copySupport") != null)
+                assertEquals(name == "diagnosisMobile", tag("copySupport") != null)
                 assertEquals(name == "diagnosisFailure", tag("yandexTerms") != null)
                 if (name == "diagnosisFailure") {
                     assertTrue(labels.any { it.text == "Нет регистрации IMS" })

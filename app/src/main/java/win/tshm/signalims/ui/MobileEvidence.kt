@@ -95,10 +95,16 @@ internal fun MobileEvidence(report: Diagnosis, now: Long, fresh: Boolean, action
         if (support) Text(stringResource(R.string.network_supports_lte_voice),
             Modifier.testTag("lteSupport"), style = MaterialTheme.typography.bodyMedium)
         if (last != null) {
+            if (support) HorizontalDivider()
+            Text(stringResource(R.string.last_attempt), style = MaterialTheme.typography.titleSmall)
             FailureRow(last, active = fresh)
-            Text(stringResource(R.string.setup_help), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            action()
+            if (last.retryAt() == null) Text(stringResource(R.string.retry_missing),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (fresh && now - last.at in 0L until FRESH_MS) {
+                Text(stringResource(R.string.setup_help), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                action()
+            }
         }
     }
 }
