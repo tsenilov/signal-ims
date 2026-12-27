@@ -38,6 +38,18 @@ class SetupRetryTest {
         assertEquals("$setup\nsetup-complete\n", filtered)
     }
 
+    @Test fun serviceTimeoutWithSuccessfulExitDoesNotMarkDumpComplete() {
+        org.junit.Assume.assumeTrue(java.io.File("/bin/sh").canExecute())
+        for (error in listOf("*** SERVICE 'activity' DUMP TIMEOUT (2000ms) EXPIRED ***",
+            "Failure while dumping the service: timed out")) {
+            val process = ProcessBuilder("/bin/sh", "-c", "dumpsys() { cat; return 0; }\n" +
+                setupRetryCommand(listOf(id))).redirectErrorStream(true).start()
+            process.outputStream.bufferedWriter().use { it.write("$error\n") }
+            assertEquals("", process.inputStream.bufferedReader().use { it.readText() })
+            assertEquals(0, process.waitFor())
+        }
+    }
+
     @Test fun missingRadioDelayIsRecoveredAndSurvivesJournalEncoding() {
         val event = read(setup).single()
         assertEquals(10_800_000L, event.retryMs)

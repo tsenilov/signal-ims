@@ -118,8 +118,10 @@ internal fun setupRetryCommand(ids: List<Identity>): String {
     return """
         { dumpsys -t 2 activity service com.android.phone/.TelephonyDebugService 2>/dev/null &&
           echo 'setup-complete'; } |
-        grep -F -e ' - onEvaluateDataSetupRetry: ' -e 'setup-complete' |
+        grep -F -e ' - onEvaluateDataSetupRetry: ' -e 'setup-complete' -e 'DUMP TIMEOUT' -e 'Failure while dumping the service:' |
         sed -nE '
+        /DUMP TIMEOUT/q
+        /Failure while dumping the service:/q
         /^setup-complete$/p
         /mSubId.*mSubId/d
         s/^ *([0-9T:.-]+) - onEvaluateDataSetupRetry: \[DataProfile=\[ApnSetting\] [^,]*, [0-9]+, [^,]*, ims, .*\], transport=WWAN, cause=($causes)\(0x[0-9a-fA-F]+\), retryDelayMillis=([0-9]+)ms, \[NetworkRequestList: size=1, leading by .*Specifier: <TelephonyNetworkSpecifier \[mSubId = ($subs)\]>.*/setup \4 \1 \2 \3/p'
@@ -151,7 +153,8 @@ internal fun readFindings(ids: List<Identity>, now: () -> LocalDateTime,
         return rows.filter { it.startsWith("setup ") }.joinToString("\n")
     }
     fun hasTime() = clock() - startedAt < 8_000L
-    val setup = if (hasTime()) lookup() ?: if (hasTime()) lookup() else null else null
+    var setup = if (hasTime()) lookup() else null
+    if (setup == null && hasTime()) setup = lookup()
     val enriched = if (setup.isNullOrEmpty()) primary else
         primary + splitFindings(missing, "$setup\n$output", observed)
     if (!initialScan) return enriched
