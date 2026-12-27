@@ -94,7 +94,7 @@ internal fun refreshWait(stamp: Long?, now: Long): Long {
 // events or transfer the delay to another failure.
 internal fun NetworkFindings.withSavedDelays(saved: List<ImsFailure>) = copy(failures = failures.map { event ->
     if (event.retryMs != null) event else saved.firstOrNull {
-        it.at == event.at && it.route == event.route && it.cause == event.cause && it.retryMs != null
+        it.sameAttempt(event) && it.retryMs != null
     } ?: event
 })
 
@@ -103,10 +103,10 @@ internal fun NetworkFindings.withSavedDelays(saved: List<ImsFailure>) = copy(fai
 internal fun NetworkFindings.forMobileDisplay(saved: List<ImsFailure>, recoveredAt: Long, now: Long,
                                                clearedAt: Long = 0L): NetworkFindings {
     val cutoff = clearedAt.observedBy(now)
-    val newest = saved.filter { it.route in mobileAttempts && it.at > cutoff && it.at <= now }.maxOfOrNull { it.at } ?: 0L
+    val newest = saved.filter { it.route in mobileAttempts && it.at <= now }.maxOfOrNull { it.at } ?: 0L
     val success = maxOf(lastLteSuccess.observedBy(now), recoveredAt.observedBy(now))
     return copy(lastLteSuccess = success.takeIf { it > 0L }, failures = failures.filter {
-        it.route !in mobileAttempts || (it.at > cutoff && it.at >= newest)
+        it.route !in mobileAttempts || (it.at >= newest && it.survivesClear(cutoff, saved))
     }).withSavedDelays(saved)
 }
 

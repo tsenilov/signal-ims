@@ -130,6 +130,14 @@ internal data class PastVoice(val at: Long, val mask: Int) {
 
 internal fun Long?.observedBy(now: Long): Long = this?.takeIf { it in 1L..now } ?: 0L
 
+internal fun ImsFailure.sameAttempt(other: ImsFailure) =
+    at == other.at && route == other.route && cause == other.cause
+
+// 0.11.23 restored the saved rows on undo but left the clear timestamp in
+// place. Allow only those exact rows through, without lowering the cutoff.
+internal fun ImsFailure.survivesClear(cutoff: Long, saved: List<ImsFailure>) =
+    at > cutoff || saved.any { sameAttempt(it) }
+
 internal class VoiceJournal(context: android.content.Context, val id: Identity) {
     private val prefs = context.applicationContext.getSharedPreferences("voice_history_v1", 0)
     private val key = id.fileName
@@ -203,7 +211,7 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
     fun importFailures(incoming: List<ImsFailure>) {
         val now = System.currentTimeMillis()
         val cutoff = clearedAt.observedBy(now)
-        val merged = (incoming.filter { it.at > cutoff && it.at <= now } + failures)
+        val merged = (incoming.filter { it.at <= now && it.survivesClear(cutoff, failures) } + failures)
             .groupBy { it.at to it.route }.values.map { group ->
                 group.firstOrNull { it.retryMs != null } ?: group.first()
             }.sortedByDescending { it.at }.take(10)

@@ -80,6 +80,67 @@ class CarrierScreenTest {
         assertEquals(now - 500L, VoiceJournal(app, second).lastLteSuccess)
     }
 
+    @Test fun upgradeRespectsAnUndoFrom1123WithoutReopeningOtherClearedFailures() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val id = Identity(61, 1, 21, true)
+        val other = id.copy(subId = 62, slot = 0)
+        val now = System.currentTimeMillis()
+        val cutoff = now - 1_000L
+        val event = ImsFailure(now - 4_000L, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 13_111_000L)
+        // Literal legacy prefs: undo restored failed_ but left cleared_ unchanged.
+        val prefs = app.getSharedPreferences("voice_history_v1", 0)
+        assertTrue(prefs.edit().putLong("cleared_" + id.fileName, cutoff)
+            .putLong("cleared_" + other.fileName, cutoff)
+            .putString("failed_" + id.fileName, "${event.at},LTE,ERROR_UNSPECIFIED,13111000")
+            .putString("voice_" + id.fileName, "${now - 2_000L},2").commit())
+        val read = NetworkFindings(failures = listOf(event.copy(retryMs = null)))
+        fun retry(history: VoiceJournal, findings: NetworkFindings = read) =
+            LineState(history.id.slot, true, true, true, wifiVoice = true, availableVoice = 3, findings = findings)
+                .mobileRetry(history.failures, history.lastLteSuccess, System.currentTimeMillis(), history.clearedAt)
+        val upgraded = VoiceJournal(app, id)
+        assertEquals(event, retry(upgraded))
+        assertNull(retry(upgraded, NetworkFindings()))
+        assertNull(retry(upgraded, read.copy(lastLteSuccess = event.at)))
+        assertNull(retry(VoiceJournal(app, other), NetworkFindings(failures = listOf(event))))
+        val old = listOf(event.copy(at = cutoff), event.copy(route = SetupRoute.WIFI_TO_CELL),
+            event.copy(cause = SetupCause.USER_AUTHENTICATION))
+        val mixed = read.copy(failures = old + read.failures)
+        upgraded.recordNetwork(mixed)
+        val reopened = VoiceJournal(app, id)
+        assertEquals(cutoff, reopened.clearedAt)
+        assertEquals(listOf(event), reopened.failures)
+        val shown = mixed.forMobileDisplay(reopened.failures, reopened.lastLteSuccess, now, reopened.clearedAt)
+        assertEquals(listOf(event), shown.recentLteFailures(now))
+        val report = Diagnosis(3, true, true, Snapshot.parse("SIGNAL2 111010"), false, false, network = shown)
+        assertEquals(event, report.partialFailure(now))
+        assertTrue(report.supportText(now).contains("ERROR_UNSPECIFIED"))
+        reopened.clear()
+        reopened.recordNetwork(mixed)
+        assertNull(retry(VoiceJournal(app, id), mixed))
+        reopened.undo(emptyList())
+        assertEquals(event, retry(VoiceJournal(app, id), mixed))
+    }
+
+    @Test fun legacyUndoCanLearnAnExactDelayButANewerFailureStillWins() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val id = Identity(63, 1, 21, true)
+        val now = System.currentTimeMillis()
+        val cutoff = now - 1_000L
+        val event = ImsFailure(now - 4_000L, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 60_000L)
+        assertTrue(app.getSharedPreferences("voice_history_v1", 0).edit()
+            .putLong("cleared_" + id.fileName, cutoff)
+            .putString("failed_" + id.fileName, "${event.at},LTE,ERROR_UNSPECIFIED,0").commit())
+        val journal = VoiceJournal(app, id)
+        journal.importFailures(listOf(event.copy(cause = SetupCause.USER_AUTHENTICATION), event))
+        assertEquals(listOf(event), VoiceJournal(app, id).failures)
+        val newer = event.copy(at = cutoff + 1L, retryMs = null)
+        journal.importFailures(listOf(newer))
+        val reopened = VoiceJournal(app, id)
+        assertEquals(listOf(newer, event), reopened.failures)
+        val shorter = NetworkFindings(failures = listOf(event))
+        assertTrue(shorter.forMobileDisplay(reopened.failures, 0L, now, reopened.clearedAt).failures.isEmpty())
+    }
+
     @Test fun clearingHidesCachedFailuresAndUndoRestoresTheOriginalWatermark() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         val id = Identity(41, 1, 21, true)
