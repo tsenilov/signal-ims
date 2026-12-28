@@ -25,6 +25,8 @@ class CarrierDirectoryTest {
             assertEquals(carrierEntries.toSet(), find("").toSet())
             for (query in listOf("Мега фон", "megafon", "Mega‑Fon", "мегафонрус"))
                 assertEquals("MegaFon", find(query).single().brand)
+            for (query in listOf("Яндекс.Сим", "Yandex.SIM", "Яндекс · Сим", "Яндекс．Сим", "Сим\u00a0Яндекс"))
+                assertEquals("Yandex", find(query).single().brand)
             assertEquals("MTS", find("мтс").single().brand)
             assertEquals(find("ёта"), find("Ета"))
             assertTrue(find("Ета").any { it.brand == "Yota" })

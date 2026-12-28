@@ -937,7 +937,7 @@ class CarrierScreenTest {
                     assertNull(tag("copySupport"))
                     if (name == "diagnosisFailure") {
                         assertNotNull(tag("networkCodes"))
-                        assertTrue("Сеть не поддерживала VoLTE." in words())
+                        assertTrue("Во время этой проверки VoLTE был недоступен." in words())
                         assertFalse("VoLTE недоступен в текущей сети." in words())
                     }
                     settingsAt.longValue = System.currentTimeMillis() - 610_000L

@@ -140,7 +140,7 @@ internal data class DirectoryRow(val entry: CarrierEntry, val label: String, val
 }
 
 private fun String.searchKey() = lowercase(Locale.ROOT).replace('ё', 'е')
-    .filterNot { it.isWhitespace() || it in "-‐‑–—" }
+    .filterNot { it.isWhitespace() || it in ".·‐‑–—-．" }
 
 internal fun directoryRows(locale: Locale): List<DirectoryRow> {
     val collator = java.text.Collator.getInstance(locale)
@@ -154,8 +154,11 @@ internal fun directoryRows(locale: Locale): List<DirectoryRow> {
     }.sortedWith { a, b -> collator.compare(a.label, b.label) }
 }
 
+private val querySpaces = Regex("""[\s\p{Z}]+""")
+
 internal fun List<DirectoryRow>.matchingCarriers(query: String): List<DirectoryRow> {
-    val terms = query.trim().split(Regex("""\s+""")).map { it.searchKey() }
+    val terms = query.split(querySpaces).map { it.searchKey() }.filter { it.isNotEmpty() }.distinct()
+    if (terms.isEmpty()) return this
     return filter { row -> terms.all { term -> row.keywords.any { term in it } } }
 }
 

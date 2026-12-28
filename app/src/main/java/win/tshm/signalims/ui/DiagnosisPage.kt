@@ -407,7 +407,7 @@ private fun NetworkReasons(findings: NetworkFindings, historical: Boolean, now: 
         if (oldLte || historical) {
             Text(localized(R.string.diagnosis_last_lte, "Последняя проверка VoLTE") +
                 " · " + findingLabel(findings.lteAt, oldLte), style = t.labelMedium, color = c.onSurfaceVariant)
-            Text(localized(R.string.diagnosis_lte_past, "Сеть не поддерживала VoLTE."), style = t.bodyMedium)
+            Text(localized(R.string.diagnosis_lte_past, "Во время этой проверки VoLTE был недоступен."), style = t.bodyMedium)
         } else Text(localized(R.string.no_voice_lte, "VoLTE недоступен в текущей сети."), style = t.bodyMedium)
     }
     if (findings.wifiUnknown) {
