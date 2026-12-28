@@ -49,6 +49,30 @@ internal class ProfileRequestTest {
             assertFalse(q.begin(request))
         }
     }
+    @Test fun watcherTimeoutAfterSubmissionCannotReissueTheWrite() {
+        var clock = 0L
+        var writes = 0
+        val q = ProfileQueue { clock }
+        assertThrows(ControlError::class.java) {
+            q.submit(request) { nonce ->
+                val delivered = runInstrumentationOnce({
+                    assertSame(request, q.take(nonce))
+                    assertTrue(q.begin(request))
+                    writes++
+                    "SUBMITTED"
+                }, { clock += it }) {
+                    error("Cannot call disconnect() while connecting UiAutomation")
+                }
+                assertFalse(delivered)
+                clock = 13_000L
+                checkInstrumentation("")
+            }
+        }
+        assertEquals(1, writes)
+        assertFalse(q.begin(request))
+        assertNull(q.take(request.nonce))
+        assertThrows(IllegalStateException::class.java) { q.submit(request) { fail() } }
+    }
     @Test fun onlyOneMatchingWriteMayStart() {
         val q = ProfileQueue()
         val other = ProfileRequest(id,pending,target,false)

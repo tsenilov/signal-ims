@@ -16,4 +16,5 @@
     <string name="offer_moscow">البيانات لموسكو. تحقّق من منطقتك.</string>
     <string name="offer_beeline">تحقّق من باقات شبكة Beeline.</string>
     <string name="offer_abroad">لا تتوفر VoLTE عند التجوال على شبكات الشركاء الأجانب.</string>
+    <string name="sim_temporarily_unavailable">%1$s غير متاحة حاليًا. تحقق لاحقًا.</string>
 </resources>

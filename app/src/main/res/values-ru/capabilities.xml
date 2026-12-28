@@ -16,4 +16,5 @@
     <string name="offer_moscow">Данные по Москве. Уточните доступность в своём регионе.</string>
     <string name="offer_beeline">Проверьте условия для тарифов в сети билайн.</string>
     <string name="offer_abroad">В роуминге у зарубежных партнёров VoLTE недоступна.</string>
+    <string name="sim_temporarily_unavailable">%1$s сейчас недоступна. Проверьте позже.</string>
 </resources>

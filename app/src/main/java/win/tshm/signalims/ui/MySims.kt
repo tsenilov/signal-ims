@@ -159,6 +159,37 @@ private fun ConnectivityManager.wifiChanges() = callbackFlow<Network?> {
     awaitClose { runCatching { unregisterNetworkCallback(callback) } }
 }.distinctUntilChanged()
 
+// Keep only labels for missing subscriptions, in memory for this screen.
+// Never use a slot, name or inactive tab to find an editor or journal.
+internal data class SimTab(val token: String, val slot: Int, val name: String)
+internal data class SimTabs(val active: List<SimTab>, val missing: List<SimTab>, val selected: String?) {
+    fun update(current: List<SimTab>): SimTabs {
+        val absent = (missing + active).filter { old ->
+            current.none { it.token == old.token || (it.slot == old.slot && old.token != selected) }
+        }.distinctBy { it.slot }
+        val keep = selected?.takeIf { key -> (current + absent).any { it.token == key } }
+        return SimTabs(current, absent, keep ?: current.firstOrNull()?.token ?: selected)
+    }
+}
+
+@Composable
+private fun LineTabs(tabs: SimTabs, enabled: Boolean, select: (String) -> Unit) {
+    if (tabs.active.size + tabs.missing.size > 1 && tabs.active.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            tabs.active.forEach { item ->
+                FilterChip(selected = item.token == tabs.selected, onClick = { select(item.token) },
+                    enabled = enabled, modifier = Modifier.weight(1f),
+                    label = { Text("${item.slot + 1} · ${item.name}") })
+            }
+        }
+    }
+    tabs.missing.forEach { item ->
+        Text(androidx.compose.ui.res.stringResource(R.string.sim_temporarily_unavailable,
+            "${item.slot + 1} · ${item.name}"), Modifier.padding(vertical = 6.dp),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable
 internal fun MySims(
     controller: ImsController,
@@ -256,7 +287,22 @@ internal fun MySims(
             powerOff = false
         }
     }
-    val state by produceState<Sims>(Sims.Loading, requested, resumed, revision, control.lines.keys, control.busy) {
+    // Android may finish loading the second SIM after the foreground read.
+    // Invalidate only the local subscription list, never the controller.
+    var subscriptionRevision by remember { mutableIntStateOf(0) }
+    DisposableEffect(context, requested, resumed) {
+        val manager = context.getSystemService(SubscriptionManager::class.java)
+        val listener = object : SubscriptionManager.OnSubscriptionsChangedListener() {
+            override fun onSubscriptionsChanged() { subscriptionRevision++ }
+        }
+        val registered = requested && resumed && manager != null &&
+            context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED &&
+            runCatching { manager.addOnSubscriptionsChangedListener(context.mainExecutor, listener) }.isSuccess
+        onDispose {
+            if (registered) runCatching { manager?.removeOnSubscriptionsChangedListener(listener) }
+        }
+    }
+    val state by produceState<Sims>(Sims.Loading, requested, resumed, revision, subscriptionRevision, control.lines.keys, control.busy) {
         if (requested && resumed && !control.busy) {
             value = withContext(Dispatchers.IO) { readActiveSims(context) }
         }
@@ -267,14 +313,23 @@ internal fun MySims(
     val items = (state as? Sims.Active)?.items.orEmpty()
     val canConnect = requested && items.isNotEmpty()
     val tabs = remember(context) { context.getSharedPreferences("sim_tabs", Context.MODE_PRIVATE) }
-    var selected by remember(tabs) { mutableStateOf(tabs.getString("last", null)) }
+    var previousTabs by remember(tabs, requested) {
+        mutableStateOf(SimTabs(emptyList(), emptyList(), tabs.getString("last", null)))
+    }
     val tabKeys = remember(items) { items.associateWith { it.identity?.fileName } }
-    fun selectTab(item: SimSummary) {
-        val token = tabKeys[item] ?: return
-        selected = token
+    val choices = remember(tabKeys, previousTabs, state) {
+        if (state == Sims.Denied) SimTabs(emptyList(), emptyList(), null)
+        else previousTabs.update(items.mapNotNull { item ->
+            tabKeys[item]?.let { SimTab(it, item.slot, item.name) }
+        })
+    }
+    SideEffect { previousTabs = choices }
+    fun selectTab(token: String) {
+        if (choices.active.none { it.token == token }) return
+        previousTabs = choices.copy(selected = token)
         tabs.edit().putString("last", token).apply()
     }
-    val sim = items.firstOrNull { selected != null && tabKeys[it] == selected } ?: items.firstOrNull()
+    val sim = items.firstOrNull { choices.selected != null && tabKeys[it] == choices.selected }
     val identity = sim?.identity
     val line = sim?.let { item -> control.lines[item.subId]?.takeIf {
         it.slot == item.slot && item.identity?.let(controller::matches) == true
@@ -491,32 +546,42 @@ internal fun MySims(
     val checking = wifi == null || (reconnecting && cell == null) || pending ||
         (settling && local?.snapshot?.registered == null && control.connected)
     var localHistory by remember(journal) { mutableStateOf(false) }
-    var diagnose by remember(journal) { mutableStateOf(false) }
-    if (requested && sim != null && journal != null && identity != null) {
-        if (localHistory) {
-            HistoryPage(journal, sim.name, diagnose = { localHistory = false; diagnose = true }) { localHistory = false }
-            return
-        }
-        if (diagnose) {
-            val status = LineState(sim.slot, null, null, null)
-            val live = if (wifi == WifiPhase.ONLINE) status.withEvent(identity, event, reading)
-                else status.offline(local ?: cell)
-            DiagnosisPage(sim.name, identity, controller, wifi == WifiPhase.ONLINE, live, nr = sim.nr, isYandex = sim.yandexSim, sim = sim, journal = journal) { diagnose = false }
-            return
-        }
-    }
-    if (control.connected && sim != null && line != null) {
-        Column(Modifier.fillMaxSize()) {
-            if (items.size > 1) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items.forEach { item ->
-                        FilterChip(selected = item == sim, onClick = { selectTab(item) },
-                            enabled = !control.busy, modifier = Modifier.weight(1f),
-                            label = { Text("${item.slot + 1} · ${item.name}") })
-                    }
+    val diagnosis = remember(requested) { DiagnosisNavigation() }
+    if (requested && choices.missing.any { it.token == choices.selected }) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            LineTabs(choices, !control.busy, ::selectTab)
+            @Composable fun retry() {
+                TextButton(onClick = { subscriptionRevision++ }, enabled = !control.busy) {
+                    Text(localized(R.string.refresh, "Обновить"))
                 }
             }
-            key(sim.subId, sim.slot) {
+            if (diagnosis.visible) DetailPage(localized(R.string.self_check, "Самодиагностика"), diagnosis::close) { retry() }
+            else retry()
+        }
+        return
+    }
+    if (requested && sim != null && journal != null && identity != null &&
+        (localHistory || diagnosis.visible) && !(control.connected && line != null)) {
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(horizontal = 16.dp)) { LineTabs(choices, !control.busy, ::selectTab) }
+            key(identity) {
+                if (localHistory) {
+                    HistoryPage(journal, sim.name, diagnose = { localHistory = false; diagnosis.open(identity) }) { localHistory = false }
+                } else {
+                    val status = LineState(sim.slot, null, null, null)
+                    val live = if (wifi == WifiPhase.ONLINE) status.withEvent(identity, event, reading)
+                        else status.offline(local ?: cell)
+                    DiagnosisPage(sim.name, identity, controller, wifi == WifiPhase.ONLINE, live, nr = sim.nr,
+                        isYandex = sim.yandexSim, sim = sim, journal = journal, navigation = diagnosis, back = diagnosis::close)
+                }
+            }
+        }
+        return
+    }
+    if (requested && control.connected && sim != null && line != null) {
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(horizontal = 16.dp)) { LineTabs(choices, !control.busy, ::selectTab) }
+            key(identity) {
                 val display = if (reconnecting) line.offline(cell)
                     else if (wifi == WifiPhase.OFFLINE) line.offline(local)
                     else line.withEvent(identity, event, reading)
@@ -528,7 +593,7 @@ internal fun MySims(
                 val now = lastCheck?.let { checkClock(it, it) }
                 val timed = display.copy(checkedAt = lastCheck).forDisplay(now)
                 CarrierEditor(sim, timed, control, controller, reload, { onNetwork(sim.subId) }, displayTime = now,
-                    hasSecondSim = items.size > 1, checking = checking, journal = journal, reconnecting = reconnecting,
+                    hasSecondSim = items.size > 1, checking = checking, journal = journal, reconnecting = reconnecting, diagnosis = diagnosis,
                     resolving = resolving && display.voiceSnapshot().confirmedVoice == 0)
             }
         }
@@ -538,12 +603,7 @@ internal fun MySims(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (requested && sim != null && journal != null) {
-            if (items.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items.forEach { item ->
-                    FilterChip(selected = item == sim, onClick = { selectTab(item) },
-                        modifier = Modifier.weight(1f), label = { Text("${item.slot + 1} · ${item.name}") })
-                }
-            }
+            LineTabs(choices, !control.busy, ::selectTab)
             val offline = wifi == WifiPhase.OFFLINE
             val blank = LineState(sim.slot, null, null, null)
             val actual = if (offline) blank.offline(local)
@@ -563,7 +623,7 @@ internal fun MySims(
         }
         if (control.busy) return@Column
         if (requested && sim != null && journal != null && !control.searching) {
-            DiagnoseButton(true) { diagnose = true }
+            DiagnoseButton(true) { diagnosis.open(identity) }
             CarrierDirectory(sim)
         }
         if (!requested) {

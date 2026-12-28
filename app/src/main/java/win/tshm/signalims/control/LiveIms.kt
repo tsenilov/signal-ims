@@ -124,7 +124,7 @@ internal object EventRequests {
 
 internal fun eventCommand(key: String): String {
     require(UUID.fromString(key).toString() == key)
-    return "am instrument -w --no-restart -e observe $key win.tshm.signalims/.control.ProfileInstrumentation"
+    return "$PROFILE_INSTRUMENT -e observe $key win.tshm.signalims/.control.ProfileInstrumentation"
 }
 
 // A foreground session subscribes to active SIMs together. Changing the visible tab

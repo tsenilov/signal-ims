@@ -16,4 +16,5 @@
     <string name="offer_moscow">मॉस्को के आँकड़े। अपने क्षेत्र में जाँचें।</string>
     <string name="offer_beeline">Beeline नेटवर्क के प्लान देखें।</string>
     <string name="offer_abroad">विदेशी भागीदार नेटवर्क पर रोमिंग में VoLTE उपलब्ध नहीं है।</string>
+    <string name="sim_temporarily_unavailable">%1$s अभी उपलब्ध नहीं है। बाद में फिर जाँचें।</string>
 </resources>

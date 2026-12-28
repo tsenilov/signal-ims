@@ -105,7 +105,8 @@ private fun ProbeButton(report: String?, enabled: Boolean, check: () -> Unit) {
 internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState, controller: ImsController,
                           refresh: () -> Unit, network: () -> Unit, hasSecondSim: Boolean = false,
                           checking: Boolean = false, journal: VoiceJournal? = null, resolving: Boolean = false,
-                          reconnecting: Boolean = false, displayTime: Long? = null) {
+                          reconnecting: Boolean = false, displayTime: Long? = null,
+                          diagnosis: DiagnosisNavigation = remember { DiagnosisNavigation() }) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val policy = line.nrMode ?: sim.nr
@@ -153,7 +154,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         else -> null
     }
     val scroll = rememberScrollState()
-    var diagnose by remember(sim.identity) { mutableStateOf(false) }
+    val diagnose = diagnosis.visible
     var tools by remember { mutableStateOf(false) }
     var presets by remember(sim.identity) { mutableStateOf(false) }
     var showingHistory by remember(journal) { mutableStateOf(false) }
@@ -174,12 +175,12 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
         returnOffset = -1
     }
     if (showingHistory && journal != null) {
-        HistoryPage(journal, sim.name, diagnose = { showingHistory = false; diagnose = true }) { showingHistory = false }
+        HistoryPage(journal, sim.name, diagnose = { showingHistory = false; diagnosis.open(sim.identity) }) { showingHistory = false }
         return
     }
     if (disabling) DisableRestoreDialog(controller) { disabling = false }
     if (diagnose && sim.identity != null) {
-        DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !reconnecting, line, nr = policy, isYandex = sim.yandexSim, sim = sim, journal = journal) { diagnose = false }
+        DiagnosisPage(sim.name, sim.identity, controller, line.blocked != NO_WIFI && !reconnecting, line, nr = policy, isYandex = sim.yandexSim, sim = sim, journal = journal, navigation = diagnosis) { diagnosis.close() }
         return
     }
     if (presets && !line.externalProfile) {
@@ -195,7 +196,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
     if (tools) {
         DetailPage(localized(R.string.editor_connection_and_diagnostics, "Подключение и диагностика"), { tools = false }) {
             SettingsGroup(localized(R.string.diagnostics_title, "Диагностика")) {
-                if (sim.identity != null) DiagnoseButton(!busy && !waiting) { diagnose = true }
+                if (sim.identity != null) DiagnoseButton(!busy && !waiting) { diagnosis.open(sim.identity) }
                 if (journal != null) {
                     Row(Modifier.fillMaxWidth().testTag("toolsHistory").clickable { showingHistory = true }
                         .heightIn(min = 52.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -297,7 +298,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                 androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
             val checkLabel = if (busy || waiting) androidx.compose.ui.res.stringResource(R.string.check_pending)
                 else localized(R.string.self_check, "Самодиагностика")
-            val showDiagnosis = { returnOffset = scroll.value; diagnose = true }
+            val showDiagnosis = { returnOffset = scroll.value; diagnosis.open(sim.identity) }
             if (separateCheck && sim.identity != null) {
                 Spacer(Modifier.height(8.dp))
                 FilledTonalButton(onClick = showDiagnosis, enabled = !busy && !waiting,
@@ -329,6 +330,11 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                         }
                     } else if (Option.NR_BOTH in options) NrGuide(title, policy)
                     else if (line.externalProfile) GroupHelp(title, options, readOnly)
+                }
+                if (Option.LTE in options && !line.externalProfile) {
+                    Text(androidx.compose.ui.res.stringResource(R.string.voice_switch_help),
+                        Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+                        style = t.bodyMedium, color = c.onSurfaceVariant)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     val rows = remember(options, line.externalProfile) {

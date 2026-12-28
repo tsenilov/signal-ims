@@ -9,22 +9,62 @@ import android.os.PersistableBundle
 import android.telephony.CarrierConfigManager
 import java.lang.reflect.InvocationTargetException
 
+// These requests never inspect UI. Leave accessibility services running and
+// avoid waiting for an accessibility connection that another tool may own.
+internal const val PROFILE_AUTOMATION_FLAGS = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES or
+    UiAutomation.FLAG_DONT_USE_ACCESSIBILITY
+
+// A failed disconnect can strand the shell watcher before Android sends a result.
+// Limit the watcher inside the 15 s ADB timeout, after the 10 s write ticket expires.
+internal const val PROFILE_INSTRUMENT = "/system/bin/timeout 13 /system/bin/am instrument -w --no-restart"
+
+internal fun runInstrumentationOnce(
+    request: () -> String,
+    pause: (Long) -> Unit = { Thread.sleep(it) },
+    complete: (String) -> Unit
+): Boolean {
+    val result = try {
+        request()
+    } catch (failure: Exception) {
+        when ((failure as? InvocationTargetException)?.cause ?: failure) {
+            is SecurityException -> "DENIED"
+            is NoSuchMethodException -> "UNSUPPORTED"
+            else -> "ERROR"
+        }
+    }
+
+    // Only this disconnect failure is known to precede result delivery.
+    // Retry cleanup briefly on the worker, never the request or a success signal.
+    repeat(3) { attempt ->
+        try {
+            complete(if (attempt == 0) result else "UNAVAILABLE")
+            return true
+        } catch (failure: RuntimeException) {
+            if (failure !is IllegalStateException ||
+                failure.message?.startsWith("Cannot call disconnect() while connecting") != true ||
+                attempt == 2) return false
+            try {
+                pause(100L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+    }
+    return false
+}
+
 /** Runs against our own package only, from an owner-authorized local shell. */
 class ProfileInstrumentation : Instrumentation() {
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         Thread {
-            val result = try {
-                runRequest(arguments)
-            } catch (failure: Exception) {
-                when ((failure as? InvocationTargetException)?.cause ?: failure) {
-                    is SecurityException -> "DENIED"
-                    is NoSuchMethodException -> "UNSUPPORTED"
-                    else -> "ERROR"
-                }
+            val delivered = runInstrumentationOnce({ runRequest(arguments) }) { result ->
+                val ok = result == "SUBMITTED" || result == "OBSERVED" || result.startsWith("PROBE_")
+                finish(if (ok) Activity.RESULT_OK else Activity.RESULT_CANCELED,
+                    Bundle().apply { putString("signal", result) })
             }
-            finish(if (result == "SUBMITTED" || result == "OBSERVED" || result.startsWith("PROBE_")) Activity.RESULT_OK
-                else Activity.RESULT_CANCELED, Bundle().apply { putString("signal", result) })
+            if (!delivered) android.util.Log.w("SignalIMS", "Instrumentation completion unconfirmed")
         }.start()
     }
 
@@ -33,7 +73,7 @@ class ProfileInstrumentation : Instrumentation() {
         args?.getString("observe")?.let { key ->
             val request = EventRequests.take(key) ?: return "EXPIRED"
             if (!ImsEvents.accepts(request.id)) return "EXPIRED"
-            val ui = getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+            val ui = getUiAutomation(PROFILE_AUTOMATION_FLAGS)
                 ?: return "UNAVAILABLE"
             // Only the Android callback registration/removal needs this read permission.
             // No privileged identity is held during event delivery.
@@ -55,7 +95,7 @@ class ProfileInstrumentation : Instrumentation() {
             try { type.getMethod("overrideConfig", Integer.TYPE, PersistableBundle::class.java) }
             catch (_: NoSuchMethodException) { null }
         }
-        val automation = getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val automation = getUiAutomation(PROFILE_AUTOMATION_FLAGS)
             ?: return "UNAVAILABLE"
         if (probe) {
             val key = args.getString("probe")

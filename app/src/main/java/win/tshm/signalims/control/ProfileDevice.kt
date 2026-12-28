@@ -8,6 +8,11 @@ import android.util.AtomicFile
 import com.flyfishxu.kadb.Kadb
 import java.io.File
 
+internal fun profileCommand(nonce: String): String {
+    require(java.util.UUID.fromString(nonce).toString() == nonce)
+    return "$PROFILE_INSTRUMENT -e request $nonce win.tshm.signalims/.control.ProfileInstrumentation"
+}
+
 internal class ProfileFile(context: Context, id: Identity) : ProfileStore {
     private val file = AtomicFile(File(context.noBackupFilesDir, "profile-" + id.fileName))
     override fun load(): ProfileRecord? {
@@ -68,8 +73,7 @@ internal class ProfileDevice(private val app: Context, private val adb: Kadb, pr
             val request = ProfileRequest(id, requireNotNull(record), requireNotNull(plan), op == 2)
             if (id !in app.activeLines() || !app.idle()) throw ControlError(ProfileTransaction.STALE)
             profileQueue.submit(request) { nonce ->
-                val result = adb.shell("am instrument -w --no-restart -e request $nonce " +
-                    "win.tshm.signalims/.control.ProfileInstrumentation")
+                val result = adb.shell(profileCommand(nonce))
                 if (result.exitCode != 0) throw ControlError(localized(R.string.profile_android_did_not_confirm_instrumentation_startup, "Android не подтвердил запуск Instrumentation."))
                 checkInstrumentation(result.output)
             }

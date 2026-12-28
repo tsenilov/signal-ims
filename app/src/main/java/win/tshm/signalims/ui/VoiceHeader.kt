@@ -176,7 +176,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     ready -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
                     watching && !expired -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
                     line.registered == false && sim.yandexSim ->
-                        localized(R.string.carrier_voice_limit, "По условиям оператора VoLTE и VoWiFi недоступны. Подробнее в самодиагностике.")
+                        localized(R.string.voice_unconfirmed, "Голос не подтверждён")
                     line.registered == false && findings.any -> findings.summary(
                         staleFinding(findings.lteAt), staleFinding(findings.wifiAt))
                     line.registered == true && (line.lteVoice == null || line.wifiVoice == null) ->
@@ -193,6 +193,11 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     else -> localized(R.string.voice_check_service_availability, "Проверьте доступность услуг")
                 }
                 Text(detail, style = t.bodyMedium)
+                // Terms remain visible when the live reading is missing or in transition.
+                if (sim.yandexSim && !ready) {
+                    Text(androidx.compose.ui.res.stringResource(R.string.yandex_note),
+                        Modifier.padding(top = 6.dp).testTag("homeYandexTerms"), style = t.bodyMedium)
+                }
                 if (!checking && !resolving && journal != null && journal.id == sim.identity && line.slot == sim.slot) {
                     key(journal.id) { MobileRetry(line, journal) }
                 }

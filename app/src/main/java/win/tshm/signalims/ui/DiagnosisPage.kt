@@ -110,20 +110,38 @@ internal fun NetworkFindings.forMobileDisplay(saved: List<ImsFailure>, recovered
     }).withSavedDelays(saved)
 }
 
+// Only navigation survives a tab switch. A user opening the page authorizes
+// one initial check for that identity. Switching tabs only consults local data.
+internal class DiagnosisNavigation {
+    var visible by mutableStateOf(false)
+        private set
+    private var requested: Identity? = null
+    fun open(id: Identity?) {
+        requested = id
+        visible = id != null
+    }
+    fun requestedFor(id: Identity) = requested == id
+    fun consume() { requested = null }
+    fun close() = open(null)
+}
+
 @Composable
 internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController, online: Boolean,
-                          line: LineState?, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false, sim: SimSummary? = null, journal: VoiceJournal? = null, back: () -> Unit) {
+                          line: LineState?, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false, sim: SimSummary? = null, journal: VoiceJournal? = null,
+                          navigation: DiagnosisNavigation, back: () -> Unit) {
+    val checkOnOpen = remember(id) { navigation.requestedFor(id) }
+    SideEffect { navigation.consume() }
     val owner = LocalLifecycleOwner.current
     val control by controller.state.collectAsStateWithLifecycle()
     var attempt by remember(id, online, owner) { mutableIntStateOf(0) }
-    var opened by remember(id, owner) { mutableStateOf(false) }
+    var opened by remember(id, owner) { mutableStateOf(!checkOnOpen) }
     var rejectedOrder by remember(id, owner) { mutableLongStateOf(-1L) }
     var rejectedOfflineAt by remember(id, owner) { mutableLongStateOf(-1L) }
     val latestLine by rememberUpdatedState(line)
     fun recent() = if (online) controller.cachedDiagnosis(id, latestLine)?.takeIf { it.order > rejectedOrder }
         else latestLine?.offlineDiagnosis(id)?.takeIf { it.at > rejectedOfflineAt }
     var result by remember(id, online, owner) { mutableStateOf(recent()) }
-    var loading by remember(id, online, owner, attempt) { mutableStateOf(attempt > 0 || result == null) }
+    var loading by remember(id, online, owner, attempt) { mutableStateOf(attempt > 0 || (!opened && result == null)) }
     var expired by remember(id, online, owner, attempt) { mutableStateOf(false) }
     // A vendor shell may be blocked in socket I/O beyond the coroutine deadline.
     // Invalidate any superseded reading even if the request eventually returns.
@@ -193,13 +211,13 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
         kotlinx.coroutines.delay(refreshWait(stamp, System.currentTimeMillis()))
         cooldown = false
     }
-    DiagnosisScreen(name, loading, enriched, back, nr, isYandex, id.subId, sim, cooldown) { attempt++ }
+    DiagnosisScreen(name, loading, enriched, back, nr, isYandex, id.subId, sim, cooldown, cacheOnly = !checkOnOpen && attempt == 0) { attempt++ }
 }
 
 @Composable
 internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
                              back: () -> Unit, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false,
-                             subId: Int = -1, sim: SimSummary? = null, cooldown: Boolean = false, refresh: () -> Unit) {
+                             subId: Int = -1, sim: SimSummary? = null, cooldown: Boolean = false, cacheOnly: Boolean = false, refresh: () -> Unit) {
     val again = localized(R.string.diagnosis_refresh, "Проверить заново")
     val checking = localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
     val lineName = listOfNotNull(name, sim?.location).joinToString(" · ")
@@ -220,6 +238,7 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
             liveRegion = LiveRegionMode.Polite
         })
         if (result != null) DiagnosisResults(lineName, result, nr, loading, isYandex, subId, sim)
+        else if (!loading && cacheOnly) Text(localized(R.string.no_fresh_result, "Нет свежих данных"))
         else if (!loading) Text(localized(R.string.device_android_could_not_query_ims_refresh,
             "Android не выполнил запрос IMS. Обновите состояние."))
     }

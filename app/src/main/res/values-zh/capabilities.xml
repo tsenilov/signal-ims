@@ -16,4 +16,5 @@
     <string name="offer_moscow">莫斯科地区的数据。请确认您所在地区是否可用。</string>
     <string name="offer_beeline">请查看使用 Beeline 网络的套餐条款。</string>
     <string name="offer_abroad">在境外合作网络漫游时无法使用 VoLTE。</string>
+    <string name="sim_temporarily_unavailable">%1$s 暂时不可用，请稍后再试。</string>
 </resources>

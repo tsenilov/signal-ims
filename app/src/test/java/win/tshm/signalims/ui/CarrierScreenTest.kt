@@ -263,6 +263,40 @@ class CarrierScreenTest {
         println("SIGNAL_ICON=" + Base64.getEncoder().encodeToString(output.toByteArray()))
     }
 
+    @Test fun missingSelectionIsNeverAssignedToTheOtherSimOrASlotReplacement() {
+        val first = SimTab("one", 0, "A")
+        val second = SimTab("two", 1, "B")
+        val replacement = second.copy(token = "three")
+        val both = listOf(first, second)
+        val tabs = SimTabs(emptyList(), emptyList(), "two").update(both)
+        val partial = tabs.update(listOf(first))
+        assertEquals("two", partial.selected)
+        assertEquals(listOf(second), partial.missing)
+        assertEquals(tabs, partial.update(both))
+        val changed = partial.update(listOf(first, replacement))
+        assertEquals("two", changed.selected)
+        assertTrue(changed.active.none { it.token == changed.selected })
+        assertEquals("two", changed.update(emptyList()).update(listOf(first)).selected)
+        assertTrue(changed.copy(selected = "three").update(changed.active).missing.isEmpty())
+        val initial = SimTabs(emptyList(), emptyList(), null).update(both)
+        assertEquals("one", initial.update(listOf(second)).selected)
+    }
+
+    @Test fun diagnosticNavigationNeverRepeatsAnOpenOnTabChange() {
+        val nav = DiagnosisNavigation()
+        val first = Identity(1, 0, 100, true)
+        val second = first.copy(carrier = 101)
+        nav.open(first)
+        assertTrue(nav.requestedFor(first))
+        assertFalse(nav.requestedFor(second))
+        nav.consume()
+        assertTrue(nav.visible)
+        assertFalse(nav.requestedFor(first))
+        assertFalse(nav.requestedFor(second))
+        nav.close()
+        assertFalse(nav.visible)
+    }
+
     @Test fun localeResourcesAndCarrierAssetsArePackaged() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         for ((language, label) in mapOf(
@@ -278,6 +312,7 @@ class CarrierScreenTest {
             assertTrue(context.getString(R.string.sim_slot_1, 2).contains("2"))
             assertTrue(context.getString(R.string.help_about_1, "43").contains("43"))
             assertTrue(context.getString(R.string.voice_ims_registered).contains("IMS"))
+            assertTrue(context.getString(R.string.sim_temporarily_unavailable, "SIM2").contains("SIM2"))
         }
         val logos = operators.values.mapNotNull { it.logo }.distinct()
         assertTrue(logos.size >= 29)
@@ -448,6 +483,10 @@ class CarrierScreenTest {
                     append(Transition(Route.VoLTE, Route.VoWiFi, 1736158664000L + i * 240000, 22100L + i * 200, 3100L))
                 }
             }
+            val alternate = androidx.compose.runtime.mutableStateOf(false)
+            val navigation = DiagnosisNavigation()
+            val yandex = sim.copy(subId = 2, slot = 0, identity = Identity(2, 0, 200, true),
+                operator = identifyOperator("Яндекс Сим", "250", "ru"))
             val refreshingDiagnosis = androidx.compose.runtime.mutableStateOf(false)
             val expiredRetry = androidx.compose.runtime.mutableStateOf(false)
             val diagnosisAt = androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis() - 3_000)
@@ -511,6 +550,14 @@ class CarrierScreenTest {
                                     UpdateHeader(win.tshm.signalims.updates.UpdateState(ready = release),
                                         name != "updatePermission", { installs++ }, { details++ }, {})
                                     CarrierEditor(sim, shown.value, state, controller, {}, {}, checking = false, journal = history, reconnecting = false)
+                                }
+                            } else if (name == "day") {
+                                val selected = if (alternate.value) yandex else sim
+                                androidx.compose.runtime.key(selected.identity) {
+                                    val row = if (alternate.value) line.copy(slot = 0, registered = false, wifiVoice = false)
+                                        else line
+                                    CarrierEditor(selected, row, state.copy(lines = mapOf(selected.subId to row)),
+                                        controller, {}, {}, diagnosis = navigation)
                                 }
                             } else CarrierEditor(sim, shown.value, state, controller, {}, {}, checking = changing.value, journal = history, reconnecting = reconnecting.value)
                         }
@@ -843,7 +890,26 @@ class CarrierScreenTest {
                 click(quick)
                 assertNotNull(tag("repeatCheck"))
                 assertNull(tag("apply"))
+                if (name == "day") {
+                    alternate.value = true
+                    settle()
+                    assertNotNull(tag("repeatCheck"))
+                    assertNull(tag("checkingDiagnosis"))
+                    assertNull(tag("diagnosisResult"))
+                    val text = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                    assertTrue(text.any { "Яндекс" in it.text })
+                    assertFalse(text.any { "МегаФон" in it.text })
+                    assertTrue(text.any { it.text == activity.getString(R.string.no_fresh_result) })
+                }
                 click(checkNotNull(tag("detailBack")))
+                if (name == "day") {
+                    assertNotNull(tag("homeYandexTerms"))
+                    assertNull(tag("voice-VoWiFi"))
+                    val text = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                    assertTrue(text.any { it.text == activity.getString(R.string.voice_switch_help) })
+                    assertTrue(text.any { it.text == activity.getString(R.string.yandex_note) })
+                    assertTrue(text.any { it.text == activity.getString(R.string.voice_ims_not_registered) })
+                }
                 assertNotNull(tag("help-VoLTE"))
                 assertNull(tag("discard"))
             }

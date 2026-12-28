@@ -16,4 +16,5 @@
     <string name="offer_moscow">মস্কোর তথ্য। আপনার অঞ্চলে যাচাই করুন।</string>
     <string name="offer_beeline">Beeline নেটওয়ার্কের প্ল্যান দেখুন।</string>
     <string name="offer_abroad">বিদেশি সহযোগী নেটওয়ার্কে রোমিংয়ের সময় VoLTE নেই।</string>
+    <string name="sim_temporarily_unavailable">%1$s এখন উপলভ্য নেই। পরে আবার দেখুন।</string>
 </resources>

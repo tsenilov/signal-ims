@@ -16,4 +16,5 @@
     <string name="offer_moscow">Moscow. Check availability in your region.</string>
     <string name="offer_beeline">Check plans on the Beeline network.</string>
     <string name="offer_abroad">VoLTE is unavailable when roaming on foreign partner networks.</string>
+    <string name="sim_temporarily_unavailable">%1$s is currently unavailable. Try again later.</string>
 </resources>

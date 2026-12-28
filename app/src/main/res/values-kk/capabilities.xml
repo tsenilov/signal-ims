@@ -16,4 +16,5 @@
     <string name="offer_moscow">Мәскеу бойынша деректер. Өз аймағыңыздағы қолжетімділікті анықтаңыз.</string>
     <string name="offer_beeline">Beeline желісіндегі тариф шарттарын тексеріңіз.</string>
     <string name="offer_abroad">Шетелдік серіктестер желісінде роумингте VoLTE қолжетімсіз.</string>
+    <string name="sim_temporarily_unavailable">%1$s қазір қолжетімсіз. Кейінірек тексеріңіз.</string>
 </resources>

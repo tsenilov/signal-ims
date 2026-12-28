@@ -33,7 +33,7 @@ internal val probeBridge = ProbeBridge()
 
 internal fun supportCommand(nonce: String): String {
     require(UUID.fromString(nonce).toString() == nonce)
-    return "am instrument -w --no-restart -e check read -e probe $nonce win.tshm.signalims/.control.ProfileInstrumentation"
+    return "$PROFILE_INSTRUMENT -e check read -e probe $nonce win.tshm.signalims/.control.ProfileInstrumentation"
 }
 
 internal fun probeReport(output: String, received: Boolean): String {

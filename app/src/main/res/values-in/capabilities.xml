@@ -16,4 +16,5 @@
     <string name="offer_moscow">Data untuk Moskow. Periksa wilayah Anda.</string>
     <string name="offer_beeline">Periksa paket di jaringan Beeline.</string>
     <string name="offer_abroad">VoLTE tidak tersedia saat roaming di jaringan mitra asing.</string>
+    <string name="sim_temporarily_unavailable">%1$s saat ini tidak tersedia. Periksa lagi nanti.</string>
 </resources>

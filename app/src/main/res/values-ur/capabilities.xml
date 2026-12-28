@@ -16,4 +16,5 @@
     <string name="offer_moscow">ماسکو کی معلومات۔ اپنے علاقے میں دستیابی معلوم کریں۔</string>
     <string name="offer_beeline">Beeline نیٹ ورک کے پیکیج دیکھیں۔</string>
     <string name="offer_abroad">غیر ملکی شراکت داروں کے نیٹ ورک پر رومنگ میں VoLTE دستیاب نہیں۔</string>
+    <string name="sim_temporarily_unavailable">%1$s فی الحال دستیاب نہیں ہے۔ بعد میں دوبارہ چیک کریں۔</string>
 </resources>

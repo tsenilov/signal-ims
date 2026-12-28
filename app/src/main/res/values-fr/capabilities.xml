@@ -16,4 +16,5 @@
     <string name="offer_moscow">Données pour Moscou. Vérifiez votre région.</string>
     <string name="offer_beeline">Consultez les forfaits du réseau Beeline.</string>
     <string name="offer_abroad">VoLTE indisponible en itinérance sur les réseaux partenaires étrangers.</string>
+    <string name="sim_temporarily_unavailable">%1$s est indisponible pour le moment. Réessayez plus tard.</string>
 </resources>
