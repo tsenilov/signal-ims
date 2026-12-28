@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -25,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.ensureActive
 import win.tshm.signalims.R
 import win.tshm.signalims.control.*
 import win.tshm.signalims.localized
@@ -40,6 +42,7 @@ internal fun DiagnoseButton(enabled: Boolean, run: () -> Unit) {
 }
 
 internal fun Diagnosis.advice(): String? = when {
+    issue == DiagnosticIssue.NO_RESPONSE -> localized(R.string.diagnosis_no_response, "Ответ Android не получен. Отказ оператора не подтверждён.")
     paused -> localized(R.string.restore_paused, "Автоприменение приостановлено. Проверьте профиль и включите его снова в разделе «После перезагрузки».")
     issue == DiagnosticIssue.BUSY -> localized(R.string.update_wait_for_the_sim_operation_to, "Дождитесь завершения операции с SIM.")
     issue == DiagnosticIssue.ACCESS -> localized(R.string.device_wireless_debugging_access_unconfirmed, "Беспроводная отладка не подтвердила доступ.")
@@ -110,12 +113,25 @@ internal fun NetworkFindings.forMobileDisplay(saved: List<ImsFailure>, recovered
     }).withSavedDelays(saved)
 }
 
-// Only navigation survives a tab switch. A user opening the page authorizes
-// one initial check for that identity. Switching tabs only consults local data.
+// Retain the time and cache boundary, never the old bearer or settings.
+internal data class MissedRead(val timedOut: Boolean, val lastAt: Long?, val order: Long)
+
+// Opening the page authorizes one initial check. Switching tabs only consults local data.
 internal class DiagnosisNavigation {
     var visible by mutableStateOf(false)
         private set
     private var requested: Identity? = null
+    private val missed = mutableStateMapOf<Identity, MissedRead>()
+    fun failure(id: Identity) = missed[id]
+    fun recovered(id: Identity) { missed.remove(id) }
+    fun reject(id: Identity, timedOut: Boolean, current: Diagnosis?, line: LineState?, order: Long) {
+        val previous = missed[id]
+        val row = line?.takeIf { it.slot == id.slot }
+        val at = listOfNotNull(previous?.lastAt, row?.checkedAt,
+            current?.takeIf { it.voice?.registered != null }?.at).filter { it > 0L }.maxOrNull()
+        missed[id] = MissedRead(timedOut, at,
+            maxOf(previous?.order ?: 0L, current?.order ?: 0L, row?.voiceOrder ?: 0L, order))
+    }
     fun open(id: Identity?) {
         requested = id
         visible = id != null
@@ -128,34 +144,41 @@ internal class DiagnosisNavigation {
 @Composable
 internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController, online: Boolean,
                           line: LineState?, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false, sim: SimSummary? = null, journal: VoiceJournal? = null,
-                          navigation: DiagnosisNavigation, back: () -> Unit) {
+                          navigation: DiagnosisNavigation,
+                          read: suspend (Identity, Boolean, Boolean) -> Diagnosis? = controller::diagnose,
+                          back: () -> Unit) {
     val checkOnOpen = remember(id) { navigation.requestedFor(id) }
     SideEffect { navigation.consume() }
     val owner = LocalLifecycleOwner.current
     val control by controller.state.collectAsStateWithLifecycle()
     var attempt by remember(id, online, owner) { mutableIntStateOf(0) }
     var opened by remember(id, owner) { mutableStateOf(!checkOnOpen) }
-    var rejectedOrder by remember(id, owner) { mutableLongStateOf(-1L) }
-    var rejectedOfflineAt by remember(id, owner) { mutableLongStateOf(-1L) }
     val latestLine by rememberUpdatedState(line)
-    fun recent() = if (online) controller.cachedDiagnosis(id, latestLine)?.takeIf { it.order > rejectedOrder }
-        else latestLine?.offlineDiagnosis(id)?.takeIf { it.at > rejectedOfflineAt }
+    val failure = navigation.failure(id)
+    fun recent(): Diagnosis? {
+        val missed = navigation.failure(id)
+        return if (online) controller.cachedDiagnosis(id, latestLine)?.takeIf { it.order > (missed?.order ?: -1L) }
+        else latestLine?.offlineDiagnosis(id)?.takeIf { missed == null ||
+            (it.order > missed.order && it.at > (missed.lastAt ?: 0L)) }
+    }
     var result by remember(id, online, owner) { mutableStateOf(recent()) }
     var loading by remember(id, online, owner, attempt) { mutableStateOf(attempt > 0 || (!opened && result == null)) }
     var expired by remember(id, online, owner, attempt) { mutableStateOf(false) }
     // A vendor shell may be blocked in socket I/O beyond the coroutine deadline.
     // Invalidate any superseded reading even if the request eventually returns.
-    fun reject() {
-        rejectedOrder = maxOf(rejectedOrder, result?.order ?: 0L,
-            controller.state.value.lines[id.subId]?.voiceOrder ?: 0L)
-        if (!online) rejectedOfflineAt = maxOf(rejectedOfflineAt, latestLine?.checkedAt ?: 0L)
-        result = null
+    fun reject(timedOut: Boolean, report: Diagnosis? = null) {
+        val order = controller.state.value.lines[id.subId]?.voiceOrder ?: 0L
+        val fallback = report?.takeIf { it.voice?.registered != null }
+        navigation.reject(id, timedOut, fallback ?: result, latestLine, maxOf(order, report?.order ?: 0L))
+        // A separate verified framework event can still supply the voice route.
+        result = fallback
     }
     LaunchedEffect(id, online, owner, attempt, loading) {
         if (loading) {
-            kotlinx.coroutines.delay(12_000)
+            kotlinx.coroutines.delay(DIAGNOSIS_TIMEOUT_MS)
+            if (!loading) return@LaunchedEffect
             expired = true
-            reject()
+            reject(timedOut = true)
             loading = false
         }
     }
@@ -175,11 +198,20 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
             if (attempt == 0) result = recent()
             loading = attempt > 0 || result == null
             if (loading) {
-                val report = kotlinx.coroutines.withTimeoutOrNull(12_000) {
-                    controller.diagnose(id, online, allowRecent = attempt == 0)
+                var report: Diagnosis? = null
+                val completed = kotlinx.coroutines.withTimeoutOrNull(DIAGNOSIS_TIMEOUT_MS) {
+                    report = read(id, online, attempt == 0)
+                    true
                 }
+                ensureActive()
                 if (!expired) {
-                    if (report != null) result = report else reject()
+                    if (completed == null) reject(timedOut = true)
+                    else if (report == null || report?.issue == DiagnosticIssue.NO_RESPONSE)
+                        reject(timedOut = false, report = report)
+                    else {
+                        navigation.recovered(id)
+                        result = report
+                    }
                     loading = false
                 }
             }
@@ -190,10 +222,11 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
         if (!loading) {
             val current = result
             val newer = recent()?.takeIf {
-                if (online) it.canReplace(current, rejectedOrder)
+                if (online) it.canReplace(current, navigation.failure(id)?.order ?: -1L)
                 else current == null || it.at > current.at
             }
             result = (newer ?: current)?.withVoice(id, line)
+            if (result != null && result?.issue != DiagnosticIssue.NO_RESPONSE) navigation.recovered(id)
         }
     }
     val event by ImsEvents.latest.collectAsStateWithLifecycle()
@@ -211,13 +244,16 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
         kotlinx.coroutines.delay(refreshWait(stamp, System.currentTimeMillis()))
         cooldown = false
     }
-    DiagnosisScreen(name, loading, enriched, back, nr, isYandex, id.subId, sim, cooldown, cacheOnly = !checkOnOpen && attempt == 0) { attempt++ }
+    DiagnosisScreen(name, loading, enriched, back, nr, isYandex, id.subId, sim, cooldown,
+        cacheOnly = !checkOnOpen && attempt == 0,
+        failure = failure.takeIf { enriched == null || enriched.issue == DiagnosticIssue.NO_RESPONSE }) { attempt++ }
 }
 
 @Composable
 internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
                              back: () -> Unit, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false,
-                             subId: Int = -1, sim: SimSummary? = null, cooldown: Boolean = false, cacheOnly: Boolean = false, refresh: () -> Unit) {
+                             subId: Int = -1, sim: SimSummary? = null, cooldown: Boolean = false, cacheOnly: Boolean = false,
+                             failure: MissedRead? = null, refresh: () -> Unit) {
     val again = localized(R.string.diagnosis_refresh, "Проверить заново")
     val checking = localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
     val lineName = listOfNotNull(name, sim?.location).joinToString(" · ")
@@ -237,10 +273,20 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
         if (loading) Text(checking, Modifier.semantics {
             liveRegion = LiveRegionMode.Polite
         })
+        if (failure != null) {
+            if (result == null && failure.lastAt != null)
+                CheckTime(failure.lastAt, stringResource(R.string.diagnosis_last_confirmed))
+            if (!loading) {
+                Text(stringResource(if (failure.timedOut) R.string.diagnosis_timeout else R.string.diagnosis_no_response),
+                    Modifier.testTag("readFailure").semantics { liveRegion = LiveRegionMode.Polite })
+                FilledTonalButton(onClick = refresh, modifier = Modifier.fillMaxWidth().testTag("retryRead")) {
+                    Text(stringResource(R.string.diagnosis_retry_read))
+                }
+            }
+        }
         if (result != null) DiagnosisResults(lineName, result, nr, loading, isYandex, subId, sim)
-        else if (!loading && cacheOnly) Text(localized(R.string.no_fresh_result, "Нет свежих данных"))
-        else if (!loading) Text(localized(R.string.device_android_could_not_query_ims_refresh,
-            "Android не выполнил запрос IMS. Обновите состояние."))
+        else if (!loading && failure == null) Text(stringResource(if (cacheOnly) R.string.no_fresh_result
+            else R.string.device_android_could_not_query_ims_refresh))
     }
 }
 
@@ -257,10 +303,10 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
     val current = !historical && settingsAge == ReadingAge.CURRENT
     val previous = localized(R.string.update_last_check, "Последняя проверка").trimEnd()
     val stale = localized(R.string.no_fresh_result, "Нет свежих данных")
-    val active = report.voice?.technologies.orEmpty().takeUnless { expired }.orEmpty()
+    val active = report.voice?.takeIf { !expired && it.confirmedVoice != 0 }?.voiceTitle().orEmpty()
     val neutral = historical || active.isEmpty()
     val registered = report.voice?.registered.takeUnless { expired }
-    val restricted = isYandex && registered == false && current
+    val restricted = isYandex && registered == false && !historical
     val noAccess = report.issue == DiagnosticIssue.ACCESS
     val status = if (expired) stale else when (registered) {
         true -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
@@ -275,7 +321,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
             if (historical || loading) Text(previous, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 style = t.labelLarge)
             CheckTime(report.at, name, now)
-            Text(active.ifEmpty { status }, Modifier.semantics {
+            Text(active.ifEmpty { status }, Modifier.testTag("diagnosisVoice").semantics {
                 heading()
                 liveRegion = LiveRegionMode.Polite
             }, style = t.headlineSmall)
@@ -284,11 +330,14 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
             if (restricted) Text(androidx.compose.ui.res.stringResource(R.string.yandex_note), style = t.bodyMedium)
             if (report.canContactCarrier() && (current || report.network.any))
                 NetworkReasons(report.network, historical, now)
-            if (current && !(isYandex && report.canContactCarrier()))
+            val readIssue = report.issue != null && report.issue != DiagnosticIssue.OFFLINE &&
+                report.issue != DiagnosticIssue.NO_RESPONSE
+            if ((current || readIssue && !historical) && !(isYandex && report.canContactCarrier()))
                 report.advice()?.let { Text(it, style = t.bodyMedium) }
             if (!restricted && current && report.canContactCarrier()) SupportButton(report, loading)
         }
     }
+    if (report.issue == DiagnosticIssue.NO_RESPONSE) return
     fun flag(value: Boolean?) = when (value) {
         true -> localized(R.string.policy_on, "Вкл.")
         false -> localized(R.string.policy_off, "Выкл.")

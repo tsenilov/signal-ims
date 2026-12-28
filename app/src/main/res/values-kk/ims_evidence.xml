@@ -1,7 +1,7 @@
 <resources>
     <string name="mobile_wait">"Android қосылымды әлі растаған жоқ. Толық ақпаратты Wi-Fi арқылы тексеріңіз."</string>
     <string name="failed_setups">"Сәтсіз IMS қосылымдары"</string>
-    <string name="mobile_evidence">"LTE арқылы дауыс"</string>
+    <string name="mobile_evidence">"LTE желісінің мүмкіндіктері"</string>
     <string name="network_supports_lte_voice">"LTE желісі дауысты қолдайды. IMS тіркелуі бөлек көрсетіледі."</string>
     <string name="setup_apn">"IMS кіру нүктесі жоқ немесе белгісіз."</string>
     <string name="setup_access">"IMS қызметіне кіруге рұқсат жоқ."</string>

@@ -16,13 +16,20 @@ object ProfileTool {
             val base = args[3]
             val first = Plan.decode(args[4].toInt())
             val second = Plan.decode(args[5].toInt())
-            val mode = args[6].toInt() // 0 inspect, 1 install on clean, 2 remove exact match
+            val mode = args[6].toInt() // 0 inspect, 1 install on clean, 2 remove exact match, 3 foreground read
             val wanted = Plan.decode(args[7].toInt())
             val extension = args.getOrNull(8)
             require(validExtension(extension, first, second, wanted))
             require(sub in 0 until Int.MAX_VALUE && slot >= 0 && tokenPattern.matches(token))
-            require(hashPattern.matches(base) && mode in 0..2)
-            require(mode == 0 || android.os.Build.VERSION.SDK_INT < 34)
+            require(hashPattern.matches(base) && mode in 0..3)
+            val inspectOnly = mode == 0 || mode == FOREGROUND_READ
+            require(inspectOnly || android.os.Build.VERSION.SDK_INT < 34)
+            if (mode == FOREGROUND_READ) {
+                require(wanted == null)
+                // Fixed read-only PhoneTool mode. A phone error prints its
+                // own marker and cannot suppress the independent profile read.
+                PhoneTool.main(arrayOf(sub.toString(), slot.toString(), "2"))
+            }
             val service = CarrierService(sub, slot)
             @Suppress("DEPRECATION")
             fun inspect(): String {
@@ -47,7 +54,7 @@ object ProfileTool {
                 return match.code.toString()
             }
             val initial = inspect()
-            if (mode == 0) {
+            if (inspectOnly) {
                 println("PROFILE1 $initial")
                 return
             }

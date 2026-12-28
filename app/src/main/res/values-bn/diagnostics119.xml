@@ -9,4 +9,8 @@
     <string name="check_pending">অপেক্ষা করুন…</string>
     <string name="last_attempt">শেষ ব্যর্থ চেষ্টা</string>
     <string name="retry_missing">Android লগে পরবর্তী চেষ্টার সময় নেই।</string>
+    <string name="diagnosis_timeout">১২ সেকেন্ডের মধ্যে Android থেকে উত্তর আসেনি। এতে অপারেটরের প্রত্যাখ্যান নিশ্চিত হয় না।</string>
+    <string name="diagnosis_no_response">Android থেকে উত্তর আসেনি। এতে অপারেটরের প্রত্যাখ্যান নিশ্চিত হয় না।</string>
+    <string name="diagnosis_retry_read">আবার স্থিতি পড়ুন</string>
+    <string name="diagnosis_last_confirmed">সর্বশেষ নিশ্চিত স্থিতি</string>
 </resources>

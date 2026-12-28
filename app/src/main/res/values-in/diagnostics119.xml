@@ -9,4 +9,8 @@
     <string name="check_pending">Harap tunggu…</string>
     <string name="last_attempt">Upaya terakhir yang gagal</string>
     <string name="retry_missing">Waktu percobaan berikutnya tidak tersedia di log Android.</string>
+    <string name="diagnosis_timeout">Android tidak merespons dalam 12 detik. Belum ada konfirmasi penolakan dari operator.</string>
+    <string name="diagnosis_no_response">Tidak ada respons dari Android. Belum ada konfirmasi penolakan dari operator.</string>
+    <string name="diagnosis_retry_read">Baca ulang status</string>
+    <string name="diagnosis_last_confirmed">Status terakhir yang dikonfirmasi</string>
 </resources>

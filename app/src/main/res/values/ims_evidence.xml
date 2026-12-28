@@ -1,7 +1,7 @@
 <resources>
     <string name="mobile_wait">"Android has not reported a mobile voice connection. Check again on Wi-Fi for details."</string>
     <string name="failed_setups">"Failed IMS connections"</string>
-    <string name="mobile_evidence">"Voice over LTE"</string>
+    <string name="mobile_evidence">"LTE network support"</string>
     <string name="network_supports_lte_voice">"The LTE network reports voice support. Registration is shown separately."</string>
     <string name="setup_apn">"IMS access point missing or unknown."</string>
     <string name="setup_access">"IMS access was denied."</string>

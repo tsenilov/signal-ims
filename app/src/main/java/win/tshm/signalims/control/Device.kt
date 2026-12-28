@@ -33,7 +33,17 @@ internal fun Context.appliedConfig(subId: Int, vararg keys: String): Persistable
     } catch (_: RuntimeException) { null }
 }
 
-internal enum class DiagnosticIssue { OFFLINE, BUSY, ACCESS, SWITCHES, PROFILE }
+internal enum class DiagnosticIssue { OFFLINE, BUSY, ACCESS, NO_RESPONSE, SWITCHES, PROFILE }
+
+internal class MissingSnapshot(message: String) : ControlError(message)
+
+internal fun diagnosticReadIssue(error: Exception, verified: Boolean): DiagnosticIssue {
+    val missing = generateSequence<Throwable>(error) { it.cause }.take(12).any {
+        it is MissingSnapshot || it is java.net.SocketTimeoutException || it is java.io.EOFException ||
+            it is java.util.concurrent.TimeoutException || (verified && it is java.io.IOException)
+    }
+    return if (missing) DiagnosticIssue.NO_RESPONSE else DiagnosticIssue.ACCESS
+}
 
 internal data class Diagnosis(val allowed: Int?, val volte: Boolean?, val vowifi: Boolean?,
                               val voice: Snapshot?, val restore: Boolean, val paused: Boolean,
@@ -91,7 +101,7 @@ internal class Device(private val context: Context, private val adb: Kadb, priva
         require(apk.startsWith("/") && !apk.contains('\'') && !apk.contains('\n'))
         val result = adb.shell("CLASSPATH='$apk' app_process /system/bin win.tshm.signalims.control.PhoneTool " +
             "${id.subId} ${id.slot}$update")
-        if (result.exitCode != 0) throw ControlError(localized(R.string.device_android_could_not_query_ims_refresh, "Android не выполнил запрос IMS. Обновите состояние."))
+        if (result.exitCode != 0) throw MissingSnapshot(localized(R.string.device_android_could_not_query_ims_refresh, "Android не выполнил запрос IMS. Обновите состояние."))
         return result.output
     }
 
@@ -110,8 +120,7 @@ internal class Device(private val context: Context, private val adb: Kadb, priva
     // Foreground read only. Keep the boot reader and mutation protocol unchanged.
     fun details(order: Long): Triple<Snapshot, CallingModes, ServiceSample?> {
         val output = command(" 2")
-        val voice = Snapshot.parse(output)
-        return Triple(voice, CallingModes.parse(output), serviceSample(output, id, order, voice))
+        return parseDetails(output, id, order)
     }
 
     override fun read() = snapshot().settings ?: throw ControlError(localized(R.string.device_could_not_read_both_settings, "Не удалось прочитать обе настройки."))
@@ -125,6 +134,11 @@ internal class Device(private val context: Context, private val adb: Kadb, priva
             throw ControlError(localized(R.string.device_setting_unconfirmed_check_calling_options_in, "Android не подтвердил настройку. Проверьте доступность звонков в настройках SIM."))
         }
     }
+}
+
+internal fun parseDetails(output: String, id: Identity, order: Long): Triple<Snapshot, CallingModes, ServiceSample?> {
+    val voice = Snapshot.parse(output)
+    return Triple(voice, CallingModes.parse(output), serviceSample(output, id, order, voice))
 }
 
 internal fun <T> withDevice(context: Context, port: Int, body: (Kadb) -> T): T =

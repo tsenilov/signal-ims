@@ -79,7 +79,7 @@ internal class ProfileInstrumentationTest {
         val prefix = "/system/bin/timeout 13 /system/bin/am instrument -w --no-restart -e "
         val suffix = " win.tshm.signalims/.control.ProfileInstrumentation"
         assertEquals(prefix + "request $key" + suffix, profileCommand(key))
-        assertEquals(prefix + "observe $key" + suffix, eventCommand(key))
+        assertEquals(prefix.replace("timeout 13", "timeout 4") + "observe $key" + suffix, eventCommand(key))
         assertEquals(prefix + "check read -e probe $key" + suffix, supportCommand(key))
         assertThrows(IllegalArgumentException::class.java) { profileCommand("bad") }
         assertEquals(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES or

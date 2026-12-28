@@ -8,6 +8,8 @@ import android.util.AtomicFile
 import com.flyfishxu.kadb.Kadb
 import java.io.File
 
+internal const val FOREGROUND_READ = 3
+
 internal fun profileCommand(nonce: String): String {
     require(java.util.UUID.fromString(nonce).toString() == nonce)
     return "$PROFILE_INSTRUMENT -e request $nonce win.tshm.signalims/.control.ProfileInstrumentation"
@@ -72,21 +74,28 @@ internal class ProfileDevice(private val app: Context, private val adb: Kadb, pr
         if (op != 0 && Build.VERSION.SDK_INT >= 34) {
             val request = ProfileRequest(id, requireNotNull(record), requireNotNull(plan), op == 2)
             if (id !in app.activeLines() || !app.idle()) throw ControlError(ProfileTransaction.STALE)
-            profileQueue.submit(request) { nonce ->
+            profileQueue.write(request) { nonce ->
                 val result = adb.shell(profileCommand(nonce))
-                if (result.exitCode != 0) throw ControlError(localized(R.string.profile_android_did_not_confirm_instrumentation_startup, "Android не подтвердил запуск Instrumentation."))
-                checkInstrumentation(result.output)
+                result.output.takeIf { result.exitCode == 0 }
             }
             return awaitProfile(request.expected(), { Thread.sleep(250) }, record.takeIf { request.remove }) { inspect(record) }
         }
+        return Check.parse(shellOutput(record, op, plan))
+    }
+
+    // Both reports come from the same subscription and one app_process.
+    // Writes and their independent verification still use the original protocol.
+    fun foreground(record: ProfileRecord?): String = shellOutput(record, FOREGROUND_READ, null)
+
+    private fun shellOutput(record: ProfileRecord?, op: Int, plan: Plan?): String {
         val apk = app.applicationInfo.sourceDir
         require(apk.startsWith("/") && !apk.contains('\'') && !apk.contains('\n'))
         val args = listOfNotNull(id.subId, id.slot, record?.token ?: "0".repeat(32), record?.base ?: "0".repeat(64),
             record?.applied?.code ?: 0, record?.next?.code ?: 0, op, plan?.code ?: 0, record?.extension).joinToString(" ")
         if (id !in app.activeLines()) throw ControlError(localized(R.string.profile_sim_list_changed_refresh_the_data, "Состав SIM изменился. Обновите данные."))
-        if (op != 0 && !app.idle()) throw ControlError(localized(R.string.device_end_the_call_first, "Сначала завершите звонок."))
+        if (op in 1..2 && !app.idle()) throw ControlError(localized(R.string.device_end_the_call_first, "Сначала завершите звонок."))
         val result = adb.shell("CLASSPATH='$apk' app_process /system/bin win.tshm.signalims.control.ProfileTool $args")
         if (result.exitCode != 0) throw ControlError(localized(R.string.profile_profile_access_unconfirmed, "Android не подтвердил доступ к профилю."))
-        return Check.parse(result.output)
+        return result.output
     }
 }

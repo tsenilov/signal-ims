@@ -2,6 +2,11 @@ package win.tshm.signalims.control
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 internal class ProfileRequestTest {
     private val id = Identity(11, 1, 1, true)
@@ -82,6 +87,76 @@ internal class ProfileRequestTest {
             assertTrue(q.begin(request))
             assertFalse(q.begin(request))
         }
+    }
+
+    @Test fun lostOrUnrelatedReplyNeverConfirmsAWrite() {
+        val ok = "INSTRUMENTATION_RESULT: signal=SUBMITTED\nINSTRUMENTATION_CODE: -1"
+        val queue = ProfileQueue()
+        val missing = assertThrows(ControlError::class.java) { queue.write(request) { ok } }
+        assertEquals(NoticeKind.WRITE_ERROR, missing.kind)
+        val unavailable = "INSTRUMENTATION_RESULT: signal=UNAVAILABLE\nINSTRUMENTATION_CODE: 0"
+        for (reply in listOf(null, "", unavailable, "$ok\n$ok", "$ok\nINSTRUMENTATION_ABORTED")) {
+            val attempt = ProfileRequest(id, pending, target, false)
+            var writes = 0
+            val failure = assertThrows(ControlError::class.java) {
+                queue.write(attempt) { key ->
+                    assertTrue(queue.begin(requireNotNull(queue.take(key))))
+                    writes++
+                    reply
+                }
+            }
+            assertEquals(NoticeKind.WRITE_ERROR, failure.kind)
+            assertEquals(1, writes)
+            assertFalse(queue.begin(attempt))
+        }
+        val confirmed = ProfileRequest(id, pending, target, false)
+        queue.write(confirmed) { key ->
+            assertTrue(queue.begin(requireNotNull(queue.take(key))))
+            ok
+        }
+    }
+
+    @Test fun concurrentUiReadWhileCompletingCannotClaimOrReplayAWrite() {
+        val queue = ProfileQueue()
+        val submitted = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val writes = AtomicInteger()
+        val task = FutureTask {
+            assertThrows(ControlError::class.java) {
+                queue.write(request) { key ->
+                    val claimed = requireNotNull(queue.take(key))
+                    val delivered = runInstrumentationOnce({
+                        assertTrue(queue.begin(claimed))
+                        writes.incrementAndGet()
+                        "SUBMITTED"
+                    }, pause = {
+                        submitted.countDown()
+                        assertTrue(finish.await(5, TimeUnit.SECONDS))
+                    }) { error("Cannot call disconnect() while connecting UiAutomation") }
+                    assertFalse(delivered)
+                    throw java.net.SocketTimeoutException()
+                }
+            }.kind
+        }
+        val worker = thread { task.run() }
+        try {
+            assertTrue(submitted.await(5, TimeUnit.SECONDS))
+            EventRequests.submit(listOf(id)) { key ->
+                assertNull(queue.take(key))
+                assertNull(EventRequests.take(request.nonce))
+                assertNotNull(EventRequests.take(key))
+                assertFalse(queue.begin(request))
+                assertThrows(IllegalStateException::class.java) {
+                    queue.write(ProfileRequest(id, pending, target, false)) { fail(); null }
+                }
+            }
+        } finally {
+            finish.countDown()
+            worker.join(5000L)
+        }
+        assertEquals(NoticeKind.WRITE_ERROR, task.get(5, TimeUnit.SECONDS))
+        assertThrows(IllegalStateException::class.java) { queue.write(request) { fail(); null } }
+        assertEquals(1, writes.get())
     }
     @Test fun refusesForeignOverlayAndChangedJournalOrBaseline() {
         assertTrue(request.accepts(pending,clean) { null })

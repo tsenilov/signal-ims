@@ -9,4 +9,8 @@
     <string name="check_pending">Aguarde…</string>
     <string name="last_attempt">Última tentativa sem sucesso</string>
     <string name="retry_missing">O registro do Android não indica o horário da próxima tentativa.</string>
+    <string name="diagnosis_timeout">O Android não respondeu em 12 segundos. Isso não confirma uma recusa da operadora.</string>
+    <string name="diagnosis_no_response">Nenhuma resposta do Android foi recebida. Isso não confirma uma recusa da operadora.</string>
+    <string name="diagnosis_retry_read">Ler o estado novamente</string>
+    <string name="diagnosis_last_confirmed">Último estado confirmado</string>
 </resources>

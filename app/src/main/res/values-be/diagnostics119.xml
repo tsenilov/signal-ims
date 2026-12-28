@@ -9,4 +9,8 @@
     <string name="check_pending">Пачакайце…</string>
     <string name="last_attempt">Апошняя няўдалая спроба</string>
     <string name="retry_missing">У журнале Android няма часу наступнай спробы.</string>
+    <string name="diagnosis_timeout">Android не адказаў за 12 секунд. Адмова аператара не пацверджана.</string>
+    <string name="diagnosis_no_response">Адказ Android не атрыманы. Адмова аператара не пацверджана.</string>
+    <string name="diagnosis_retry_read">Паўтарыць чытанне</string>
+    <string name="diagnosis_last_confirmed">Апошні пацверджаны стан</string>
 </resources>

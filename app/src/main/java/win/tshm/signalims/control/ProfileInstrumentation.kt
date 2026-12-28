@@ -72,14 +72,15 @@ class ProfileInstrumentation : Instrumentation() {
         val app = targetContext.applicationContext
         args?.getString("observe")?.let { key ->
             val request = EventRequests.take(key) ?: return "EXPIRED"
-            if (!ImsEvents.accepts(request.id)) return "EXPIRED"
+            if (!request.current()) return "EXPIRED"
             val ui = getUiAutomation(PROFILE_AUTOMATION_FLAGS)
                 ?: return "UNAVAILABLE"
+            if (!request.current()) return "EXPIRED"
             // Only the Android callback registration/removal needs this read permission.
             // No privileged identity is held during event delivery.
             ui.adoptShellPermissionIdentity(android.Manifest.permission.READ_PRECISE_PHONE_STATE)
             return try {
-                if (ImsEvents.attach(app, request.id)) "OBSERVED" else "UNAVAILABLE"
+                if (request.register { ImsEvents.attach(app, it) }) "OBSERVED" else "UNAVAILABLE"
             } finally {
                 ui.dropShellPermissionIdentity()
             }

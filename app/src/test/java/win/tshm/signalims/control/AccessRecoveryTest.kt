@@ -78,4 +78,55 @@ internal class AccessRecoveryTest {
         assertEquals(event.observedAt, measured.at)
         assertEquals(event.order, measured.order)
     }
+
+    @Test fun lostTransportAndExplicitRefusalAreDifferentFromNegativeRegistration() {
+        assertEquals(DiagnosticIssue.NO_RESPONSE, diagnosticReadIssue(EOFException(), false))
+        assertEquals(DiagnosticIssue.NO_RESPONSE, diagnosticReadIssue(IOException(java.net.SocketTimeoutException()), false))
+        assertEquals(DiagnosticIssue.NO_RESPONSE, diagnosticReadIssue(java.net.SocketException(), true))
+        assertEquals(DiagnosticIssue.ACCESS, diagnosticReadIssue(java.net.ConnectException(), false))
+        assertEquals(DiagnosticIssue.ACCESS, diagnosticReadIssue(SecurityException(), true))
+        val unavailable = assertThrows(ControlError::class.java) { Snapshot.parse("SIGNAL1 ERROR") }
+        assertEquals(DiagnosticIssue.ACCESS, diagnosticReadIssue(unavailable, true))
+        val truncated = assertThrows(ControlError::class.java) { Snapshot.parse("SIGNAL1 1") }
+        assertEquals(DiagnosticIssue.NO_RESPONSE, diagnosticReadIssue(truncated, true))
+        assertEquals(false, Snapshot.parse("SIGNAL1 11000").registered)
+    }
+
+    @Test fun cancelledDelayedOrSwitchedReadCannotReplaceTheLastVerifiedTime() {
+        val row = LineState(first.slot, true, true, true, wifiVoice = true,
+            checkedAt = 1234L, voiceElapsed = 300L, voiceOrder = 7L, confirmedPolicy = 3)
+        val before = ControlState(connected = true, connectPort = 31234,
+            lines = mapOf(first.subId to row, second.subId to row.copy(slot = second.slot)))
+        val waiting = before.invalidateDiagnosis(first)
+        assertEquals(1234L, waiting.lines.getValue(first.subId).checkedAt)
+        assertNull(waiting.cachedDiagnosis(first, first, null, 301L))
+        assertNotNull(waiting.cachedDiagnosis(second, second, null, 301L))
+        val job = kotlinx.coroutines.Job()
+        job.checkDiagnosis(100L, 101L, true)
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            job.checkDiagnosis(100L, 100L + DIAGNOSIS_TIMEOUT_MS, true)
+        }
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            job.checkDiagnosis(100L, 102L, false)
+        }
+        job.cancel()
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            job.checkDiagnosis(100L, 103L, true)
+        }
+    }
+
+    @Test fun foregroundReadKeepsTheTwoReportsIndependent() {
+        val base = "b".repeat(64)
+        val firstOutput = "SIGNAL2 111010\nCAP1 101\nWFC1 12\nPROFILE1 FOREIGN"
+        val secondOutput = "SIGNAL1 ERROR\nPROFILE1 0 $base"
+        val (voice, modes, sample) = parseDetails(firstOutput, first, 9L)
+        assertEquals(2, voice.confirmedVoice)
+        assertEquals(CallingModes(1, 2), modes)
+        assertEquals(first, sample?.id)
+        assertEquals(true, sample?.sms)
+        assertThrows(ExternalProfile::class.java) { Check.parse(firstOutput) }
+        assertThrows(ControlError::class.java) { parseDetails(secondOutput, second, 10L) }
+        assertEquals(Check(null, base), Check.parse(secondOutput))
+        assertThrows(ControlError::class.java) { parseDetails("$firstOutput\n$secondOutput", first, 9L) }
+    }
 }

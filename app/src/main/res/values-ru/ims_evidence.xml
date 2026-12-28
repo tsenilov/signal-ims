@@ -1,7 +1,7 @@
 <resources>
     <string name="mobile_wait">"Android пока не сообщил о подключении. Подробности можно проверить при возврате Wi-Fi."</string>
     <string name="failed_setups">"Неудачные подключения IMS"</string>
-    <string name="mobile_evidence">"Голос по LTE"</string>
+    <string name="mobile_evidence">"Возможности сети LTE"</string>
     <string name="network_supports_lte_voice">"Сеть LTE поддерживает голос. Регистрация IMS показана отдельно."</string>
     <string name="setup_apn">"Точка доступа IMS отсутствует или не распознана."</string>
     <string name="setup_access">"Отказ в доступе к IMS."</string>

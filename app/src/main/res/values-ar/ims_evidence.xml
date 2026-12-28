@@ -1,7 +1,7 @@
 <resources>
     <string name="mobile_wait">"لم يؤكد Android اتصال الصوت بعد. راجع التفاصيل عند عودة Wi-Fi."</string>
     <string name="failed_setups">"محاولات اتصال IMS الفاشلة"</string>
-    <string name="mobile_evidence">"الصوت عبر LTE"</string>
+    <string name="mobile_evidence">"إمكانات شبكة LTE"</string>
     <string name="network_supports_lte_voice">"تدعم شبكة LTE الصوت. يظهر تسجيل IMS بشكل منفصل."</string>
     <string name="setup_apn">"نقطة وصول IMS مفقودة أو غير معروفة."</string>
     <string name="setup_access">"رُفض الوصول إلى IMS."</string>

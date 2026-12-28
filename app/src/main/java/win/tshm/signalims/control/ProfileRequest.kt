@@ -50,12 +50,14 @@ internal class ProfileQueue(private val millis: () -> Long = { System.nanoTime()
     private var active: ProfileRequest? = null
     private var started = 0L
     private var claimed = false
+    private var begun = false
 
     fun <T> submit(request: ProfileRequest, run: (String) -> T): T {
         synchronized(this) {
             check(active == null && request.issueOnce())
             started = millis()
             claimed = false
+            begun = false
             active = request
         }
         return try { run(request.nonce) } finally {
@@ -74,9 +76,29 @@ internal class ProfileQueue(private val millis: () -> Long = { System.nanoTime()
     }
 
     @Synchronized fun begin(request: ProfileRequest): Boolean {
-        if (!claimed || active !== request || !fresh()) return false
-        active = null
+        if (!claimed || begun || active !== request || !fresh()) return false
+        begun = true
         return true
+    }
+
+    // Keep ownership until the watcher returns. Only an unambiguous result
+    // for a mutation authorized in this process may advance the transaction.
+    fun write(request: ProfileRequest, send: (String) -> String?) {
+        val (output, authorized) = submit(request) { nonce ->
+            val reply = try {
+                send(nonce)
+            } catch (e: java.util.concurrent.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            synchronized(this) {
+                active = null
+                reply to begun
+            }
+        }
+        checkInstrumentation(output.orEmpty())
+        if (!authorized) throw ControlError(NoticeKind.WRITE_ERROR)
     }
 }
 
@@ -85,15 +107,17 @@ internal val profileQueue = ProfileQueue { android.os.SystemClock.elapsedRealtim
 internal fun checkInstrumentation(output: String) {
     val lines = output.lineSequence().map { it.trim() }.toList()
     val result = lines.singleOrNull { it.startsWith("INSTRUMENTATION_RESULT: signal=") }?.substringAfter('=')
-    if (result == "SUBMITTED" && lines.filter { it.startsWith("INSTRUMENTATION_CODE:") } ==
-        listOf("INSTRUMENTATION_CODE: -1") && lines.none { it.startsWith("INSTRUMENTATION_FAILED") ||
-        it.startsWith("INSTRUMENTATION_ABORTED") || it.contains("shortMsg=") }) return
+    val code = lines.singleOrNull { it.startsWith("INSTRUMENTATION_CODE:") }
+    if (lines.any { it.startsWith("INSTRUMENTATION_FAILED") ||
+        it.startsWith("INSTRUMENTATION_ABORTED") || it.contains("shortMsg=") }) throw ControlError(NoticeKind.WRITE_ERROR)
+    if (result == "SUBMITTED" && code == "INSTRUMENTATION_CODE: -1") return
+    if (code != "INSTRUMENTATION_CODE: 0") throw ControlError(NoticeKind.WRITE_ERROR)
     throw ControlError(when (result) {
         "UNSUPPORTED" -> localized(R.string.request_android_did_not_provide_the_profile, "Android не предоставил метод изменения профиля в Instrumentation.")
         "DENIED" -> localized(R.string.request_android_rejected_the_instrumentation_request_check, "Android отклонил запрос Instrumentation. Проверьте действующий профиль.")
         "STALE" -> ProfileTransaction.STALE
         "EXPIRED" -> localized(R.string.request_change_request_expired_check_sim_status, "Заявка на изменение устарела. Проверьте состояние SIM.")
-        else -> localized(R.string.request_no_response_from_instrumentation_check_sim, "Нет подтверждения от Instrumentation. Проверьте состояние SIM перед повтором.")
+        else -> throw ControlError(NoticeKind.WRITE_ERROR)
     })
 }
 

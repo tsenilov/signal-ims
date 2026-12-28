@@ -136,8 +136,10 @@ internal fun MobileEvidence(report: Diagnosis, now: Long, fresh: Boolean, action
     val support = fresh && network.lteSupported
     val active = fresh && report.volte == true && (report.allowed ?: 0) and 1 != 0
     if (!support && last == null) return
-    SettingsGroup(stringResource(if (last?.route == SetupRoute.WIFI_TO_CELL)
-        R.string.sim_mobile_network else R.string.mobile_evidence)) {
+    // LTE support comes from the registry read. A new voice callback cannot redate it.
+    val title = if (support) stringResource(R.string.mobile_evidence) + " · " + sampleTime(report.settingsAt)
+        else stringResource(R.string.sim_mobile_network)
+    SettingsGroup(title) {
         if (support) Text(stringResource(R.string.network_supports_lte_voice),
             Modifier.testTag("lteSupport"), style = MaterialTheme.typography.bodyMedium)
         if (last != null) {

@@ -9,4 +9,8 @@
     <string name="check_pending">يرجى الانتظار…</string>
     <string name="last_attempt">آخر محاولة فاشلة</string>
     <string name="retry_missing">وقت المحاولة التالية غير متاح في سجل Android.</string>
+    <string name="diagnosis_timeout">لم يردّ Android خلال 12 ثانية. لا يؤكد ذلك رفض مشغّل الشبكة.</string>
+    <string name="diagnosis_no_response">لم يصل ردّ من Android. لا يؤكد ذلك رفض مشغّل الشبكة.</string>
+    <string name="diagnosis_retry_read">إعادة قراءة الحالة</string>
+    <string name="diagnosis_last_confirmed">آخر حالة مؤكدة</string>
 </resources>

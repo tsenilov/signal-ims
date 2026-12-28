@@ -9,4 +9,8 @@
     <string name="check_pending">Patientez…</string>
     <string name="last_attempt">Dernière tentative échouée</string>
     <string name="retry_missing">Le journal Android ne précise pas l’heure du prochain essai.</string>
+    <string name="diagnosis_timeout">Android n’a pas répondu dans les 12 secondes. Cela ne confirme pas un refus de l’opérateur.</string>
+    <string name="diagnosis_no_response">Aucune réponse reçue d’Android. Cela ne confirme pas un refus de l’opérateur.</string>
+    <string name="diagnosis_retry_read">Relire l’état</string>
+    <string name="diagnosis_last_confirmed">Dernier état confirmé</string>
 </resources>

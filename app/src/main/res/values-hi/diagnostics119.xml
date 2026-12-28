@@ -9,4 +9,8 @@
     <string name="check_pending">कृपया प्रतीक्षा करें…</string>
     <string name="last_attempt">पिछला असफल प्रयास</string>
     <string name="retry_missing">Android लॉग में अगले प्रयास का समय नहीं है।</string>
+    <string name="diagnosis_timeout">Android से 12 सेकंड में जवाब नहीं मिला। इससे ऑपरेटर के इनकार की पुष्टि नहीं होती।</string>
+    <string name="diagnosis_no_response">Android से जवाब नहीं मिला। इससे ऑपरेटर के इनकार की पुष्टि नहीं होती।</string>
+    <string name="diagnosis_retry_read">स्थिति फिर से पढ़ें</string>
+    <string name="diagnosis_last_confirmed">पिछली पुष्ट स्थिति</string>
 </resources>

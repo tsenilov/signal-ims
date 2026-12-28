@@ -107,18 +107,48 @@ internal class LiveImsTest {
 
     @Test fun requestIsSingleUseAndNeverEncodesASimOrAWrite() {
         var consumed = ""
-        EventRequests.submit(id) { key ->
-            assertNull(EventRequests.take("invalid"))
-            assertEquals(id, EventRequests.take(key)?.id)
-            assertNull(EventRequests.take(key))
-            assertTrue(eventCommand(key).contains("--no-restart -e observe "))
-            assertFalse(eventCommand(key).contains("request"))
-            consumed = key
-        }
+        ImsEvents.start()
+        try {
+            EventRequests.submit(listOf(id)) { key ->
+                assertNull(EventRequests.take("invalid"))
+                assertTrue(EventRequests.take(key)!!.register { it == id })
+                assertNull(EventRequests.take(key))
+                assertTrue(eventCommand(key).contains("--no-restart -e observe "))
+                assertFalse(eventCommand(key).contains("request"))
+                consumed = key
+            }
+        } finally { ImsEvents.stop() }
         assertNull(EventRequests.take(consumed))
-        EventRequests.submit(null) { key -> consumed = key }
+        EventRequests.submit(listOf(id)) { key -> consumed = key }
         assertNull(EventRequests.take(consumed))
         assertThrows(IllegalArgumentException::class.java) { eventCommand("garbage") }
+    }
+
+    @Test fun oneObserverCommandHandlesEachSimIndependentlyAndExpiresOnReturn() {
+        val second = id.copy(subId = 55, slot = 0)
+        val seen = mutableListOf<Identity>()
+        ImsEvents.start()
+        try {
+            val late = EventRequests.submit(listOf(id, second, id)) { key ->
+                val ticket = requireNotNull(EventRequests.take(key))
+                assertTrue(ticket.register { line ->
+                    seen += line
+                    if (line == id) throw SecurityException()
+                    true
+                })
+                assertNull(EventRequests.take(key))
+                ticket
+            }
+            assertFalse(late.register { fail("released ticket"); true })
+            assertEquals(listOf(id, second), seen)
+            EventRequests.submit(listOf(id, second)) { key ->
+                val ticket = requireNotNull(EventRequests.take(key))
+                ImsEvents.stop()
+                ImsEvents.start()
+                assertFalse(ticket.register { seen += it; true })
+            }
+            assertEquals(listOf(id, second), seen)
+        } finally { ImsEvents.stop() }
     }
 
     @Test fun oneReadSatisfiesConcurrentForegroundRequests() {

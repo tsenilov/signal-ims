@@ -9,4 +9,8 @@
     <string name="check_pending">انتظار کریں…</string>
     <string name="last_attempt">آخری ناکام کوشش</string>
     <string name="retry_missing">Android لاگ میں اگلی کوشش کا وقت دستیاب نہیں ہے۔</string>
+    <string name="diagnosis_timeout">Android سے 12 سیکنڈ میں جواب نہیں ملا۔ اس سے آپریٹر کے انکار کی تصدیق نہیں ہوتی۔</string>
+    <string name="diagnosis_no_response">Android سے جواب نہیں ملا۔ اس سے آپریٹر کے انکار کی تصدیق نہیں ہوتی۔</string>
+    <string name="diagnosis_retry_read">حالت دوبارہ پڑھیں</string>
+    <string name="diagnosis_last_confirmed">آخری تصدیق شدہ حالت</string>
 </resources>

@@ -105,16 +105,39 @@ internal data class LiveIms(
     }
 }
 
-internal data class EventRequest(val id: Identity?, val key: String = UUID.randomUUID().toString())
+internal class EventRequest(ids: Collection<Identity>, private val boundary: Long) {
+    val key = UUID.randomUUID().toString()
+    private val lines = ids.distinct()
+    @Volatile private var open = true
+    fun close() { open = false }
+    fun current() = open && ImsEvents.visible && ImsEvents.stoppedAt == boundary
+
+    // Each listener verifies its own subscription again. An unavailable or
+    // replaced SIM must not cost the other line its callback.
+    fun register(attach: (Identity) -> Boolean): Boolean {
+        var observed = false
+        for (line in lines) {
+            if (!current()) break
+            try {
+                if (attach(line)) observed = true
+            } catch (_: Exception) { /* Fall back to the snapshot for this line. */ }
+        }
+        return observed
+    }
+}
 
 // A short, one-use request from our own foreground controller. No permissions,
 // subscription IDs or profile commands are accepted from instrumentation arguments.
 internal object EventRequests {
     private val pending = AtomicReference<EventRequest?>()
-    fun <T> submit(id: Identity?, invoke: (String) -> T): T {
-        val request = EventRequest(id)
+    fun <T> submit(ids: Collection<Identity>, invoke: (String) -> T): T {
+        require(ids.isNotEmpty())
+        val request = EventRequest(ids, ImsEvents.stoppedAt)
         check(pending.compareAndSet(null, request))
-        return try { invoke(request.key) } finally { pending.compareAndSet(request, null) }
+        return try { invoke(request.key) } finally {
+            request.close()
+            pending.compareAndSet(request, null)
+        }
     }
     fun take(key: String): EventRequest? {
         val request = pending.get() ?: return null
@@ -124,7 +147,9 @@ internal object EventRequests {
 
 internal fun eventCommand(key: String): String {
     require(UUID.fromString(key).toString() == key)
-    return "$PROFILE_INSTRUMENT -e observe $key win.tshm.signalims/.control.ProfileInstrumentation"
+    // Listener setup is optional. Never hold up both snapshots for the
+    // 13-second write watcher if another UI client owns automation.
+    return "/system/bin/timeout 4 /system/bin/am instrument -w --no-restart -e observe $key win.tshm.signalims/.control.ProfileInstrumentation"
 }
 
 // A foreground session subscribes to active SIMs together. Changing the visible tab

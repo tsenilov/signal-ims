@@ -9,4 +9,8 @@
     <string name="check_pending">Күте тұрыңыз…</string>
     <string name="last_attempt">Соңғы сәтсіз әрекет</string>
     <string name="retry_missing">Android журналында келесі әрекеттің уақыты жоқ.</string>
+    <string name="diagnosis_timeout">Android 12 секунд ішінде жауап бермеді. Оператордың бас тартқаны расталмады.</string>
+    <string name="diagnosis_no_response">Android жүйесінен жауап келмеді. Оператордың бас тартқаны расталмады.</string>
+    <string name="diagnosis_retry_read">Күйді қайта оқу</string>
+    <string name="diagnosis_last_confirmed">Соңғы расталған күй</string>
 </resources>

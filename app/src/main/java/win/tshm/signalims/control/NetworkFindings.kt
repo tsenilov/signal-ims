@@ -163,8 +163,9 @@ internal fun readFindings(ids: List<Identity>, now: () -> LocalDateTime,
 }
 
 internal fun Kadb.scanFindings(ids: List<Identity>, startedAt: Long = monotonicMs(),
-                               initialScan: Boolean = true): Map<Identity, NetworkFindings> = try {
+                               initialScan: Boolean = true, checkpoint: () -> Unit = {}): Map<Identity, NetworkFindings> = try {
     readFindings(ids, { LocalDateTime.now() }, startedAt, initialScan = initialScan) { command ->
+        checkpoint()
         shell(command).takeIf { it.exitCode == 0 }?.output
     }
 } catch (e: CancellationException) {
@@ -174,6 +175,6 @@ internal fun Kadb.scanFindings(ids: List<Identity>, startedAt: Long = monotonicM
     emptyMap()
 }
 
-internal fun Kadb.failureHints(id: Identity, snapshot: Snapshot?, startedAt: Long): NetworkFindings =
+internal fun Kadb.failureHints(id: Identity, snapshot: Snapshot?, startedAt: Long, checkpoint: () -> Unit): NetworkFindings =
     if (snapshot != null && (snapshot.volte == true || snapshot.vowifi == true))
-        scanFindings(listOf(id), startedAt, initialScan = false)[id] ?: NetworkFindings() else NetworkFindings()
+        scanFindings(listOf(id), startedAt, initialScan = false, checkpoint = checkpoint)[id] ?: NetworkFindings() else NetworkFindings()

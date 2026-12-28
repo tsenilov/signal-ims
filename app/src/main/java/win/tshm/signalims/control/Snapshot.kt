@@ -46,7 +46,8 @@ internal data class Snapshot(
             val row = output.lineSequence().map { it.trim() }
                 .filter { it.startsWith("SIGNAL1 ") || it.startsWith("SIGNAL2 ") }.singleOrNull()
             if (row == null || !Regex("SIGNAL1 [01?]{3}([01?]{2})?|SIGNAL2 [01?]{6}").matches(row)) {
-                throw ControlError(localized(R.string.ims_ims_access_unconfirmed_check_the_sim, "Android не подтвердил доступ к IMS. Проверьте SIM и версию системы."))
+                val message = localized(R.string.ims_ims_access_unconfirmed_check_the_sim, "Android не подтвердил доступ к IMS. Проверьте SIM и версию системы.")
+                throw if (row == "SIGNAL1 ERROR") ControlError(message) else MissingSnapshot(message)
             }
             val message = row.substringAfter(" ")
             fun at(index: Int) = when (message.getOrNull(index)) { '1' -> true; '0' -> false; else -> null }

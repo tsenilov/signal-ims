@@ -9,4 +9,8 @@
     <string name="check_pending">Please wait…</string>
     <string name="last_attempt">Last failed attempt</string>
     <string name="retry_missing">Retry time unavailable in the Android log.</string>
+    <string name="diagnosis_timeout">No reply from Android within 12 seconds. This does not confirm a carrier rejection.</string>
+    <string name="diagnosis_no_response">No reply received from Android. This does not confirm a carrier rejection.</string>
+    <string name="diagnosis_retry_read">Read status again</string>
+    <string name="diagnosis_last_confirmed">Last confirmed status</string>
 </resources>

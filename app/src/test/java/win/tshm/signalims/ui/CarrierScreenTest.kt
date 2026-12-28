@@ -341,6 +341,7 @@ class CarrierScreenTest {
     @Test fun dualFailureAtLargeText() = render("diagnosisFailure", false, false, 1.25f, 360)
     @Test fun wifiRegistrationWithFailedMobileAttempts() = render("diagnosisMobile", false, false, 1f)
     @Test fun oneTapDiagnosisResults() = render("diagnosis", false, false, 1f)
+    @Test fun timeoutAndMissingResponseOnlyOfferReadingTheSameLine() = render("readTimeout", true, false, 1f)
     @Test fun diagnosticsGroupsAndBackNavigation() = render("tools", false, false, 1f)
     @Test fun tenSwitchesWithLargeText() = render("historyLarge", false, true, 1.4f, 340)
     @Test fun historyWithMeasuredAndUnknownTime() = render("history", false, false, 1f)
@@ -485,6 +486,8 @@ class CarrierScreenTest {
             }
             val alternate = androidx.compose.runtime.mutableStateOf(false)
             val navigation = DiagnosisNavigation()
+            val reads = mutableListOf<Pair<Identity, Boolean>>()
+            if (name == "readTimeout") navigation.open(sim.identity)
             val yandex = sim.copy(subId = 2, slot = 0, identity = Identity(2, 0, 200, true),
                 operator = identifyOperator("Яндекс Сим", "250", "ru"))
             val refreshingDiagnosis = androidx.compose.runtime.mutableStateOf(false)
@@ -498,7 +501,29 @@ class CarrierScreenTest {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                         Surface(Modifier.fillMaxSize()) {
-                            if (name.startsWith("diagnosis")) {
+                            if (name == "readTimeout") {
+                                val selected = if (alternate.value) yandex else sim
+                                val id = checkNotNull(selected.identity)
+                                androidx.compose.runtime.key(id) {
+                                    DiagnosisPage(selected.name, id, controller, true,
+                                        line = LineState(id.slot, true, true, true, wifiVoice = true,
+                                            checkedAt = diagnosisAt.longValue, voiceOrder = 1L),
+                                        sim = selected, navigation = navigation, read = { target, _, allowRecent ->
+                                            reads += target to allowRecent
+                                            val report = Diagnosis(3, true, true, Snapshot.parse("SIGNAL2 111100"),
+                                                false, false, order = 2L)
+                                            when (reads.size) {
+                                                1 -> kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                                                    kotlinx.coroutines.delay(20_000)
+                                                    report
+                                                }
+                                                2 -> report.copy(issue = DiagnosticIssue.NO_RESPONSE,
+                                                    voice = null, settingsAt = 0L)
+                                                else -> report
+                                            }
+                                        }, back = navigation::close)
+                                }
+                            } else if (name.startsWith("diagnosis")) {
                                 val checkedAt = diagnosisAt.longValue
                                 val report = Diagnosis(3, true, true, Snapshot(true, true, true, wifiVoice = true),
                                     true, false, checkedAt, settingsAt = settingsAt.longValue)
@@ -586,6 +611,38 @@ class CarrierScreenTest {
             fun click(node: SemanticsNode) {
                 assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
                 settle()
+            }
+            if (name == "readTimeout") {
+                val id = checkNotNull(sim.identity)
+                fun label(key: String) = checkNotNull(tag(key)).config[SemanticsProperties.Text].single().text
+                assertNotNull(tag("checkingDiagnosis"))
+                shadowOf(Looper.getMainLooper()).idleFor(12_100L, TimeUnit.MILLISECONDS)
+                settle()
+                assertEquals(activity.getString(R.string.diagnosis_timeout), label("readFailure"))
+                assertEquals(diagnosisAt.longValue, navigation.failure(id)?.lastAt)
+                val stamp = label("checkTime")
+                assertTrue(stamp.startsWith(activity.getString(R.string.diagnosis_last_confirmed)))
+                assertNull(tag("diagnosisVoice"))
+                alternate.value = true
+                settle()
+                shadowOf(Looper.getMainLooper()).idleFor(9_000L, TimeUnit.MILLISECONDS)
+                settle()
+                assertNull(tag("readFailure"))
+                assertNull(tag("checkTime"))
+                assertNull(tag("diagnosisResult"))
+                alternate.value = false
+                settle()
+                assertEquals(listOf(id to true), reads)
+                assertEquals(stamp, label("checkTime"))
+                click(checkNotNull(tag("retryRead")))
+                assertEquals(activity.getString(R.string.diagnosis_no_response), label("readFailure"))
+                assertEquals(stamp, label("checkTime"))
+                for (key in listOf("copySupport", "networkCodes", "apply", "chooseCallRoute", "diagnosisVoice"))
+                    assertNull(tag(key))
+                click(checkNotNull(tag("retryRead")))
+                assertEquals(listOf(id to true, id to false, id to false), reads)
+                assertNull(tag("readFailure"))
+                assertEquals(activity.getString(R.string.voice_voice_over_4g), label("diagnosisVoice"))
             }
             if (name.startsWith("update")) {
                 val button = checkNotNull(tag("updateReady"))
@@ -948,6 +1005,12 @@ class CarrierScreenTest {
                 } else assertTrue(labels.any { it.text.startsWith("IMS · ") && ":" in it.text })
                 if (name == "diagnosisMobile") {
                     assertNotNull(tag("lteSupport"))
+                    assertTrue(labels.any { it.text.startsWith(activity.getString(R.string.mobile_evidence) + " · ") })
+                    assertEquals("Голос по Wi-Fi", checkNotNull(tag("diagnosisVoice"))
+                        .config[SemanticsProperties.Text].single().text)
+                    assertFalse(checkNotNull(tag("diagnosisResult")).descendants().any {
+                        it.config.getOrNull(SemanticsProperties.TestTag) == "lteSupport"
+                    })
                     assertFalse(checkNotNull(tag("diagnosisResult")).descendants().any {
                         it.config.getOrNull(SemanticsProperties.TestTag) == "copySupport"
                     })
@@ -1020,7 +1083,7 @@ class CarrierScreenTest {
                     if (name == "diagnosis") {
                         settingsAt.longValue = 0L
                         settle()
-                        assertTrue("VoLTE" in words())
+                        assertTrue("Голос по 4G" in words())
                         assertTrue(activity.getString(R.string.diagnose_partial) in words())
                         assertNull(tag("chooseCallRoute"))
                     }

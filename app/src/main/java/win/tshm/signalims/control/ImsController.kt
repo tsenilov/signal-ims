@@ -279,6 +279,23 @@ internal suspend fun followHandover(
 internal fun missingCallback(attached: Boolean, event: LiveIms?, id: Identity, after: Long = 0L) =
     !attached || event?.identity != id || event.order <= after || event.registered == null
 
+internal const val DIAGNOSIS_TIMEOUT_MS = 12_000L
+private class DiagnosisSuperseded : CancellationException("Diagnosis superseded")
+
+// Blocking shell calls can return after cancellation. Recheck on the IO
+// worker before starting another command and immediately before publishing.
+internal fun kotlin.coroutines.CoroutineContext.checkDiagnosis(start: Long, now: Long, selected: Boolean) {
+    ensureActive()
+    if (!selected || now - start !in 0L until DIAGNOSIS_TIMEOUT_MS)
+        throw DiagnosisSuperseded()
+}
+
+internal fun ControlState.invalidateDiagnosis(id: Identity): ControlState {
+    val row = lines[id.subId] ?: return this
+    if (row.slot != id.slot || row.confirmedPolicy == null) return this
+    return copy(lines = lines + (id.subId to row.copy(confirmedPolicy = null)))
+}
+
 class ImsController(private val app: Application) : AndroidViewModel(app) {
     @Volatile internal var wifiPowerOff = false
         set(value) {
@@ -562,15 +579,28 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 var modes = CallingModes()
                 var capabilities: ServiceSample? = null
                 val context = currentCoroutineContext()
+                val checkpoint = {
+                    context.checkDiagnosis(diagnosisStarted, monotonicMs(),
+                        port == null || (!wifiPowerOff && ImsEvents.selected(id) && matches(id)))
+                }
+                checkpoint()
+                // Invalidate before the blocking read. A timeout must not make
+                // the old success current again when the user returns to this SIM.
+                val readState = if (port != null) state.invalidateDiagnosis(id) else state
+                if (readState !== state && !data.compareAndSet(state, readState)) return@withLock null
+                var readIssue = DiagnosticIssue.ACCESS
+                var verified = false
                 val live = try {
-                    port?.let { withDevice(app, it, { context.ensureActive() }) { adb ->
+                    port?.let { withDevice(app, it, checkpoint) { adb ->
+                        verified = true
                         val (sample, preferences, services) = Device(app, adb, id).details(start.order)
                         capabilities = services
                         modes = preferences
-                        sample.also { context.ensureActive(); hints = adb.failureHints(id, it, diagnosisStarted) }
+                        sample.also { hints = adb.failureHints(id, it, diagnosisStarted, checkpoint) }
                     } }
                 } catch (e: CancellationException) { throw e }
-                  catch (_: Exception) { null }
+                  catch (e: Exception) { readIssue = diagnosticReadIssue(e, verified); null }
+                checkpoint()
                 val event = ImsEvents.latest.value?.takeIf { it.identity == id && ImsEvents.attached(id) }
                 val fallback = when {
                     !online || wifiPowerOff -> app.offlineReading(id, event, state.lines[id.subId])
@@ -592,7 +622,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 val issue = when {
                     !online || wifiPowerOff -> DiagnosticIssue.OFFLINE
                     state.busy || state.watching != null -> DiagnosticIssue.BUSY
-                    live == null -> DiagnosticIssue.ACCESS
+                    live == null -> readIssue
                     allowed == null -> DiagnosticIssue.PROFILE
                     live.settings == null -> DiagnosticIssue.SWITCHES
                     else -> null
@@ -600,14 +630,15 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 val measured = start.measuredVoice(fallback?.takeIf { voice != null })
                 Diagnosis(allowed, live?.volte, live?.vowifi, voice, boot.enabled(id), boot.paused(id),
                     at = measured.at, order = measured.order, issue = issue, nrMode = policy.nrMode,
-                    settingsAt = if (issue == DiagnosticIssue.OFFLINE) 0L else start.at,
+                    settingsAt = if (issue == DiagnosticIssue.OFFLINE || live?.settings == null) 0L else start.at,
                     offlineEventOrder = if (issue == DiagnosticIssue.OFFLINE && voice != null) fallback?.order ?: 0L else 0L,
                     serviceSample = capabilities.takeIf { live != null && fallback == null && issue == null },
                     modes = if (live != null && online && !wifiPowerOff) modes else CallingModes(),
                     network = if (issue == null && voice?.registered == false)
                         hints.forCalls(requireNotNull(allowed) and requireNotNull(live?.settings).bits)
                         else if (issue == null) hints.historyOnly() else NetworkFindings()).also { report ->
-                    val row = state.lines[id.subId]
+                    checkpoint()
+                    val row = readState.lines[id.subId]
                     if (issue == null && voice?.registered != null && row?.slot == id.slot &&
                         row.volte == live?.volte && row.vowifi == live?.vowifi && row.voiceOrder <= report.order && matches(id)) {
                         val updated = row.copy(previousOnly = false, findings = hints, registered = voice.registered,
@@ -616,16 +647,12 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                             lteVoice = voice.lteVoice, wifiVoice = voice.wifiVoice, nrVoice = voice.nrVoice,
                             settingsAt = report.settingsAt, settingsOrder = start.order,
                             voiceOrder = report.order, checkedAt = report.at, voiceElapsed = measured.elapsed)
-                        data.compareAndSet(state, state.copy(lines = state.lines + (id.subId to updated)))
-                    } else if (port != null && row?.confirmedPolicy != null && matches(id)) {
-                        // Failed or conflicting explicit refresh. Do not silently
-                        // replay a pre-refresh success on the next visit.
-                        data.compareAndSet(state, state.copy(lines = state.lines +
-                            (id.subId to row.copy(confirmedPolicy = null))))
+                        data.compareAndSet(readState, readState.copy(lines = readState.lines + (id.subId to updated)))
                     }
                 }
             }
-        } catch (e: CancellationException) { throw e }
+        } catch (_: DiagnosisSuperseded) { null }
+          catch (e: CancellationException) { throw e }
           catch (_: Exception) { null }
     }
 
@@ -654,16 +681,19 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     private fun observeLines(adb: Kadb, ids: Collection<Identity>, checkpoint: () -> Unit) {
         if (!ImsEvents.visible) return
         ImsEvents.prune(ids.toSet())
+        val missing = mutableListOf<Identity>()
         for (id in ids) {
-            if (!ImsEvents.visible) break
+            checkpoint()
+            if (!ImsEvents.visible) return
             if (ImsEvents.attached(id)) continue
             if (runCatching { ImsEvents.attach(app, id) }.getOrDefault(false)) continue
-            if (android.os.Build.VERSION.SDK_INT < 34 || !ImsEvents.visible) continue
-            try {
-                EventRequests.submit(id) { key -> checkpoint(); adb.shell(eventCommand(key)) }
-            } catch (e: CancellationException) { throw e }
-              catch (_: Exception) { /* Use the session snapshot if callbacks are unavailable. */ }
+            missing += id
         }
+        if (missing.isEmpty() || android.os.Build.VERSION.SDK_INT < 34 || !ImsEvents.visible) return
+        try {
+            EventRequests.submit(missing) { key -> checkpoint(); adb.shell(eventCommand(key)) }
+        } catch (e: CancellationException) { throw e }
+          catch (_: Exception) { /* Use the session snapshot if callbacks are unavailable. */ }
     }
 
     // A configuration change recreates Compose but keeps this ViewModel.
@@ -1028,15 +1058,17 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                             val record = RecoveryStore(app, id).load()
                             val start = VoiceStamp()
                             checkpoint()
-                            val (live, modes, services) = try { Device(app, adb, id).details(start.order) }
-                                catch (_: ControlError) { Triple(null, CallingModes(), null) }
-                            val stamp = start
                             val profile = ProfileFile(app, id).load()
                             var problem: String? = null
                             var external = false
+                            val output = try { ProfileDevice(app, adb, id).foreground(profile) }
+                                catch (e: ControlError) { problem = e.message; null }
+                            val (live, modes, services) = try { parseDetails(output.orEmpty(), id, start.order) }
+                                catch (_: ControlError) { Triple(null, CallingModes(), null) }
+                            val stamp = start
                             checkpoint()
                             val check = try {
-                                ProfileDevice(app, adb, id).inspect(profile)
+                                output?.let { Check.parse(it) }
                             } catch (e: ControlError) {
                                 external = e is ExternalProfile
                                 problem = e.message
@@ -1088,7 +1120,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                         val hints = adb.scanFindings(ids.values.filter { id ->
                             val sample = samples.getValue(id.subId)
                             sample.volte == true || sample.vowifi == true
-                        })
+                        }, checkpoint = checkpoint)
                         checkpoint()
                         if (ids.values.toSet() != app.activeLines().toSet())
                             throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))

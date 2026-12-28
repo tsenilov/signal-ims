@@ -9,4 +9,8 @@
     <string name="check_pending">请稍候…</string>
     <string name="last_attempt">上次失败的尝试</string>
     <string name="retry_missing">Android 日志中没有下次重试时间。</string>
+    <string name="diagnosis_timeout">Android 在 12 秒内未响应。无法据此确认运营商拒绝了请求。</string>
+    <string name="diagnosis_no_response">未收到 Android 的响应。无法据此确认运营商拒绝了请求。</string>
+    <string name="diagnosis_retry_read">重新读取状态</string>
+    <string name="diagnosis_last_confirmed">上次确认的状态</string>
 </resources>
