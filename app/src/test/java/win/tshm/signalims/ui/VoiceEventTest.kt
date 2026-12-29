@@ -1,5 +1,10 @@
 package win.tshm.signalims.ui
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import win.tshm.signalims.control.*
@@ -9,6 +14,41 @@ class VoiceEventTest {
     private val line = LineState(1, true, true, true, lteVoice = true, checkedAt = 1000L, voiceOrder = 1L)
     private val event = LiveIms(id, true, Bearer.WIFI, true, 46000L, 2L)
     private val wifi = OfflineReading(id, event.snapshot(0), event.observedAt, event.order)
+
+    @Test fun unsuccessfulDiscoveryReactivatesTheLocalListenerForTheSameSelection() {
+        val startup = ControlState(busy = true)
+        val idle = startup.copy(busy = false)
+        val reader = idle.copy(connected = true)
+        val states = listOf(startup, startup, idle, idle, reader, reader.copy(busy = true))
+        assertEquals(listOf(null, null, id, id, null, null), states.map { it.localListener(id) })
+        assertNull(idle.localListener(null))
+    }
+
+    @Test fun startupHistorySurvivesConnectionUntilClosedAndDoesNotReopen() {
+        val startup = ControlState(busy = true)
+        val connected = ControlState(connected = true)
+        assertTrue(startup.showLocalDetail(history = true, diagnosis = false, line = null))
+        assertTrue(connected.showLocalDetail(history = true, diagnosis = false, line = line))
+        assertFalse(connected.showLocalDetail(history = false, diagnosis = false, line = line))
+        assertFalse(ControlState().showLocalDetail(history = false, diagnosis = false, line = null))
+        assertFalse(connected.showLocalDetail(history = false, diagnosis = true, line = line))
+        assertTrue(connected.showLocalDetail(history = false, diagnosis = true, line = null))
+    }
+
+    @Test fun incompleteRegistrationWaitsOnceForIdleAndSkipsSupersededEvents() = runBlocking {
+        val incomplete = event.copy(voice = null)
+        val busy = ControlState(connected = true, busy = true, lines = mapOf(id.subId to line))
+        val idle = busy.copy(busy = false)
+        val states = MutableStateFlow(busy)
+        val pending = async(start = CoroutineStart.UNDISPATCHED) { states.awaitVoiceConfirmation(incomplete) }
+        assertFalse(pending.isCompleted)
+        states.value = idle
+        assertTrue(pending.await())
+        val newer = idle.copy(lines = mapOf(id.subId to line.copy(voiceOrder = event.order + 1L)))
+        assertFalse(flowOf(busy, newer, idle).awaitVoiceConfirmation(incomplete))
+        assertFalse(flowOf(busy, ControlState(), idle).awaitVoiceConfirmation(incomplete))
+        assertFalse(flowOf(idle).awaitVoiceConfirmation(incomplete.copy(identity = id.copy(slot = 0))))
+    }
 
     @Test fun wifiKeepsTheMobileEstimateWithoutRevivingLiveFailureHints() {
         val failure = ImsFailure(3_000, SetupRoute.LTE, SetupCause.ERROR_UNSPECIFIED, 7_200_000)

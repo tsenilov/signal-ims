@@ -14,11 +14,14 @@ import android.net.NetworkCapabilities
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.distinctUntilChanged
+import win.tshm.signalims.control.ControlState
 import win.tshm.signalims.control.NO_WIFI
 import win.tshm.signalims.control.Identity
 import win.tshm.signalims.control.NetworkFindings
@@ -103,6 +106,23 @@ internal data class SimSummary(
 }
 
 internal enum class WifiPhase { OFFLINE, CHECKING, ONLINE }
+
+// This identity is the effect key. Discovery ending without a connection
+// must attach the selected listener even if the SIM list never changed.
+internal fun ControlState.localListener(id: Identity?) = id?.takeUnless { connected || busy }
+
+// Keep a history page opened during discovery in the same composition,
+// including its scroll position and any pending undo, until explicit dismissal.
+internal fun ControlState.showLocalDetail(history: Boolean, diagnosis: Boolean, line: LineState?) =
+    history || (diagnosis && (!connected || line == null))
+
+// The connection can publish its first line while the history read still
+// holds the radio lock. Await idle within the selected event's lifetime.
+internal suspend fun Flow<ControlState>.awaitVoiceConfirmation(event: LiveIms): Boolean {
+    val state = first { !it.connected || !it.busy }
+    val row = state.lines[event.identity.subId] ?: return false
+    return state.connected && row.slot == event.identity.slot && row.voiceOrder < event.order
+}
 
 private sealed interface Sims {
     data object Loading : Sims
@@ -428,8 +448,11 @@ internal fun MySims(
     LaunchedEffect(controller, observed, control.connected) {
         if (observed != null && control.connected) ImsEvents.start()
         ImsEvents.select(observed)
-        if (observed != null && !control.connected && !control.busy && !ImsEvents.attached(observed))
-            withContext(Dispatchers.IO) { runCatching { ImsEvents.attach(context, observed) } }
+    }
+    val localListener = control.localListener(observed)
+    LaunchedEffect(context, localListener) {
+        if (localListener != null && !ImsEvents.attached(localListener))
+            withContext(Dispatchers.IO) { runCatching { ImsEvents.attach(context, localListener) } }
     }
 
     var resolving by remember(identity, wifi, event, resumed) { mutableStateOf(false) }
@@ -446,7 +469,8 @@ internal fun MySims(
             }
         }
         if (fresh == null) {
-            if (control.connected && wifi == WifiPhase.ONLINE && event.registered == true) controller.confirmEvent(event)
+            if (control.connected && wifi == WifiPhase.ONLINE && event.registered == true &&
+                controller.state.awaitVoiceConfirmation(event)) controller.confirmEvent(event)
             return@LaunchedEffect
         }
         if (!ImsEvents.attached(identity)) return@LaunchedEffect
@@ -460,7 +484,7 @@ internal fun MySims(
             try {
                 // Let a companion capability callback cancel the fallback first.
                 delay(200)
-                controller.confirmEvent(event)
+                if (controller.state.awaitVoiceConfirmation(event)) controller.confirmEvent(event)
             } finally { resolving = false }
         }
     }
@@ -549,7 +573,7 @@ internal fun MySims(
     }
     val checking = wifi == null || (reconnecting && cell == null) || pending ||
         (settling && local?.snapshot?.registered == null && control.connected)
-    var localHistory by remember(journal) { mutableStateOf(false) }
+    var localHistory by remember(identity) { mutableStateOf(false) }
     val diagnosis = remember(requested) { DiagnosisNavigation() }
     if (requested && choices.missing.any { it.token == choices.selected }) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -565,7 +589,7 @@ internal fun MySims(
         return
     }
     if (requested && sim != null && journal != null && identity != null &&
-        (localHistory || diagnosis.visible) && !(control.connected && line != null)) {
+        control.showLocalDetail(localHistory, diagnosis.visible, line)) {
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.padding(horizontal = 16.dp)) { LineTabs(choices, !control.busy, ::selectTab) }
             key(identity) {
