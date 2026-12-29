@@ -13,4 +13,5 @@
     <string name="diagnosis_no_response">لم يصل ردّ من Android. لا يؤكد ذلك رفض مشغّل الشبكة.</string>
     <string name="diagnosis_retry_read">إعادة قراءة الحالة</string>
     <string name="diagnosis_last_confirmed">آخر حالة مؤكدة</string>
+    <string name="diagnosis_network_history">سجل الشبكة</string>
 </resources>

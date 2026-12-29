@@ -13,4 +13,5 @@
     <string name="diagnosis_no_response">Адказ Android не атрыманы. Адмова аператара не пацверджана.</string>
     <string name="diagnosis_retry_read">Паўтарыць чытанне</string>
     <string name="diagnosis_last_confirmed">Апошні пацверджаны стан</string>
+    <string name="diagnosis_network_history">Гісторыя сеткі</string>
 </resources>

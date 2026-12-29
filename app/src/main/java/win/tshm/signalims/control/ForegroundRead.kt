@@ -31,3 +31,22 @@ internal fun foregroundDurations(output: String?): String {
     val fields = row?.let { Regex("READ_MS ([0-9]{1,6}) ([0-9]{1,6})").matchEntire(it)?.groupValues }
     return "voiceMs=${fields?.get(1) ?: -1} profileMs=${fields?.get(2) ?: -1}"
 }
+
+// /proc/uptime has centisecond precision. Never emit absolute clocks or raw output.
+internal fun shellDurations(output: String, elapsed: Long): String? {
+    fun row(tag: String, field: String): List<String>? {
+        val line = output.lineSequence().map { it.trim() }.singleOrNull { it.startsWith("$tag ") }
+        return line?.let { Regex("$tag ($field) ($field)").matchEntire(it)?.groupValues }
+    }
+    val shell = row("SHELL_SEC", "[0-9]{1,10}[.][0-9]{2}") ?: return null
+    val tool = row("TOOL_MS", "[0-9]{1,13}") ?: return null
+    val before = shell[1].replace(".", "").toLong() * 10
+    val after = shell[2].replace(".", "").toLong() * 10
+    val launch = tool[1].toLong() - before
+    val work = tool[2].toLong() - tool[1].toLong()
+    val exit = after - tool[2].toLong()
+    val transport = elapsed - (after - before)
+    if (elapsed !in 0..120000L || launch < 0 || work < 0 || exit < -10 || transport < -10) return null
+    return "startupShell launchMs=$launch workMs=$work exitMs=${exit.coerceAtLeast(0)} " +
+        "transportMs=${transport.coerceAtLeast(0)}"
+}

@@ -181,7 +181,7 @@ internal fun LineState.editBasis() = copy(settingsAt = null, settingsOrder = 0L,
 // Do not accept the voice part of a stale read, even when the profile
 // values are useful. A newer framework event will supply the current route.
 internal fun LineState.guardVoice(id: Identity, previous: LineState?, latest: LiveIms?): LineState =
-    if (latest?.identity == id && latest.order > voiceOrder)
+    if (latest?.identity == id && latest.order > voiceOrder && !keepsNegative(id, latest))
         copy(serviceSample = null, registered = null, lteVoice = null, wifiVoice = null, nrVoice = null,
             checkedAt = previous?.checkedAt, voiceOrder = previous?.voiceOrder ?: 0L,
             voiceElapsed = previous?.voiceElapsed ?: 0L)
@@ -505,7 +505,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     internal fun matches(id: Identity) = identities[id.subId] == id
 
     // Called on the main thread for an actual frame, never for a saved status.
-    internal suspend fun voiceDisplayed(id: Identity, order: Long, busy: Boolean) {
+    internal suspend fun voiceDisplayed(id: Identity, order: Long, busy: Boolean, loss: FrameLoss?) {
         val pending = awaitingFrame ?: return
         if (wifiPowerOff || !ImsEvents.selected(id)) return
         if (pending.id != id) {
@@ -513,7 +513,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
             return
         }
         val now = monotonicMs()
-        pending.frame(order, now)?.let { android.util.Log.d("SignalTiming", it) }
+        pending.frame(order, now, loss)?.let { android.util.Log.d("SignalTiming", it) }
         if (busy || order == 0L) return
         // The header cancels this delay on observer, tab or status changes.
         delay(STABLE_FRAME_MS)
@@ -593,7 +593,8 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
 
     // One foreground request on the selected line. Never initiate pairing,
     // modify the profile or replace editor state with a diagnostic result.
-    internal suspend fun diagnose(id: Identity, online: Boolean, allowRecent: Boolean = false): Diagnosis? = withContext(Dispatchers.IO) {
+    internal suspend fun diagnose(id: Identity, online: Boolean, allowRecent: Boolean = false,
+                                  onVoice: (Diagnosis) -> Unit = {}): Diagnosis? = withContext(Dispatchers.IO) {
         val diagnosisStarted = monotonicMs()
         try {
             if (online && allowRecent) {
@@ -645,69 +646,99 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 if (readState !== state && !data.compareAndSet(state, readState)) return@withLock null
                 var readIssue = DiagnosticIssue.ACCESS
                 var verified = false
-                val live = try {
+                var measuredElapsed = start.elapsed
+                fun voiceReport(live: Snapshot?): Diagnosis? {
+                    checkpoint()
+                    val event = ImsEvents.latest.value?.takeIf { it.identity == id && ImsEvents.attached(id) }
+                    val fallback = when {
+                        !online || wifiPowerOff -> app.offlineReading(id, event, state.lines[id.subId])
+                        event != null && event.order > (state.lines[id.subId]?.voiceOrder ?: 0L) &&
+                            (live == null || event.order > start.order) -> app.voiceReading(id, event)
+                        else -> null
+                    }
+                    val policy = app.voicePolicy(id.subId)
+                    val allowed = policy.confirmed
+                    if (!id.stillActive { app.activeLines() }) return null
+                    val newest = ImsEvents.latest.value?.takeIf { it.identity == id }
+                    val voice = when {
+                        fallback != null && fallback.order != 0L && newest?.order != fallback.order -> null
+                        newest != event && newest != null && newest.order > start.order -> null
+                        fallback != null -> fallback.snapshot
+                        !online || wifiPowerOff -> null
+                        else -> live
+                    }
+                    val issue = when {
+                        !online || wifiPowerOff -> DiagnosticIssue.OFFLINE
+                        state.busy || state.watching != null -> DiagnosticIssue.BUSY
+                        live == null -> readIssue
+                        allowed == null -> DiagnosticIssue.PROFILE
+                        live.settings == null -> DiagnosticIssue.SWITCHES
+                        else -> null
+                    }
+                    val measured = start.measuredVoice(fallback?.takeIf { voice != null })
+                    measuredElapsed = measured.elapsed
+                    return Diagnosis(allowed, live?.volte, live?.vowifi, voice, boot.enabled(id), boot.paused(id),
+                        at = measured.at, order = measured.order, issue = issue, nrMode = policy.nrMode,
+                        settingsAt = if (issue == DiagnosticIssue.OFFLINE || live?.settings == null) 0L else start.at,
+                        offlineEventOrder = if (issue == DiagnosticIssue.OFFLINE && voice != null) fallback?.order ?: 0L else 0L,
+                        serviceSample = capabilities.takeIf { live != null && fallback == null && issue == null },
+                        modes = if (live != null && online && !wifiPowerOff) modes else CallingModes())
+                }
+                var published = readState
+                fun publishVoice(report: Diagnosis) {
+                    checkpoint()
+                    val voice = report.voice
+                    val row = readState.lines[id.subId]
+                    if (report.issue == null && voice?.registered != null && row?.slot == id.slot &&
+                        row.volte == report.volte && row.vowifi == report.vowifi && row.voiceOrder <= report.order && matches(id)) {
+                        val updated = row.copy(previousOnly = false, findings = hints, registered = voice.registered,
+                            confirmedPolicy = report.allowed, voiceOnly = false, nrMode = report.nrMode ?: row.nrMode,
+                            serviceSample = report.serviceSample, homeMode = report.modes.home, roamingMode = report.modes.roaming,
+                            lteVoice = voice.lteVoice, wifiVoice = voice.wifiVoice, nrVoice = voice.nrVoice,
+                            settingsAt = report.settingsAt, settingsOrder = start.order,
+                            voiceOrder = report.order, checkedAt = report.at, voiceElapsed = measuredElapsed)
+                        val next = readState.copy(lines = readState.lines + (id.subId to updated))
+                        if (data.compareAndSet(readState, next)) published = next
+                    }
+                }
+                val report = try {
                     port?.let { withDevice(app, it, checkpoint) { adb ->
                         verified = true
                         val connectedAt = monotonicMs()
                         val (sample, preferences, services) = Device(app, adb, id).details(start.order)
                         capabilities = services
                         modes = preferences
+                        val first = voiceReport(sample) ?: return@withDevice null
+                        checkpoint()
                         val voiceAt = monotonicMs()
-                        hints = adb.failureHints(id, sample, diagnosisStarted, checkpoint)
+                        if (first.issue == null && (sample.volte == true || sample.vowifi == true)) {
+                            publishVoice(first)
+                            onVoice(first)
+                            hints = adb.failureHints(id, sample, diagnosisStarted, checkpoint)
+                            checkpoint()
+                            if (!id.stillActive { app.activeLines() } ||
+                                (ImsEvents.latest.value?.takeIf { it.identity == id }?.order ?: 0L) > first.order)
+                                return@withDevice null
+                        }
                         android.util.Log.d("SignalTiming", "diagnosticRead waitAndConnectMs=${connectedAt - diagnosisStarted} " +
                             "voiceMs=${voiceAt - connectedAt} historyMs=${monotonicMs() - voiceAt}")
-                        sample
-                    } }
+                        first.copy(network = if (first.voice?.registered == false && first.issue == null)
+                            hints.forCalls(requireNotNull(first.allowed) and requireNotNull(sample.settings).bits)
+                            else hints.historyOnly())
+                    } } ?: if (port == null) voiceReport(null) else null
                 } catch (e: CancellationException) { throw e }
-                  catch (e: Exception) { readIssue = diagnosticReadIssue(e, verified); null }
-                checkpoint()
-                val event = ImsEvents.latest.value?.takeIf { it.identity == id && ImsEvents.attached(id) }
-                val fallback = when {
-                    !online || wifiPowerOff -> app.offlineReading(id, event, state.lines[id.subId])
-                    event != null && event.order > (state.lines[id.subId]?.voiceOrder ?: 0L) &&
-                        (live == null || event.order > start.order) -> app.voiceReading(id, event)
-                    else -> null
-                }
-                val policy = app.voicePolicy(id.subId)
-                val allowed = policy.confirmed
-                if (!id.stillActive { app.activeLines() }) return@withLock null
-                val newest = ImsEvents.latest.value?.takeIf { it.identity == id }
-                val voice = when {
-                    fallback != null && fallback.order != 0L && newest?.order != fallback.order -> null
-                    newest != event && newest != null && newest.order > start.order -> null
-                    fallback != null -> fallback.snapshot
-                    !online || wifiPowerOff -> null
-                    else -> live
-                }
-                val issue = when {
-                    !online || wifiPowerOff -> DiagnosticIssue.OFFLINE
-                    state.busy || state.watching != null -> DiagnosticIssue.BUSY
-                    live == null -> readIssue
-                    allowed == null -> DiagnosticIssue.PROFILE
-                    live.settings == null -> DiagnosticIssue.SWITCHES
-                    else -> null
-                }
-                val measured = start.measuredVoice(fallback?.takeIf { voice != null })
-                Diagnosis(allowed, live?.volte, live?.vowifi, voice, boot.enabled(id), boot.paused(id),
-                    at = measured.at, order = measured.order, issue = issue, nrMode = policy.nrMode,
-                    settingsAt = if (issue == DiagnosticIssue.OFFLINE || live?.settings == null) 0L else start.at,
-                    offlineEventOrder = if (issue == DiagnosticIssue.OFFLINE && voice != null) fallback?.order ?: 0L else 0L,
-                    serviceSample = capabilities.takeIf { live != null && fallback == null && issue == null },
-                    modes = if (live != null && online && !wifiPowerOff) modes else CallingModes(),
-                    network = if (issue == null && voice?.registered == false)
-                        hints.forCalls(requireNotNull(allowed) and requireNotNull(live?.settings).bits)
-                        else if (issue == null) hints.historyOnly() else NetworkFindings()).also { report ->
+                  catch (e: Exception) {
+                      readIssue = diagnosticReadIssue(e, verified)
+                      voiceReport(null)
+                  }
+                report?.also {
                     checkpoint()
-                    val row = readState.lines[id.subId]
-                    if (issue == null && voice?.registered != null && row?.slot == id.slot &&
-                        row.volte == live?.volte && row.vowifi == live?.vowifi && row.voiceOrder <= report.order && matches(id)) {
-                        val updated = row.copy(previousOnly = false, findings = hints, registered = voice.registered,
-                            confirmedPolicy = allowed, voiceOnly = false, nrMode = policy.nrMode,
-                            serviceSample = report.serviceSample, homeMode = report.modes.home, roamingMode = report.modes.roaming,
-                            lteVoice = voice.lteVoice, wifiVoice = voice.wifiVoice, nrVoice = voice.nrVoice,
-                            settingsAt = report.settingsAt, settingsOrder = start.order,
-                            voiceOrder = report.order, checkedAt = report.at, voiceElapsed = measured.elapsed)
-                        data.compareAndSet(readState, readState.copy(lines = readState.lines + (id.subId to updated)))
+                    if (published === readState) {
+                        publishVoice(it)
+                    } else if (it.issue == null && matches(id)) {
+                        val row = published.lines[id.subId] ?: return@also
+                        data.compareAndSet(published, published.copy(lines = published.lines +
+                            (id.subId to row.copy(findings = hints))))
                     }
                 }
             }

@@ -13,4 +13,5 @@
     <string name="diagnosis_no_response">Android سے جواب نہیں ملا۔ اس سے آپریٹر کے انکار کی تصدیق نہیں ہوتی۔</string>
     <string name="diagnosis_retry_read">حالت دوبارہ پڑھیں</string>
     <string name="diagnosis_last_confirmed">آخری تصدیق شدہ حالت</string>
+    <string name="diagnosis_network_history">نیٹ ورک کی تاریخ</string>
 </resources>

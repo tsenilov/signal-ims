@@ -13,4 +13,5 @@
     <string name="diagnosis_no_response">Ответ Android не получен. Отказ оператора не подтверждён.</string>
     <string name="diagnosis_retry_read">Повторить чтение</string>
     <string name="diagnosis_last_confirmed">Последнее подтверждённое состояние</string>
+    <string name="diagnosis_network_history">История сети</string>
 </resources>

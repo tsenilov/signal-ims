@@ -48,11 +48,21 @@ class StartupVoice internal constructor(
         if (owner == id && order == voice.voiceOrder) timing.durations(ready, now) else null
 }
 
+// A capability callback alone says nothing about registration. Keep only
+// an already measured negative while verifying it. A real onRegistering
+// transition (including its subsequent capabilities) always invalidates it.
+internal fun LineState.keepsNegative(id: Identity, event: LiveIms): Boolean =
+    event.identity == id && slot == id.slot && voiceOrder in 1L until event.order &&
+        !previousOnly && registered == false && checkedAt != null &&
+        event.elapsed - voiceElapsed in 0L..FRESH_MS &&
+        !event.registering && event.bearer == null &&
+        (event.registered == false || (event.registered == null && event.voice != null))
+
 internal fun LineState.startupVoice(id: Identity, selected: Boolean, latest: LiveIms?,
                                     timing: StartupRead, now: Long): StartupVoice? {
     if (!selected || slot != id.slot || registered == null || checkedAt == null ||
         voiceOrder <= 0L || now - voiceElapsed !in 0L..FRESH_MS ||
-        (latest?.identity == id && latest.order > voiceOrder)) return null
+        (latest?.identity == id && latest.order > voiceOrder && !keepsNegative(id, latest))) return null
     val voice = LineState(slot, null, null, registered, lteVoice = lteVoice, wifiVoice = wifiVoice,
         nrVoice = nrVoice, checkedAt = checkedAt, voiceOrder = voiceOrder, voiceElapsed = voiceElapsed,
         voiceOnly = true)
@@ -64,6 +74,8 @@ internal fun ControlState.previewFor(id: Identity): LineState? =
 
 internal const val STABLE_FRAME_MS = 1_500L
 
+internal enum class FrameLoss { HANDOVER, PAUSED, RESOLVING, UNKNOWN, UNTIMED }
+
 // One visible startup. Count transitions into an unresolved frame, not
 // recompositions. Report the first stable frame separately from its dwell.
 internal class StartupFrames(val id: Identity, private val timing: StartupRead, private val preview: StartupVoice?) {
@@ -71,12 +83,12 @@ internal class StartupFrames(val id: Identity, private val timing: StartupRead, 
     private var lost = false
     private var resets = 0
 
-    fun frame(order: Long, now: Long): String? {
+    fun frame(order: Long, now: Long, loss: FrameLoss? = null): String? {
         if (order == 0L) {
             if (!seen || lost) return null
             lost = true
             resets++
-            return "startup lossMs=${timing.elapsed(now)} resets=$resets"
+            return "startup lossMs=${timing.elapsed(now)} resets=$resets reason=${loss ?: FrameLoss.UNKNOWN}"
         }
         lost = false
         if (seen) return null

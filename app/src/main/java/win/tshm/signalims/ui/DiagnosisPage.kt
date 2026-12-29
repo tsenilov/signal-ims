@@ -27,7 +27,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import win.tshm.signalims.R
@@ -120,6 +123,41 @@ internal fun NetworkFindings.forMobileDisplay(saved: List<ImsFailure>, recovered
 // a late answer loses even if Android dispatches it ahead of the timer.
 internal fun diagnosisOnTime(start: Long, now: Long) = now - start in 0L until DIAGNOSIS_TIMEOUT_MS
 
+// Keep the socket worker outside the timeout so a blocked shell cannot delay
+// either UI deadline. Both phases share one budget and one foreground session.
+internal suspend fun CoroutineScope.readDiagnosis(
+    start: Long, now: () -> Long, read: suspend ((Diagnosis) -> Unit) -> Diagnosis?,
+    show: (Diagnosis?, Boolean) -> Unit, history: (Diagnosis) -> Unit
+): Boolean {
+    val early = CompletableDeferred<Diagnosis>()
+    val worker = async { read { early.complete(it) } }
+    var delivered = false
+    try {
+        withTimeoutOrNull(DIAGNOSIS_TIMEOUT_MS) {
+            val first = select<Diagnosis?> {
+                early.onAwait { it }
+                worker.onAwait { it }
+            }
+            ensureActive()
+            if (!diagnosisOnTime(start, now())) return@withTimeoutOrNull
+            val pending = early.isCompleted && first != null
+            show(first, pending)
+            delivered = true
+            if (pending && first != null) {
+                val complete = worker.await()
+                ensureActive()
+                if (diagnosisOnTime(start, now()) && complete != null && complete.issue == null &&
+                    complete.order == first.order && complete.settingsAt == first.settingsAt)
+                    history(complete)
+            }
+        }
+        ensureActive()
+        return delivered
+    } finally {
+        worker.cancel()
+    }
+}
+
 private data class DiagnosisTiming(val started: Long, val finished: Long)
 
 // Retain the time and cache boundary, never the old bearer or settings.
@@ -154,7 +192,7 @@ internal class DiagnosisNavigation {
 internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController, online: Boolean,
                           line: LineState?, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false, sim: SimSummary? = null, journal: VoiceJournal? = null,
                           navigation: DiagnosisNavigation,
-                          read: suspend (Identity, Boolean, Boolean) -> Diagnosis? = controller::diagnose,
+                          read: (suspend (Identity, Boolean, Boolean) -> Diagnosis?)? = null,
                           back: () -> Unit) {
     val checkOnOpen = remember(id) { navigation.requestedFor(id) }
     SideEffect { navigation.consume() }
@@ -172,6 +210,7 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
     }
     var result by remember(id, online, owner) { mutableStateOf(recent()) }
     var loading by remember(id, online, owner, attempt) { mutableStateOf(attempt > 0 || (!opened && result == null)) }
+    var historyOrder by remember(id, online, owner, attempt) { mutableStateOf<Long?>(null) }
     var timing by remember(id, online, owner, attempt) { mutableStateOf<DiagnosisTiming?>(null) }
     // A vendor shell may be blocked in socket I/O beyond the coroutine deadline.
     // Invalidate any superseded reading even if the request eventually returns.
@@ -199,27 +238,33 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
             loading = attempt > 0 || result == null
             if (loading) {
                 val started = SystemClock.elapsedRealtime()
-                // The worker is a child of the foreground session, outside
-                // the timeout. A blocked socket cannot delay the UI deadline.
-                val worker = async { read(id, online, attempt == 0) }
                 try {
-                    var report: Diagnosis? = null
-                    val completed = withTimeoutOrNull(DIAGNOSIS_TIMEOUT_MS) {
-                        report = worker.await()
-                        true
+                    val delivered = readDiagnosis(started, SystemClock::elapsedRealtime, { publish ->
+                        if (read == null) controller.diagnose(id, online, attempt == 0, publish)
+                        else read(id, online, attempt == 0)
+                    }, show = { report, pending ->
+                        if (report == null || report.issue == DiagnosticIssue.NO_RESPONSE)
+                            reject(timedOut = false, report = report)
+                        else {
+                            navigation.recovered(id)
+                            result = report
+                            if (pending) historyOrder = report.order
+                        }
+                        loading = false
+                        timing = DiagnosisTiming(started, SystemClock.elapsedRealtime())
+                    }, history = { complete ->
+                        // Never overwrite a newer route, capabilities or reading time.
+                        val current = result
+                        if (current != null && current.order == complete.order &&
+                            current.settingsAt == complete.settingsAt && !current.previousOnly)
+                            result = current.copy(network = complete.network)
+                    })
+                    if (!delivered) {
+                        reject(timedOut = true)
+                        timing = DiagnosisTiming(started, SystemClock.elapsedRealtime())
                     }
-                    ensureActive()
-                    val finished = SystemClock.elapsedRealtime()
-                    if (completed == null || !diagnosisOnTime(started, finished)) reject(timedOut = true)
-                    else if (report == null || report?.issue == DiagnosticIssue.NO_RESPONSE)
-                        reject(timedOut = false, report = report)
-                    else {
-                        navigation.recovered(id)
-                        result = report
-                    }
-                    timing = DiagnosisTiming(started, finished)
                 } finally {
-                    worker.cancel()
+                    historyOrder = null
                     loading = false
                 }
             }
@@ -261,6 +306,7 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
         cooldown = false
     }
     DiagnosisScreen(name, loading, enriched, back, nr, isYandex, id.subId, sim, cooldown,
+        historyPending = historyOrder != null && historyOrder == enriched?.order,
         cacheOnly = !checkOnOpen && attempt == 0,
         failure = failure.takeIf { enriched == null || enriched.issue == DiagnosticIssue.NO_RESPONSE }) { attempt++ }
 }
@@ -269,7 +315,7 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
 internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
                              back: () -> Unit, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false,
                              subId: Int = -1, sim: SimSummary? = null, cooldown: Boolean = false, cacheOnly: Boolean = false,
-                             failure: MissedRead? = null, refresh: () -> Unit) {
+                             failure: MissedRead? = null, historyPending: Boolean = false, refresh: () -> Unit) {
     val again = localized(R.string.diagnosis_refresh, "Проверить заново")
     val checking = localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
     val lineName = listOfNotNull(name, sim?.location).joinToString(" · ")
@@ -300,14 +346,14 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
                 }
             }
         }
-        if (result != null) DiagnosisResults(lineName, result, nr, loading, isYandex, subId, sim)
+        if (result != null) DiagnosisResults(lineName, result, nr, loading, isYandex, subId, sim, historyPending)
         else if (!loading && failure == null) Text(stringResource(if (cacheOnly) R.string.no_fresh_result
             else R.string.device_android_could_not_query_ims_refresh))
     }
 }
 
 @Composable
-private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, loading: Boolean, isYandex: Boolean, subId: Int, sim: SimSummary?) {
+private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, loading: Boolean, isYandex: Boolean, subId: Int, sim: SimSummary?, historyPending: Boolean) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val unknown = localized(R.string.editor_unknown, "Нет данных")
@@ -344,13 +390,13 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
             if (registered == true) Text(if (active.isEmpty())
                 localized(R.string.voice_unconfirmed, "Голос не подтверждён") else status, style = t.bodyMedium)
             if (restricted) Text(androidx.compose.ui.res.stringResource(R.string.yandex_note), style = t.bodyMedium)
-            if (report.canContactCarrier() && (current || report.network.any))
+            if (!historyPending && report.canContactCarrier() && (current || report.network.any))
                 NetworkReasons(report.network, historical, now)
             val readIssue = report.issue != null && report.issue != DiagnosticIssue.OFFLINE &&
                 report.issue != DiagnosticIssue.NO_RESPONSE
             if ((current || readIssue && !historical) && !(isYandex && report.canContactCarrier()))
                 report.advice()?.let { Text(it, style = t.bodyMedium) }
-            if (!restricted && current && report.canContactCarrier()) SupportButton(report, loading)
+            if (!restricted && current && report.canContactCarrier()) SupportButton(report, loading || historyPending)
         }
     }
     if (report.issue == DiagnosticIssue.NO_RESPONSE) return
@@ -381,9 +427,15 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
             else CarrierDirectory(requireNotNull(sim), details = true)
         }
     }
+    if (historyPending || report.network.historyAt != null) {
+        val label = stringResource(R.string.diagnosis_network_history)
+        val stamp = if (historyPending) "…" else sampleTime(requireNotNull(report.network.historyAt))
+        Text("$label · $stamp", Modifier.padding(horizontal = 12.dp).testTag("diagnosisHistory"),
+            style = t.labelMedium, color = c.onSurfaceVariant)
+    }
     if (isYandex) directory()
     if (report.issue == null) MobileEvidence(report, now, current) {
-        if (current && report.partialFailure(now) != null) SupportButton(report, loading)
+        if (current && report.partialFailure(now) != null) SupportButton(report, loading || historyPending)
     }
     fun answer(value: Boolean?) = when (value) {
         true -> localized(R.string.cap_yes, "Да")

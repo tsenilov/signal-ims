@@ -13,4 +13,5 @@
     <string name="diagnosis_no_response">No se recibió respuesta de Android. Esto no confirma un rechazo del operador.</string>
     <string name="diagnosis_retry_read">Volver a leer el estado</string>
     <string name="diagnosis_last_confirmed">Último estado confirmado</string>
+    <string name="diagnosis_network_history">Historial de red</string>
 </resources>

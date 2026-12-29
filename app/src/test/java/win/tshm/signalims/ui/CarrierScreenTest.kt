@@ -519,7 +519,7 @@ class CarrierScreenTest {
                                     VoiceHeader(sim, voice.startupDisplay(saved, false, now),
                                         busy = true, watching = false, checking = false, refresh = {},
                                         showRefresh = false, displayTime = now,
-                                        voiceDisplayed = { ownerId, order, _ -> displayed += ownerId to order })
+                                        voiceDisplayed = { ownerId, order, _, _ -> displayed += ownerId to order })
                                     WirelessAccess(pending, controller, true, false)
                                 }
                             } else if (readTest) {

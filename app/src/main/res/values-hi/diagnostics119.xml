@@ -13,4 +13,5 @@
     <string name="diagnosis_no_response">Android से जवाब नहीं मिला। इससे ऑपरेटर के इनकार की पुष्टि नहीं होती।</string>
     <string name="diagnosis_retry_read">स्थिति फिर से पढ़ें</string>
     <string name="diagnosis_last_confirmed">पिछली पुष्ट स्थिति</string>
+    <string name="diagnosis_network_history">नेटवर्क का इतिहास</string>
 </resources>

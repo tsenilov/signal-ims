@@ -13,4 +13,5 @@
     <string name="diagnosis_no_response">Tidak ada respons dari Android. Belum ada konfirmasi penolakan dari operator.</string>
     <string name="diagnosis_retry_read">Baca ulang status</string>
     <string name="diagnosis_last_confirmed">Status terakhir yang dikonfirmasi</string>
+    <string name="diagnosis_network_history">Riwayat jaringan</string>
 </resources>

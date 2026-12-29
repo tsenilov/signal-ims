@@ -13,4 +13,5 @@
     <string name="diagnosis_no_response">Android жүйесінен жауап келмеді. Оператордың бас тартқаны расталмады.</string>
     <string name="diagnosis_retry_read">Күйді қайта оқу</string>
     <string name="diagnosis_last_confirmed">Соңғы расталған күй</string>
+    <string name="diagnosis_network_history">Желі тарихы</string>
 </resources>

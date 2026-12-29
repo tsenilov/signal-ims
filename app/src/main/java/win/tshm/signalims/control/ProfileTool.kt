@@ -7,6 +7,7 @@ import android.os.Process
 /** One bounded operation in a paired local shell. No arbitrary keys, commands, or caller packages. */
 object ProfileTool {
     @JvmStatic fun main(args: Array<String>) {
+        val entered = android.os.SystemClock.elapsedRealtime()
         var writing = false
         try {
             check(Process.myUid() == 2000 && args.size in 8..9)
@@ -54,6 +55,7 @@ object ProfileTool {
                     profile = ::inspect,
                 )
                 println("PROFILE1 $result")
+                println("TOOL_MS $entered ${android.os.SystemClock.elapsedRealtime()}")
                 return
             }
             val initial = inspect()

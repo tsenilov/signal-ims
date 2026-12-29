@@ -11,16 +11,17 @@ data class NetworkFindings(val noLteVoice: Boolean = false, val wifiUnknown: Boo
                            val lteSupported: Boolean = false,
                            val failures: List<ImsFailure> = emptyList(),
                            val lastLteSuccess: Long? = null,
-                           val retryLookupPending: Boolean = false) {
+                           val retryLookupPending: Boolean = false,
+                           val historyAt: Long? = null) {
     fun forCalls(enabled: Int) = NetworkFindings(noLteVoice && enabled and 1 != 0,
         wifiUnknown && enabled and 2 != 0, lteAt.takeIf { enabled and 1 != 0 },
         wifiAt.takeIf { enabled and 2 != 0 },
         lteSupported && enabled and 1 != 0, failures.filter { enabled and (if (it.route == SetupRoute.WIFI) 2 else 1) != 0 },
-        lastLteSuccess.takeIf { enabled and 1 != 0 }, retryLookupPending && enabled and 1 != 0)
+        lastLteSuccess.takeIf { enabled and 1 != 0 }, retryLookupPending && enabled and 1 != 0, historyAt)
 
     // A later Wi-Fi registration supersedes live errors, not an earlier LTE attempt.
     fun historyOnly() = NetworkFindings(lteSupported = lteSupported, failures = failures,
-        lastLteSuccess = lastLteSuccess, retryLookupPending = retryLookupPending)
+        lastLteSuccess = lastLteSuccess, retryLookupPending = retryLookupPending, historyAt = historyAt)
     val any get() = noLteVoice || wifiUnknown
 }
 
@@ -142,8 +143,10 @@ internal fun readFindings(ids: List<Identity>, now: () -> LocalDateTime,
     if (ids.isEmpty()) return emptyMap()
     val output = read(networkCommand(ids)) ?: return emptyMap()
     val observed = now()
+    val historyAt = if (initialScan) null else System.currentTimeMillis()
     val missing = mutableListOf<Identity>()
     val primary = splitFindings(ids, output, observed, initialScan) { missing.add(it) }
+        .mapValues { it.value.copy(historyAt = historyAt) }
     if (missing.isEmpty()) return primary
 
     // A truncated dump can hide a second matching record. Never use partial
@@ -165,6 +168,7 @@ internal fun readFindings(ids: List<Identity>, now: () -> LocalDateTime,
     if (setup == null && hasTime()) setup = lookup()
     return if (setup.isNullOrEmpty()) primary else
         primary + splitFindings(missing, "$setup\n$output", observed, initialScan)
+            .mapValues { it.value.copy(historyAt = historyAt) }
 }
 
 internal fun Kadb.scanFindings(ids: List<Identity>, startedAt: Long = monotonicMs(),
@@ -182,4 +186,5 @@ internal fun Kadb.scanFindings(ids: List<Identity>, startedAt: Long = monotonicM
 
 internal fun Kadb.failureHints(id: Identity, snapshot: Snapshot?, startedAt: Long, checkpoint: () -> Unit): NetworkFindings =
     if (snapshot != null && (snapshot.volte == true || snapshot.vowifi == true))
-        scanFindings(listOf(id), startedAt, initialScan = false, checkpoint = checkpoint)[id] ?: NetworkFindings() else NetworkFindings()
+        scanFindings(listOf(id), startedAt, initialScan = false, checkpoint = checkpoint)[id]
+            ?: NetworkFindings() else NetworkFindings()

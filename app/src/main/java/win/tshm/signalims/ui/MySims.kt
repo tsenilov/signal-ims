@@ -30,6 +30,7 @@ import win.tshm.signalims.control.previewFor
 import kotlinx.coroutines.flow.collect
 import win.tshm.signalims.control.ImsEvents
 import win.tshm.signalims.control.LiveIms
+import win.tshm.signalims.control.keepsNegative
 import win.tshm.signalims.control.voiceReading
 import win.tshm.signalims.control.readCurrentEvent
 import win.tshm.signalims.control.accepted
@@ -459,7 +460,7 @@ internal fun MySims(
     }
 
     val transitioning = event != null && event.registered == null &&
-        event.order > (line?.voiceOrder ?: 0L)
+        event.order > (line?.voiceOrder ?: identity?.let { control.previewFor(it)?.voiceOrder } ?: 0L)
     var resolving by remember(identity, wifi, event, recording, revision, control.connected) {
         mutableStateOf(recording && wifi == WifiPhase.ONLINE && transitioning && control.connected)
     }
@@ -719,12 +720,13 @@ internal fun LineState.withEvent(id: Identity?, event: LiveIms?, reading: Offlin
         event.order <= voiceOrder) return this
     val fresh = reading?.takeIf { event.registered != null && it.id == id && it.order == event.order && it.at == event.observedAt &&
         it.snapshot.registered == event.registered }?.snapshot
+    if (fresh == null && keepsNegative(id, event)) return this
     return copy(previousOnly = false, serviceSample = null, findings = if (fresh?.registered == false && registered == false) findings
         else findings.historyOnly(),
         registered = fresh?.registered, lteVoice = fresh?.lteVoice,
         wifiVoice = fresh?.wifiVoice, nrVoice = fresh?.nrVoice,
         checkedAt = if (fresh?.registered == null) checkedAt else event.observedAt,
-        voiceOrder = event.order)
+        voiceOrder = event.order, voiceElapsed = event.elapsed)
 }
 
 // View only. Expiry never clears the edit basis, triggers ADB or rewrites history.

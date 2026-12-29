@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import win.tshm.signalims.control.Identity
+import win.tshm.signalims.control.FrameLoss
 import win.tshm.signalims.control.LineState
 import win.tshm.signalims.control.NO_WIFI
 import win.tshm.signalims.control.Snapshot
@@ -99,6 +100,15 @@ internal fun sampleTime(at: Long): String {
     return remember(format, at) { format.format(java.util.Date(at)) }
 }
 
+internal fun LineState.frameLoss(checking: Boolean, resolving: Boolean): FrameLoss? = when {
+    checking -> FrameLoss.HANDOVER
+    blocked == NO_WIFI && !offlineLive -> FrameLoss.PAUSED
+    resolving && registered != false -> FrameLoss.RESOLVING
+    registered == null -> FrameLoss.UNKNOWN
+    checkedAt == null || voiceOrder <= 0L -> FrameLoss.UNTIMED
+    else -> null
+}
+
 @Composable
 internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watching: Boolean,
                          checking: Boolean, refresh: () -> Unit, resolving: Boolean = false,
@@ -106,7 +116,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                          findings: NetworkFindings = NetworkFindings(), displayTime: Long? = null,
                          showRefresh: Boolean = true, accessMissing: Boolean = false,
                          journal: VoiceJournal? = null,
-                         voiceDisplayed: (suspend (Identity, Long, Boolean) -> Unit)? = null) {
+                         voiceDisplayed: (suspend (Identity, Long, Boolean, FrameLoss?) -> Unit)? = null) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val voice = line.voiceSnapshot()
@@ -114,14 +124,15 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
     val checkedAt = line.checkedAt
     val ready = !line.previousOnly && !checking && !paused && voice.confirmedVoice != 0
     val id = sim.identity
+    val loss = line.frameLoss(checking, resolving)
+    val rechecking = resolving && loss == null && !line.previousOnly
     if (id != null && id.slot == line.slot && voiceDisplayed != null && !line.previousOnly) {
-        val order = if (!checking && !resolving && !paused &&
-            line.registered != null && checkedAt != null) line.voiceOrder else 0L
+        val order = if (loss == null) line.voiceOrder else 0L
         val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-        LaunchedEffect(owner, id, order, busy) {
+        LaunchedEffect(owner, id, order, busy, loss) {
             withFrameNanos { }
             if (owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
-                voiceDisplayed(id, order, busy)
+                voiceDisplayed(id, order, busy, loss)
         }
     }
     // Keep stale routes masked even when Android never finishes a transition.
@@ -168,6 +179,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
             }
             Column(Modifier.weight(1f).padding(start = if (compact) 0.dp else 14.dp, end = 2.dp)) {
                 val title = when {
+                    rechecking -> voice.voiceTitle()
                     expired && (checking || resolving) -> localized(R.string.voice_unknown_status, "Статус неизвестен")
                     checking -> localized(R.string.voice_switching, "Переключаем сеть…")
                     resolving -> localized(R.string.voice_resolving, "Уточняем сеть звонков…")
@@ -178,6 +190,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                 }
                 Text(title, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = t.titleMedium)
                 val detail = when {
+                    rechecking && !expired -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
                     expired && (checking || resolving) -> localized(R.string.device_android_could_not_query_ims_refresh, "Android не выполнил запрос IMS. Обновите состояние.")
                     (checking || paused || line.registered == null) && checkedAt != null ->
                         localized(R.string.update_last_check, "Последняя проверка ").trimEnd()
@@ -213,7 +226,9 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                 if (!checking && !resolving && journal != null && journal.id == sim.identity && line.slot == sim.slot) {
                     key(journal.id) { MobileRetry(line, journal) }
                 }
-                if (checkedAt != null) CheckTime(checkedAt, now = displayTime ?: checkClock(checkedAt))
+                if (checkedAt != null) CheckTime(checkedAt,
+                    name = if (rechecking) localized(R.string.update_last_check, "Последняя проверка").trimEnd() else null,
+                    now = displayTime ?: checkClock(checkedAt))
             }
             val help = if (paused) androidx.compose.ui.res.stringResource(R.string.mobile_wait) + "\n\n" + IMS_HELP else IMS_HELP
             HelpButton(localized(R.string.voice_ims_registration, "Регистрация IMS"), help + "\n\n" +

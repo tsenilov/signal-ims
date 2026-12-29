@@ -13,4 +13,5 @@
     <string name="diagnosis_no_response">Android থেকে উত্তর আসেনি। এতে অপারেটরের প্রত্যাখ্যান নিশ্চিত হয় না।</string>
     <string name="diagnosis_retry_read">আবার স্থিতি পড়ুন</string>
     <string name="diagnosis_last_confirmed">সর্বশেষ নিশ্চিত স্থিতি</string>
+    <string name="diagnosis_network_history">নেটওয়ার্কের ইতিহাস</string>
 </resources>

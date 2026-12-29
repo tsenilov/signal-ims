@@ -91,6 +91,7 @@ internal data class LiveIms(
     val elapsed: Long = monotonicMs(),
     val video: Boolean? = null,
     val sms: Boolean? = null,
+    val registering: Boolean = false,
 ) {
     fun snapshot(voiceNetwork: Int): Snapshot {
         val cell = bearer == Bearer.CELL
@@ -281,7 +282,7 @@ internal object ImsEvents {
         if (!visible || listeners[source.id] !== source || !source.enabled) return
         val stamp = VoiceStamp()
         source.last = LiveIms(source.id, source.registered, source.bearer, source.voice, stamp.at, stamp.order,
-            video = source.video, sms = source.sms)
+            video = source.video, sms = source.sms, registering = source.registering)
         byLine.value = byLine.value + (source.id to requireNotNull(source.last))
         if (selected == source.id) data.value = source.last
     }
@@ -329,6 +330,7 @@ internal object ImsEvents {
         @Volatile var last: LiveIms? = null
         var hasCapability = false
         var registered: Boolean? = null
+        var registering = false
         var bearer: Bearer? = null
         var voice: Boolean? = null
         var video: Boolean? = null
@@ -351,6 +353,7 @@ internal object ImsEvents {
         private fun clearPreviousSession() {
             if (keepListenerState(last?.order, stoppedAt, verified)) return
             registered = null
+            registering = false
             bearer = null
             clearCapabilities()
         }
@@ -365,6 +368,7 @@ internal object ImsEvents {
             // confirmed capability on a previous transport cannot be reused.
             if (active != true || (bearer != null && network != bearer)) clearCapabilities()
             registered = active
+            registering = active == null
             bearer = network
             publish(this)
         }

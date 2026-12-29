@@ -13,9 +13,9 @@ class StartupRecoveryTest {
     private val guarded = first.guardVoice(id, null, event)
     private val busy = ControlState(connected = true, busy = true, lines = mapOf(id.subId to guarded))
 
-    @Test fun incompleteCapabilityMasksPreviewAndRechecksOnlyAfterRelease() = runBlocking {
-        assertNull(guarded.registered)
-        assertNull(first.withEvent(id, event, null).registered)
+    @Test fun incompleteCapabilityKeepsNegativeAndRechecksOnlyAfterRelease() = runBlocking {
+        assertSame(first, guarded)
+        assertSame(first, first.withEvent(id, event, null))
         val states = MutableStateFlow(busy)
         val pending = async(start = CoroutineStart.UNDISPATCHED) { states.awaitVoiceConfirmation(event) }
         assertFalse(pending.isCompleted)
@@ -81,7 +81,7 @@ class StartupRecoveryTest {
 
     @Test fun callbackBeforePreviewStillMeasuresTheFirstResolvedAndStableFrame() {
         val timing = StartupRead(10L, 40L)
-        val preview = first.startupVoice(id, true, event, timing, 120L)
+        val preview = first.startupVoice(id, true, event.copy(registering = true), timing, 120L)
         assertNull(preview)
         val frames = StartupFrames(id, timing, preview)
         assertNull(frames.frame(0L, 125L))
@@ -89,12 +89,50 @@ class StartupRecoveryTest {
         assertEquals("startup stableMs=240 dwellMs=1500 resets=0", frames.stable(250L))
     }
 
+    @Test fun capability210msAfterFirstFrameKeepsTheOriginalTimeAndNoLossAcrossPublication() {
+        val timing = StartupRead(10L, 40L)
+        val preview = requireNotNull(first.startupVoice(id, true, null, timing, 120L))
+        val frames = StartupFrames(id, timing, preview)
+        assertNotNull(frames.frame(first.voiceOrder, 130L))
+        val capability = event.copy(observedAt = 340L, elapsed = 340L)
+        val published = first.guardVoice(id, null, capability)
+        for (row in listOf(preview.voice, published)) {
+            val display = row.withEvent(id, capability, null).forDisplay(340L)
+            assertEquals(false, display.registered)
+            assertEquals(first.checkedAt, display.checkedAt)
+            assertEquals(first.voiceOrder, display.voiceOrder)
+            val loss = display.frameLoss(checking = false, resolving = true)
+            assertNull(loss)
+            assertNull(frames.frame(if (loss == null) display.voiceOrder else 0L, 340L, loss))
+        }
+        assertNotNull(first.startupVoice(id, true, capability, timing, 350L))
+        assertEquals("startup stableMs=340 dwellMs=1500 resets=0", frames.stable(350L))
+    }
+
+    @Test fun onlyFreshNegativeSurvivesAndAnyActualTransitionHidesItImmediately() {
+        val positive = first.copy(registered = true, wifiVoice = true)
+        assertNull(positive.guardVoice(id, null, event).registered)
+        assertNull(positive.withEvent(id, event, null).wifiVoice)
+        assertFalse(first.keepsNegative(id.copy(carrier = 123), event))
+        assertFalse(first.copy(previousOnly = true).keepsNegative(id, event))
+        assertFalse(first.keepsNegative(id, event.copy(elapsed = 101L + FRESH_MS)))
+        for (change in listOf(event.copy(registering = true), event.copy(voice = null),
+                event.copy(registered = true, bearer = Bearer.WIFI))) {
+            assertNull(first.guardVoice(id, null, change).registered)
+            assertNull(first.withEvent(id, change, null).registered)
+        }
+        val duplicate = event.copy(registered = false)
+        assertSame(first, first.withEvent(id, duplicate, null))
+        val verified = OfflineReading(id, duplicate.snapshot(0), duplicate.observedAt, duplicate.order)
+        assertEquals(duplicate.observedAt, first.withEvent(id, duplicate, verified).checkedAt)
+    }
+
     @Test fun repeatedUnresolvedFramesCountOncePerLoss() {
         val preview = requireNotNull(first.startupVoice(id, true, null, StartupRead(10L, 40L), 120L))
         val frames = StartupFrames(id, StartupRead(10L, 40L), preview)
         assertNull(frames.frame(0L, 120L))
         assertEquals(preview.displayed(id, 1L, 130L), frames.frame(1L, 130L))
-        assertEquals("startup lossMs=130 resets=1", frames.frame(0L, 140L))
+        assertEquals("startup lossMs=130 resets=1 reason=HANDOVER", frames.frame(0L, 140L, FrameLoss.HANDOVER))
         assertNull(frames.frame(0L, 150L))
         assertNull(frames.frame(3L, 220L))
         assertEquals("startup stableMs=210 dwellMs=1500 resets=1", frames.stable(220L))
