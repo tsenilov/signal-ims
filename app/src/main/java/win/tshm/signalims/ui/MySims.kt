@@ -119,7 +119,9 @@ internal fun ControlState.showLocalDetail(history: Boolean, diagnosis: Boolean, 
 // The connection can publish its first line while the history read still
 // holds the radio lock. Await idle within the selected event's lifetime.
 internal suspend fun Flow<ControlState>.awaitVoiceConfirmation(event: LiveIms): Boolean {
-    val state = first { !it.connected || !it.busy }
+    val state = kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+        first { !it.connected || (!it.busy && !it.searching && it.watching == null) }
+    } ?: return false
     val row = state.lines[event.identity.subId] ?: return false
     return state.connected && row.slot == event.identity.slot && row.voiceOrder < event.order
 }
@@ -406,7 +408,8 @@ internal fun MySims(
             ImsEvents.historyEvents.map { it[id] }.distinctUntilChanged().collectLatest { signal ->
                 if (sessions[id] !== tracker || signal == null || signal.elapsed < foregroundSince ||
                     !ImsEvents.attached(id)) return@collectLatest
-                if (signal.registered != true) {
+                if (signal.registered == null) return@collectLatest
+                if (!signal.registered) {
                     tracker.sample(id, signal.order, signal.elapsed, signal.observedAt, 0, true)
                 } else if (identity != id && signal.voice == true) {
                     val history = journals[id] ?: return@collectLatest
@@ -455,14 +458,28 @@ internal fun MySims(
             withContext(Dispatchers.IO) { runCatching { ImsEvents.attach(context, localListener) } }
     }
 
-    var resolving by remember(identity, wifi, event, resumed) { mutableStateOf(false) }
+    val transitioning = event != null && event.registered == null &&
+        event.order > (line?.voiceOrder ?: 0L)
+    var resolving by remember(identity, wifi, event, recording, revision, control.connected) {
+        mutableStateOf(recording && wifi == WifiPhase.ONLINE && transitioning && control.connected)
+    }
     // Transport changes can arrive well after Wi-Fi is back, or without
     // a default network change at all. Cancel on pause or on a newer event.
-    LaunchedEffect(resumed, identity, wifi, event, revision, control.connected) {
-        if (!resumed || event == null || identity == null ||
+    LaunchedEffect(recording, identity, wifi, event, revision, control.connected) {
+        if (!recording || event == null || identity == null ||
             (wifi != WifiPhase.ONLINE && wifi != WifiPhase.CHECKING)) return@LaunchedEffect
         if (wifi == WifiPhase.CHECKING && !event.accepted(identity, observedLine)) return@LaunchedEffect
         if (wifi == WifiPhase.ONLINE && event.order <= (observedLine?.voiceOrder ?: 0L)) return@LaunchedEffect
+        // A capability callback can precede registration. Its snapshot cannot
+        // answer this question, even if Android grants the subscription read.
+        if (wifi == WifiPhase.ONLINE && event.registered == null) {
+            if (!control.connected) return@LaunchedEffect
+            try {
+                delay(200)
+                if (controller.state.awaitVoiceConfirmation(event)) controller.confirmEvent(event)
+            } finally { resolving = false }
+            return@LaunchedEffect
+        }
         val fresh = readCurrentEvent(event, { ImsEvents.latest.value }, { delay(it) }) {
             withContext(Dispatchers.IO) {
                 try { context.voiceReading(identity, event) } catch (_: RuntimeException) { null }
@@ -557,21 +574,12 @@ internal fun MySims(
             settling = false
         }
     }
-    val transitioning = event != null && event.registered == null &&
-        event.order > (line?.voiceOrder ?: 0L)
-    var pending by remember(transitioning, identity) { mutableStateOf(transitioning) }
-    LaunchedEffect(transitioning, identity) {
-        if (transitioning) {
-            delay(6000)
-            pending = false
-        }
-    }
     val reconnecting = wifi == WifiPhase.CHECKING
     val cell = reading?.takeIf {
         reconnecting && identity != null && event != null && event.accepted(identity, line) &&
             it.id == identity && it.order == event.order && (it.snapshot.confirmedVoice == 1 || it.snapshot.confirmedVoice == 4)
     }
-    val checking = wifi == null || (reconnecting && cell == null) || pending ||
+    val checking = wifi == null || (reconnecting && cell == null) ||
         (settling && local?.snapshot?.registered == null && control.connected)
     var localHistory by remember(identity) { mutableStateOf(false) }
     val diagnosis = remember(requested) { DiagnosisNavigation() }
@@ -643,7 +651,8 @@ internal fun MySims(
             val display = actual.startupDisplay(saved, offline, now)
             VoiceHeader(sim, display,
                 busy = control.busy, watching = false, checking = false, refresh = reload, displayTime = now,
-                showRefresh = offline, accessMissing = !offline, openHistory = { localHistory = true },
+                showRefresh = offline, accessMissing = !offline, resolving = transitioning && control.busy && wifi == WifiPhase.ONLINE,
+                openHistory = { localHistory = true },
                 voiceDisplayed = controller::voiceDisplayed)
         }
         if (canConnect || control.connected || control.searching || control.busy || control.message != null ||
@@ -708,9 +717,9 @@ internal fun LineState.offline(reading: OfflineReading?): LineState {
 internal fun LineState.withEvent(id: Identity?, event: LiveIms?, reading: OfflineReading?): LineState {
     if (id == null || event == null || event.identity != id || slot != id.slot ||
         event.order <= voiceOrder) return this
-    val fresh = reading?.takeIf { it.id == id && it.order == event.order && it.at == event.observedAt &&
+    val fresh = reading?.takeIf { event.registered != null && it.id == id && it.order == event.order && it.at == event.observedAt &&
         it.snapshot.registered == event.registered }?.snapshot
-    return copy(previousOnly = false, findings = if (fresh?.registered == false && registered == false) findings
+    return copy(previousOnly = false, serviceSample = null, findings = if (fresh?.registered == false && registered == false) findings
         else findings.historyOnly(),
         registered = fresh?.registered, lteVoice = fresh?.lteVoice,
         wifiVoice = fresh?.wifiVoice, nrVoice = fresh?.nrVoice,

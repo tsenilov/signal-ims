@@ -24,13 +24,8 @@ object ProfileTool {
             require(hashPattern.matches(base) && mode in 0..3)
             val inspectOnly = mode == 0 || mode == FOREGROUND_READ
             require(inspectOnly || android.os.Build.VERSION.SDK_INT < 34)
-            if (mode == FOREGROUND_READ) {
-                require(wanted == null)
-                // Fixed read-only PhoneTool mode. A phone error prints its
-                // own marker and cannot suppress the independent profile read.
-                PhoneTool.main(arrayOf(sub.toString(), slot.toString(), "2"))
-            }
-            val service = CarrierService(sub, slot)
+            if (mode == FOREGROUND_READ) require(wanted == null)
+            val service by lazy(LazyThreadSafetyMode.NONE) { CarrierService(sub, slot) }
             @Suppress("DEPRECATION")
             fun inspect(): String {
                 val layers = service.layers()
@@ -52,6 +47,14 @@ object ProfileTool {
                     !match.values().all { (k,v) -> runCatching { config.carrierValue(k) }.getOrNull() == v })
                     return "INACTIVE " + match.code
                 return match.code.toString()
+            }
+            if (mode == FOREGROUND_READ) {
+                val result = parallelForeground(
+                    voice = { PhoneTool.main(arrayOf(sub.toString(), slot.toString(), "2")) },
+                    profile = ::inspect,
+                )
+                println("PROFILE1 $result")
+                return
             }
             val initial = inspect()
             if (inspectOnly) {

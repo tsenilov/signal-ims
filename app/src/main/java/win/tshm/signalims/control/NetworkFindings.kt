@@ -39,10 +39,13 @@ internal fun networkCommand(ids: List<Identity>): String {
     require(ids.isNotEmpty() && ids.all { it.slot >= 0 && it.subId >= 0 })
     require(ids.distinctBy { it.slot }.size == ids.size)
     val selected = ids.joinToString("|") { "${it.slot} ${it.subId}" }
+    // Only these terminal states can generate a mobile retry in connectionLog.
+    // Keep every event for parsing, including suspended and ambiguous attempts.
     val collect = ids.joinToString("\n") { id -> """
         events_${id.slot}=$(printf '%s\n' "${'$'}rows" | grep -E '^(wifi|cell|legacy) ${id.slot} ${id.subId} ' | tail -80)
         eligible_${id.slot}=0
-        if printf '%s\n' "${'$'}events_${id.slot}" | grep -Eq '^cell .* DISCONNECTED |^wifi .* HANDOVERINPROGRESS '; then
+        if printf '%s\n' "${'$'}events_${id.slot}" | grep -E '^(cell .* DISCONNECTED|wifi .* CONNECTED) ' |
+              grep -Evq ' (NONE|LOST_CONNECTION|NORMAL_RELEASE|REGULAR_DEACTIVATION)$'; then
           eligible_${id.slot}=1
           set -- "${'$'}@" DNC-${id.slot}:D DRM-${id.slot}:D
         fi
@@ -55,7 +58,9 @@ internal fun networkCommand(ids: List<Identity>): String {
         fi
     """.trimIndent() }
     return """
-        rows=$(dumpsys -t 3 telephony.registry | sed -nE '
+        rows=$(dumpsys -t 3 telephony.registry |
+        grep -F -e 'Phone Id=' -e 'mServiceState=' -e 'notifyDataConnectionForSubscriber:' |
+        sed -nE '
         s/^ *Phone Id=([0-9]+) *$/slot \1/p
         s/^ *mServiceState=.*mDataRegState=0\(IN_SERVICE\).*accessNetworkTechnology=LTE[, }].*LteVopsSupportInfo : +mVopsSupport = ([123]) .*/lte \1/p
         s/^ *([0-9T:.-]+) - notifyDataConnectionForSubscriber: phoneId=([0-9]+) subId=([0-9]+) +state: ([A-Z_]+), transport: WLAN, .*APN Setting: \[ApnSetting\] [^,]*, [0-9]+, [^,]*, ims, .*fail cause: ([A-Z_0-9]+).*/wifi \2 \3 \1 \4 \5/p
@@ -68,7 +73,7 @@ internal fun networkCommand(ids: List<Identity>): String {
         radio=''
         if [ "${'$'}#" -gt 0 ]; then
           radio=$(logcat -b radio -d -t 48000 -v time -s "${'$'}@" 2>/dev/null |
-          grep -E 'onDataNetworkSetupDataFailed:|onEvaluateDataHandoverRetry:' |
+          grep -F -e 'onDataNetworkSetupDataFailed:' -e 'onEvaluateDataHandoverRetry:' |
           sed -nE '
           s/^([0-9-]+ [0-9:.]+) [A-Z]\/(DNC|DRM)-([0-9]+) *\([^)]*\):.*onDataNetworkSetupDataFailed: \[DataNetwork: DN-[0-9]+-C, ims, .*cause=([A-Z_0-9]+).*retryDelayMillis=(-?[0-9]+)ms.*/\3 retry \1 \4 \5/p
           s/^([0-9-]+ [0-9:.]+) [A-Z]\/(DNC|DRM)-([0-9]+) *\([^)]*\):.*onEvaluateDataHandoverRetry: .*[^a-zA-Z0-9_]ims[, }].*cause=([A-Z_0-9]+).*retryDelayMillis=(-?[0-9]+)ms.*/\3 handover \1 \4 \5/p')

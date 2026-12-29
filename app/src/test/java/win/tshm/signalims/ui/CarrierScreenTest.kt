@@ -519,7 +519,7 @@ class CarrierScreenTest {
                                     VoiceHeader(sim, voice.startupDisplay(saved, false, now),
                                         busy = true, watching = false, checking = false, refresh = {},
                                         showRefresh = false, displayTime = now,
-                                        voiceDisplayed = { ownerId, order -> displayed += ownerId to order })
+                                        voiceDisplayed = { ownerId, order, _ -> displayed += ownerId to order })
                                     WirelessAccess(pending, controller, true, false)
                                 }
                             } else if (readTest) {
@@ -1019,7 +1019,7 @@ class CarrierScreenTest {
                     assertNull(tag("voice-VoWiFi"))
                     val text = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
                     assertTrue(text.any { it.text == activity.getString(R.string.voice_switch_help) })
-                    assertTrue(text.any { it.text == activity.getString(R.string.yandex_note) })
+                    assertTrue(text.any { it.text == activity.getString(R.string.yandex_voice_short) })
                     assertTrue(text.any { it.text == activity.getString(R.string.voice_ims_not_registered) })
                 }
                 assertNotNull(tag("help-VoLTE"))

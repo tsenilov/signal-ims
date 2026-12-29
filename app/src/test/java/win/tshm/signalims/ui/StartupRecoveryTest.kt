@@ -1,0 +1,102 @@
+package win.tshm.signalims.ui
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.*
+import org.junit.Test
+import win.tshm.signalims.control.*
+
+class StartupRecoveryTest {
+    private val id = Identity(12, 1, 200, true)
+    private val first = LineState(1, true, true, false, checkedAt = 100L, voiceOrder = 1L, voiceElapsed = 100L)
+    private val event = LiveIms(id, null, null, false, 101L, 2L, 100L)
+    private val guarded = first.guardVoice(id, null, event)
+    private val busy = ControlState(connected = true, busy = true, lines = mapOf(id.subId to guarded))
+
+    @Test fun incompleteCapabilityMasksPreviewAndRechecksOnlyAfterRelease() = runBlocking {
+        assertNull(guarded.registered)
+        assertNull(first.withEvent(id, event, null).registered)
+        val states = MutableStateFlow(busy)
+        val pending = async(start = CoroutineStart.UNDISPATCHED) { states.awaitVoiceConfirmation(event) }
+        assertFalse(pending.isCompleted)
+        states.value = busy.copy(busy = false, watching = id.subId)
+        yield()
+        assertFalse(pending.isCompleted)
+        states.value = busy.copy(busy = false)
+        assertTrue(pending.await())
+        assertTrue(event.canConfirm(first, 6200L, null))
+        assertTrue(shouldReadVoice(guarded, guarded, id, event, event, false))
+        val fresh = first.copy(voiceOrder = 3L, voiceElapsed = 6300L, checkedAt = 6300L)
+        assertSame(fresh, fresh.withEvent(id, event, null))
+        assertEquals(false, fresh.registered)
+        assertFalse(event.canConfirm(fresh, 6500L, null))
+        assertFalse(event.copy(order = 4L, elapsed = 6400L).canConfirm(fresh, 6500L, 6200L))
+        assertFalse(event.canConfirm(guarded, 12500L, null))
+    }
+
+    @Test fun selectionCancellationAndNewerCallbackPreventFallback() = runBlocking {
+        val states = MutableStateFlow(busy)
+        var calls = 0
+        val pending = launch(start = CoroutineStart.UNDISPATCHED) {
+            if (states.awaitVoiceConfirmation(event)) calls++
+        }
+        pending.cancelAndJoin()
+        states.value = busy.copy(busy = false)
+        assertEquals(0, calls)
+        val changed = event.copy(registered = false, order = 3L)
+        assertFalse(shouldReadVoice(guarded, guarded, id, changed, event, false))
+        assertFalse(shouldReadVoice(guarded, guarded, id.copy(carrier = 123), event, event, false))
+        assertFalse(shouldReadVoice(guarded, guarded, id, event, event, true))
+        val reading = OfflineReading(id, changed.snapshot(0), changed.observedAt, changed.order)
+        assertEquals(false, guarded.withEvent(id, changed, reading).registered)
+    }
+
+    @Test fun cancelledOrDiscardedReadAllowsReplacementButPublicationThrottles() = runBlocking {
+        val attempts = VoiceFallbacks()
+        val next = event.copy(elapsed = 301L, order = 3L)
+        var calls = 0
+        val tab = launch(start = CoroutineStart.UNDISPATCHED) {
+            attempts.attempt(event, guarded, 300L) { calls++; throw CancellationException() }
+        }
+        tab.join()
+        assertTrue(tab.isCancelled)
+        attempts.attempt(event, guarded, 501L) { calls++; false }
+        attempts.attempt(next, guarded, 702L) { calls++; true }
+        attempts.attempt(next, guarded, 903L) { fail("Published result must throttle"); true }
+        assertEquals(3, calls)
+    }
+
+    @Test fun failedReadThrottlesOnlyItsLine() = runBlocking {
+        val attempts = VoiceFallbacks()
+        var calls = 0
+        try {
+            attempts.attempt(event, guarded, 300L) { calls++; throw java.io.IOException() }
+            fail("Expected device error")
+        } catch (_: java.io.IOException) { }
+        attempts.attempt(event, guarded, 501L) { fail("Failure must throttle"); true }
+        attempts.attempt(event.copy(identity = id.copy(carrier = 123)), guarded, 501L) { calls++; true }
+        attempts.attempt(event.copy(elapsed = 30_000L), guarded, 30_300L) { calls++; true }
+        assertEquals(3, calls)
+    }
+
+    @Test fun callbackBeforePreviewStillMeasuresTheFirstResolvedAndStableFrame() {
+        val timing = StartupRead(10L, 40L)
+        val preview = first.startupVoice(id, true, event, timing, 120L)
+        assertNull(preview)
+        val frames = StartupFrames(id, timing, preview)
+        assertNull(frames.frame(0L, 125L))
+        assertEquals("startup firstVisibleMs=200", frames.frame(3L, 210L))
+        assertEquals("startup stableMs=240 dwellMs=1500 resets=0", frames.stable(250L))
+    }
+
+    @Test fun repeatedUnresolvedFramesCountOncePerLoss() {
+        val preview = requireNotNull(first.startupVoice(id, true, null, StartupRead(10L, 40L), 120L))
+        val frames = StartupFrames(id, StartupRead(10L, 40L), preview)
+        assertNull(frames.frame(0L, 120L))
+        assertEquals(preview.displayed(id, 1L, 130L), frames.frame(1L, 130L))
+        assertEquals("startup lossMs=130 resets=1", frames.frame(0L, 140L))
+        assertNull(frames.frame(0L, 150L))
+        assertNull(frames.frame(3L, 220L))
+        assertEquals("startup stableMs=210 dwellMs=1500 resets=1", frames.stable(220L))
+    }
+}

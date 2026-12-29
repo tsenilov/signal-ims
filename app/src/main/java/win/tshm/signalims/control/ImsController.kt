@@ -258,6 +258,34 @@ internal fun LiveIms?.hasVoiceFor(id: Identity, line: LineState) =
         bearer == Bearer.CELL && (order >= line.voiceOrder ||
             (line.registered == true && (line.lteVoice == true || line.nrVoice == true)))
 
+// Event order also resolves callbacks in the same millisecond. Allow time
+// for the foreground session to release the radio before the one recheck.
+internal fun LiveIms.canConfirm(line: LineState, now: Long, lastAttempt: Long?) =
+    identity.slot == line.slot && order > line.voiceOrder && elapsed >= line.voiceElapsed &&
+        now - elapsed in 0L..12_000L && (lastAttempt == null || now - lastAttempt >= 30_000L)
+
+// Access only under radioLock. A cancelled or superseded read consumed no
+// usable result. Charge the cooldown only for publication or a read failure.
+internal class VoiceFallbacks {
+    private val last = mutableMapOf<Identity, Long>()
+
+    suspend fun attempt(event: LiveIms, line: LineState, now: Long, publish: () -> Boolean) {
+        if (!event.canConfirm(line, now, last[event.identity])) return
+        currentCoroutineContext().ensureActive()
+        val published = try {
+            publish()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A blocking device call can throw an IO error during cancellation.
+            currentCoroutineContext().ensureActive()
+            last[event.identity] = now
+            throw e
+        }
+        if (published) last[event.identity] = now
+    }
+}
+
 internal fun shouldReadVoice(current: LineState, requested: LineState, id: Identity,
                              latest: LiveIms?, trigger: LiveIms?, offline: Boolean, validated: Long = 0): Boolean {
     if (offline || current.slot != id.slot || current.voiceOrder != requested.voiceOrder) return false
@@ -309,7 +337,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     private val data = MutableStateFlow(offline(boot.lastResult()))
     val state = data.asStateFlow()
     private var automaticRead: Job? = null
-    @Volatile private var awaitingFrame: StartupVoice? = null
+    @Volatile private var awaitingFrame: StartupFrames? = null
     private var search: Job? = null
     private var poll: Job? = null
     @Volatile private var identities = emptyMap<Int, Identity>()
@@ -477,12 +505,23 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     internal fun matches(id: Identity) = identities[id.subId] == id
 
     // Called on the main thread for an actual frame, never for a saved status.
-    internal fun voiceDisplayed(id: Identity, order: Long) {
+    internal suspend fun voiceDisplayed(id: Identity, order: Long, busy: Boolean) {
         val pending = awaitingFrame ?: return
         if (wifiPowerOff || !ImsEvents.selected(id)) return
-        val message = pending.displayed(id, order, monotonicMs()) ?: return
+        if (pending.id != id) {
+            awaitingFrame = null
+            return
+        }
+        val now = monotonicMs()
+        pending.frame(order, now)?.let { android.util.Log.d("SignalTiming", it) }
+        if (busy || order == 0L) return
+        // The header cancels this delay on observer, tab or status changes.
+        delay(STABLE_FRAME_MS)
+        if (awaitingFrame !== pending || wifiPowerOff || !ImsEvents.selected(id) ||
+            !data.value.connected || data.value.busy || !matches(id) ||
+            (ImsEvents.latest.value?.takeIf { it.identity == id }?.order ?: 0L) > order) return
         awaitingFrame = null
-        android.util.Log.d("SignalTiming", message)
+        android.util.Log.d("SignalTiming", pending.stable(now))
     }
 
     private fun cacheBoundary() =
@@ -609,10 +648,15 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 val live = try {
                     port?.let { withDevice(app, it, checkpoint) { adb ->
                         verified = true
+                        val connectedAt = monotonicMs()
                         val (sample, preferences, services) = Device(app, adb, id).details(start.order)
                         capabilities = services
                         modes = preferences
-                        sample.also { hints = adb.failureHints(id, it, diagnosisStarted, checkpoint) }
+                        val voiceAt = monotonicMs()
+                        hints = adb.failureHints(id, sample, diagnosisStarted, checkpoint)
+                        android.util.Log.d("SignalTiming", "diagnosticRead waitAndConnectMs=${connectedAt - diagnosisStarted} " +
+                            "voiceMs=${voiceAt - connectedAt} historyMs=${monotonicMs() - voiceAt}")
+                        sample
                     } }
                 } catch (e: CancellationException) { throw e }
                   catch (e: Exception) { readIssue = diagnosticReadIssue(e, verified); null }
@@ -772,7 +816,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
 
     // One foreground read for an incomplete callback, including events after
     // the initial handover window. Never discovers, pairs or writes.
-    private val lastFallback = mutableMapOf<Identity, Long>()
+    private val fallbacks = VoiceFallbacks()
     internal suspend fun confirmEvent(event: LiveIms) {
         val id = event.identity
         val before = data.value
@@ -780,13 +824,9 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         val port = before.connectPort ?: return
         if (!before.connected || before.busy || before.searching || before.watching != null ||
             identities[id.subId] != id || line.slot != id.slot || ImsEvents.latest.value != event ||
-            line.voiceOrder > event.order) return
+            line.voiceOrder >= event.order) return
         // Coalesce bursts of incomplete callbacks, including on tab selection.
-        if (!ImsEvents.selected(id) || event.elapsed <= line.voiceElapsed ||
-            monotonicMs() - event.elapsed > 5000) return
-        val now = monotonicMs()
-        if (now - (lastFallback[id] ?: -30_000L) < 30_000) return
-        lastFallback[id] = now
+        if (!ImsEvents.selected(id) || !ImsEvents.attached(id) || wifiPowerOff) return
         try { foregroundSample(id, port, line, event) }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { return }
@@ -804,9 +844,20 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 !shouldReadVoice(line, requested, id, ImsEvents.latest.value, trigger, wifiPowerOff, validatedOrder)) return@withLock
             if (trigger == null && !missingCallback(ImsEvents.attached(id), ImsEvents.latest.value, id, boundary)) return@withLock
             if (win.tshm.signalims.updates.Updater.pendingInstall(app)) return@withLock
-            val fresh = readLine(id, port, line, currentCoroutineContext())
-            if (!wifiPowerOff && identities[id.subId] == id)
-                data.compareAndSet(state, state.copy(lines = state.lines + (id.subId to fresh)))
+            val context = currentCoroutineContext()
+            fun publish(): Boolean {
+                val fresh = readLine(id, port, line, context)
+                context.ensureActive()
+                return !wifiPowerOff && identities[id.subId] == id && ImsEvents.selected(id) &&
+                    (trigger == null || (ImsEvents.attached(id) && ImsEvents.latest.value == trigger)) &&
+                    data.compareAndSet(state, state.copy(lines = state.lines + (id.subId to fresh)))
+            }
+            if (trigger == null) {
+                publish()
+                return@withLock
+            }
+            if (!ImsEvents.attached(id)) return@withLock
+            fallbacks.attempt(trigger, line, monotonicMs(), ::publish)
         }
     }
 
@@ -1046,9 +1097,13 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         if (!sameSubscriptions(ids, app.activeLines()))
             throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
         checkpoint()
-        val first = row.startupVoice(id, !wifiPowerOff && ImsEvents.selected(id),
-            ImsEvents.historyEvents.value[id] ?: ImsEvents.latest.value, startup, monotonicMs()) ?: return
-        awaitingFrame = first
+        if (wifiPowerOff || !ImsEvents.selected(id)) return
+        val first = row.startupVoice(id, true,
+            ImsEvents.historyEvents.value[id] ?: ImsEvents.latest.value, startup, monotonicMs())
+        // A callback can win the race with the preview. Keep measuring
+        // the first current and stable frames without showing that stale row.
+        awaitingFrame = StartupFrames(id, startup, first)
+        if (first == null) return
         data.update { current ->
             checkpoint()
             if (!current.busy || current.connected || wifiPowerOff || !ImsEvents.selected(id))
@@ -1067,9 +1122,11 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                         "Android уже устанавливает обновление. Проверьте уведомления.")) }
                     return@withContext false
                 }
+                val connectionStart = monotonicMs()
                 var verified = false
                 try {
                     withDevice(app, port, checkpoint) { adb ->
+                        val connectedAt = monotonicMs()
                         verified = true
                         var accepted = true
                         var note = success
@@ -1084,14 +1141,21 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                             accepted = false
                             note = localized(R.string.access_result_unconfirmed_refresh_sim_status_before, "Результат не подтверждён. Обновите статус SIM перед повтором.")
                         }
+                        val simStart = monotonicMs()
                         val ids = app.activeLines().associateBy { it.subId }
+                        val simMs = monotonicMs() - simStart
                         val priority = if (startup != null && action == null) ids.values.startupLine(
                             ids.values.firstOrNull(ImsEvents::selected),
                             app.getSharedPreferences("sim_tabs", 0).getString("last", null)) else null
                         val idle by lazy(LazyThreadSafetyMode.NONE) { app.idle() }
                         val samples = ids.readLines(priority,
                             observe = { checkpoint(); observeLines(adb, ids.values, checkpoint) },
-                            preview = { id, row -> publishStartup(requireNotNull(startup), ids, id, row, checkpoint) }
+                            preview = { id, row ->
+                                val verifyStart = monotonicMs()
+                                publishStartup(requireNotNull(startup), ids, id, row, checkpoint)
+                                android.util.Log.d("SignalTiming", "startupCheck connectMs=${connectedAt - connectionStart} " +
+                                    "listMs=$simMs verifyAndPublishMs=${monotonicMs() - verifyStart}")
+                            }
                         ) { id ->
                             val record = RecoveryStore(app, id).load()
                             val start = VoiceStamp()
@@ -1099,8 +1163,11 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                             val profile = ProfileFile(app, id).load()
                             var problem: String? = null
                             var external = false
+                            val readStart = monotonicMs()
                             val output = try { ProfileDevice(app, adb, id).foreground(profile) }
                                 catch (e: ControlError) { problem = e.message; null }
+                            if (id == priority) android.util.Log.d("SignalTiming",
+                                "startupRead foregroundMs=${monotonicMs() - readStart} " + foregroundDurations(output))
                             val (live, modes, services) = try { parseDetails(output.orEmpty(), id, start.order) }
                                 catch (_: ControlError) { Triple(null, CallingModes(), null) }
                             val stamp = start

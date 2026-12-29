@@ -462,4 +462,5 @@
     <string name="version_installed">已安装版本 · %1$s</string>
     <string name="version_downloaded">版本 %1$s 已下载，等待安装</string>
     <string name="checking_sim_settings">正在检查 SIM 卡设置…</string>
+    <string name="yandex_voice_short">"Yandex SIM 暂不支持 VoLTE 和 VoWiFi。"</string>
 </resources>

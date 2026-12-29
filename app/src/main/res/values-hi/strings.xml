@@ -462,4 +462,5 @@
     <string name="version_installed">इंस्टॉल किया गया वर्शन · %1$s</string>
     <string name="version_downloaded">वर्शन %1$s डाउनलोड हो गया है और इंस्टॉल के लिए तैयार है</string>
     <string name="checking_sim_settings">सिम की सेटिंग जाँची जा रही है…</string>
+    <string name="yandex_voice_short">"Yandex SIM अभी VoLTE या VoWiFi का समर्थन नहीं करता है।"</string>
 </resources>

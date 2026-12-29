@@ -27,6 +27,8 @@ internal inline fun Map<Int, Identity>.readLines(
 }
 
 internal class StartupRead(private val started: Long, private val discovered: Long) {
+    fun elapsed(now: Long) = now - started
+
     fun durations(ready: Long, displayed: Long): String? {
         if (started > discovered || discovered > ready || ready > displayed) return null
         return "startup discoveryMs=${discovered - started} readMs=${ready - discovered} " +
@@ -59,3 +61,30 @@ internal fun LineState.startupVoice(id: Identity, selected: Boolean, latest: Liv
 
 internal fun ControlState.previewFor(id: Identity): LineState? =
     preview?.takeIf { busy && !connected && it.id == id }?.voice
+
+internal const val STABLE_FRAME_MS = 1_500L
+
+// One visible startup. Count transitions into an unresolved frame, not
+// recompositions. Report the first stable frame separately from its dwell.
+internal class StartupFrames(val id: Identity, private val timing: StartupRead, private val preview: StartupVoice?) {
+    private var seen = false
+    private var lost = false
+    private var resets = 0
+
+    fun frame(order: Long, now: Long): String? {
+        if (order == 0L) {
+            if (!seen || lost) return null
+            lost = true
+            resets++
+            return "startup lossMs=${timing.elapsed(now)} resets=$resets"
+        }
+        lost = false
+        if (seen) return null
+        seen = true
+        return preview?.displayed(id, order, now)
+            ?: "startup firstVisibleMs=${timing.elapsed(now)}"
+    }
+
+    fun stable(now: Long) =
+        "startup stableMs=${timing.elapsed(now)} dwellMs=$STABLE_FRAME_MS resets=$resets"
+}

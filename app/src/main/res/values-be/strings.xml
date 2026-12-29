@@ -462,4 +462,5 @@
     <string name="version_installed">Усталявана версія · %1$s</string>
     <string name="version_downloaded">Версія %1$s спампавана і чакае ўсталявання</string>
     <string name="checking_sim_settings">Правяраем налады SIM…</string>
+    <string name="yandex_voice_short">"Яндэкс Сім пакуль не падтрымлівае VoLTE і VoWiFi."</string>
 </resources>

@@ -462,4 +462,5 @@
     <string name="version_installed">الإصدار المثبّت · %1$s</string>
     <string name="version_downloaded">الإصدار %1$s جاهز للتثبيت</string>
     <string name="checking_sim_settings">جارٍ التحقق من إعدادات شريحة SIM…</string>
+    <string name="yandex_voice_short">"لا تدعم شريحة ياندكس حاليًا VoLTE أو VoWiFi."</string>
 </resources>

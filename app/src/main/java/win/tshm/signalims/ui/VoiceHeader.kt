@@ -106,7 +106,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                          findings: NetworkFindings = NetworkFindings(), displayTime: Long? = null,
                          showRefresh: Boolean = true, accessMissing: Boolean = false,
                          journal: VoiceJournal? = null,
-                         voiceDisplayed: ((Identity, Long) -> Unit)? = null) {
+                         voiceDisplayed: (suspend (Identity, Long, Boolean) -> Unit)? = null) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val voice = line.voiceSnapshot()
@@ -114,13 +114,14 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
     val checkedAt = line.checkedAt
     val ready = !line.previousOnly && !checking && !paused && voice.confirmedVoice != 0
     val id = sim.identity
-    if (id != null && id.slot == line.slot && voiceDisplayed != null && !checking && !resolving &&
-        !paused && !line.previousOnly && line.registered != null && checkedAt != null && line.voiceOrder > 0) {
+    if (id != null && id.slot == line.slot && voiceDisplayed != null && !line.previousOnly) {
+        val order = if (!checking && !resolving && !paused &&
+            line.registered != null && checkedAt != null) line.voiceOrder else 0L
         val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-        LaunchedEffect(owner, id, line.voiceOrder) {
+        LaunchedEffect(owner, id, order, busy) {
             withFrameNanos { }
             if (owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
-                voiceDisplayed(id, line.voiceOrder)
+                voiceDisplayed(id, order, busy)
         }
     }
     // Keep stale routes masked even when Android never finishes a transition.
@@ -187,8 +188,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     line.previousOnly -> voice.voiceTitle()
                     ready -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
                     watching && !expired -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
-                    line.registered == false && sim.yandexSim ->
-                        localized(R.string.voice_unconfirmed, "Голос не подтверждён")
+                    line.registered == false && sim.yandexSim -> null
                     line.registered == false && findings.any -> findings.summary(
                         staleFinding(findings.lteAt), staleFinding(findings.wifiAt))
                     line.registered == true && (line.lteVoice == null || line.wifiVoice == null) ->
@@ -204,11 +204,11 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     line.availableVoice == 0 && sim.profile.bothVoiceBlocked() -> localized(R.string.voice_calls_blocked_by_profile, "Звонки отключены в профиле")
                     else -> localized(R.string.voice_check_service_availability, "Проверьте доступность услуг")
                 }
-                Text(detail, style = t.bodyMedium)
+                if (detail != null) Text(detail, style = t.bodyMedium)
                 // Terms remain visible when the live reading is missing or in transition.
                 if (sim.yandexSim && !ready) {
-                    Text(androidx.compose.ui.res.stringResource(R.string.yandex_note),
-                        Modifier.padding(top = 6.dp).testTag("homeYandexTerms"), style = t.bodyMedium)
+                    Text(localized(R.string.yandex_voice_short, "Яндекс Сим пока не поддерживает VoLTE и VoWiFi."),
+                        Modifier.padding(top = if (detail == null) 0.dp else 6.dp).testTag("homeYandexTerms"), style = t.bodyMedium)
                 }
                 if (!checking && !resolving && journal != null && journal.id == sim.identity && line.slot == sim.slot) {
                     key(journal.id) { MobileRetry(line, journal) }

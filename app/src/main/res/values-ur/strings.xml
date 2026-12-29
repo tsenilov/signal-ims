@@ -462,4 +462,5 @@
     <string name="version_installed">انسٹال شدہ ورژن · %1$s</string>
     <string name="version_downloaded">ورژن %1$s ڈاؤن لوڈ ہو گیا ہے اور انسٹال کرنے کے لیے تیار ہے</string>
     <string name="checking_sim_settings">سم کی ترتیبات کی جانچ ہو رہی ہے…</string>
+    <string name="yandex_voice_short">"یانڈیکس سم ابھی VoLTE یا VoWiFi کو سپورٹ نہیں کرتی۔"</string>
 </resources>

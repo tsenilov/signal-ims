@@ -462,4 +462,5 @@
     <string name="version_installed">Versi terpasang · %1$s</string>
     <string name="version_downloaded">Versi %1$s telah diunduh dan siap dipasang</string>
     <string name="checking_sim_settings">Memeriksa setelan SIM…</string>
+    <string name="yandex_voice_short">"Yandex SIM belum mendukung VoLTE atau VoWiFi."</string>
 </resources>
