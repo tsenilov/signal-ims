@@ -51,12 +51,12 @@ object ProfileTool {
             }
             if (mode == FOREGROUND_READ) {
                 val result = parallelForeground(
-                    voice = { PhoneTool.main(arrayOf(sub.toString(), slot.toString(), "2")) },
+                    voice = { PhoneTool.readForProfile(sub, slot) },
                     profile = ::inspect,
                 )
                 println("PROFILE1 $result")
                 println("TOOL_MS $entered ${android.os.SystemClock.elapsedRealtime()}")
-                return
+                finishReadProcess()
             }
             val initial = inspect()
             if (inspectOnly) {

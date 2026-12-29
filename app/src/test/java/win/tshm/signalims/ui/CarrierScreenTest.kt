@@ -492,13 +492,15 @@ class CarrierScreenTest {
             val reads = mutableListOf<Pair<Identity, Boolean>>()
             val readTest = name in listOf("readTimeout", "readDeadline", "readPause")
             if (readTest) navigation.open(sim.identity)
-            val displayed = mutableListOf<Pair<Identity, Long>>()
+            val displayed = androidx.compose.runtime.mutableStateOf<win.tshm.signalims.control.HeaderFrame?>(null)
             val yandex = sim.copy(subId = 2, slot = 0, identity = Identity(2, 0, 200, true),
                 operator = identifyOperator("Яндекс Сим", "250", "ru"))
             val refreshingDiagnosis = androidx.compose.runtime.mutableStateOf(false)
             val expiredRetry = androidx.compose.runtime.mutableStateOf(false)
             val diagnosisAt = androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis() - 3_000)
             val settingsAt = androidx.compose.runtime.mutableLongStateOf(diagnosisAt.longValue)
+            val historyAt = androidx.compose.runtime.mutableStateOf<Long?>(null)
+            val yandexRegistered = androidx.compose.runtime.mutableStateOf(false)
             var selectedGuide: CarrierEntry? = null
             var installs = 0
             var details = 0
@@ -519,7 +521,7 @@ class CarrierScreenTest {
                                     VoiceHeader(sim, voice.startupDisplay(saved, false, now),
                                         busy = true, watching = false, checking = false, refresh = {},
                                         showRefresh = false, displayTime = now,
-                                        voiceDisplayed = { ownerId, order, _, _ -> displayed += ownerId to order })
+                                        header = displayed)
                                     WirelessAccess(pending, controller, true, false)
                                 }
                             } else if (readTest) {
@@ -565,8 +567,11 @@ class CarrierScreenTest {
                                             voice = Snapshot(null, null, true, lteVoice = true),
                                             issue = win.tshm.signalims.control.DiagnosticIssue.OFFLINE)
                                         else report
-                                    "diagnosisFailure" -> report.copy(voice = Snapshot.parse("SIGNAL2 110000"),
-                                        network = NetworkFindings(true, true, checkedAt, checkedAt - 1_200_000L))
+                                    "diagnosisFailure" -> if (yandexRegistered.value) report else report.copy(
+                                        voice = Snapshot.parse("SIGNAL2 110000"),
+                                        network = historyAt.value?.let {
+                                            NetworkFindings(true, true, it, checkedAt - 1_200_000L, historyAt = it)
+                                        } ?: NetworkFindings())
                                     else -> report.copy(volte = null, vowifi = null, voice = null)
                                 }
                                 DiagnosisScreen(if (name == "diagnosisFailure") "Яндекс" else sim.name,
@@ -638,10 +643,11 @@ class CarrierScreenTest {
                 assertNotNull(tag("checkTime"))
                 assertTrue(activity.getString(R.string.update_last_check).trimEnd() in texts())
                 assertTrue(activity.getString(R.string.voice_voice_over_wi_fi) in texts())
-                assertTrue(displayed.isEmpty())
+                assertNull(displayed.value)
                 alternate.value = true
                 settle()
-                assertEquals(listOf(checkNotNull(sim.identity) to 5L), displayed)
+                assertEquals(sim.identity, displayed.value?.title?.id)
+                assertEquals(5L, displayed.value?.order)
                 assertTrue(activity.getString(R.string.voice_voice_over_4g) in texts())
                 assertFalse(activity.getString(R.string.voice_voice_over_wi_fi) in texts())
                 assertTrue(activity.getString(R.string.checking_sim_settings) in texts())
@@ -1098,18 +1104,34 @@ class CarrierScreenTest {
                     assertEquals(1, labels.count { it.text == activity.getString(R.string.yandex_note) })
                     assertFalse(labels.any { "Исключено условиями" in it.text })
                     assertTrue(labels.any { "VoNR" in it.text && "Нет подтверждения" in it.text })
-                    assertTrue(labels.any { "Проверить SMS и видео сейчас нельзя" in it.text })
+                    assertTrue(labels.any { "SMS через IMS / Видеозвонки (VT) · Нет данных" == it.text })
+                    assertFalse(labels.any { it.text == activity.getString(R.string.no_voice_reason) })
                     assertFalse(labels.any { it.text == "SMS через IMS" })
                     assertFalse(labels.any { it.text == "Голос не подтверждён" })
-                    assertTrue(labels.any { "Последний отказ VoWiFi" in it.text && "Нет свежих данных" in it.text })
+                    assertNull(tag("networkCodes"))
+                    // The history arrives in a second composition, without changing either initial stamp.
+                    shadowOf(Looper.getMainLooper()).idleFor(1500, TimeUnit.MILLISECONDS)
+                    historyAt.value = System.currentTimeMillis()
+                    settle()
+                    fun hasText(id: Int) = nodes().any { node ->
+                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == activity.getString(id) }
+                    }
+                    assertFalse(hasText(R.string.no_voice_lte))
+                    assertFalse(hasText(R.string.no_voice_wifi))
                     fun visibleCodes() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
                         .map { it.text }.filter { "IWLAN_USER_UNKNOWN" in it || "VOPS_NOT_SUPPORTED" in it }
                     assertTrue(visibleCodes().isEmpty())
                     click(checkNotNull(tag("networkCodes")))
-                    assertTrue(visibleCodes().any { "IWLAN_USER_UNKNOWN" in it })
-                    assertTrue(visibleCodes().any { "VOPS_NOT_SUPPORTED" in it })
+                    assertTrue(hasText(R.string.no_voice_lte))
+                    assertTrue(visibleCodes().any { "IWLAN_USER_UNKNOWN" in it && "Нет свежих данных" in it })
+                    assertTrue(visibleCodes().any { "VOPS_NOT_SUPPORTED" in it && "Нет свежих данных" !in it })
                     click(checkNotNull(tag("networkCodes")))
                     assertTrue(visibleCodes().isEmpty())
+                    yandexRegistered.value = true
+                    settle()
+                    assertTrue(hasText(R.string.voice_ims_registered))
+                    assertFalse(hasText(R.string.yandex_note))
+                    yandexRegistered.value = false
                 } else assertNull(tag("networkCodes"))
                 if (name == "diagnosis" || name == "diagnosisFailure") {
                     fun words() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }

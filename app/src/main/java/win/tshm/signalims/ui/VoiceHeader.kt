@@ -29,7 +29,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import win.tshm.signalims.control.Identity
+import win.tshm.signalims.control.HeaderFrame
+import win.tshm.signalims.control.HeaderTitle
 import win.tshm.signalims.control.FrameLoss
 import win.tshm.signalims.control.LineState
 import win.tshm.signalims.control.NO_WIFI
@@ -116,7 +117,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                          findings: NetworkFindings = NetworkFindings(), displayTime: Long? = null,
                          showRefresh: Boolean = true, accessMissing: Boolean = false,
                          journal: VoiceJournal? = null,
-                         voiceDisplayed: (suspend (Identity, Long, Boolean, FrameLoss?) -> Unit)? = null) {
+                         header: MutableState<HeaderFrame?>? = null) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val voice = line.voiceSnapshot()
@@ -126,13 +127,11 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
     val id = sim.identity
     val loss = line.frameLoss(checking, resolving)
     val rechecking = resolving && loss == null && !line.previousOnly
-    if (id != null && id.slot == line.slot && voiceDisplayed != null && !line.previousOnly) {
-        val order = if (loss == null) line.voiceOrder else 0L
-        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-        LaunchedEffect(owner, id, order, busy, loss) {
-            withFrameNanos { }
-            if (owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
-                voiceDisplayed(id, order, busy, loss)
+    if (id != null && id.slot == line.slot && header != null && !line.previousOnly) {
+        val frame = HeaderFrame(HeaderTitle(id, line.registered, voice.confirmedVoice, loss), line)
+        DisposableEffect(header, frame) {
+            header.value = frame
+            onDispose { header.value = null }
         }
     }
     // Keep stale routes masked even when Android never finishes a transition.

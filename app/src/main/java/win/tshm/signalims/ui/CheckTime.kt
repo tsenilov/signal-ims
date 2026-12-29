@@ -49,10 +49,11 @@ internal fun diagnosisDelay(voiceAge: Long, settingsAge: Long): Long {
 }
 
 @Composable
-internal fun checkClock(at: Long, settingsAt: Long? = null): Long {
+internal fun checkClock(at: Long, settingsAt: Long? = null, historyAt: Long? = null): Long {
     val owner = LocalLifecycleOwner.current
-    var now by remember(at, settingsAt) { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(at, settingsAt, owner) {
+    // The second read can arrive after this clock sampled voice and settings.
+    var now by remember(at, settingsAt, historyAt) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(at, settingsAt, historyAt, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 val current = System.currentTimeMillis()

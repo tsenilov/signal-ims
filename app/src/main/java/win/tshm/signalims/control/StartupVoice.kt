@@ -29,6 +29,8 @@ internal inline fun Map<Int, Identity>.readLines(
 internal class StartupRead(private val started: Long, private val discovered: Long) {
     fun elapsed(now: Long) = now - started
 
+    fun linesReady(now: Long, count: Int) = "startup allLinesMs=${elapsed(now)} lines=$count"
+
     fun durations(ready: Long, displayed: Long): String? {
         if (started > discovered || discovered > ready || ready > displayed) return null
         return "startup discoveryMs=${discovered - started} readMs=${ready - discovered} " +
@@ -97,6 +99,20 @@ internal class StartupFrames(val id: Identity, private val timing: StartupRead, 
             ?: "startup firstVisibleMs=${timing.elapsed(now)}"
     }
 
+    fun interrupted(start: Long, now: Long, reason: String) =
+        "startup interruptedMs=${timing.elapsed(now)} waitedMs=${now - start} reason=$reason"
+
     fun stable(now: Long) =
         "startup stableMs=${timing.elapsed(now)} dwellMs=$STABLE_FRAME_MS resets=$resets"
+}
+
+// Order and timestamps may change without changing the displayed voice title.
+internal data class HeaderTitle(val id: Identity, val registered: Boolean?, val route: Int, val loss: FrameLoss?)
+
+internal data class HeaderFrame(val title: HeaderTitle, val line: LineState) {
+    val order get() = if (title.loss == null) line.voiceOrder else 0L
+
+    fun current(latest: LiveIms?): Boolean = order > 0L && !line.previousOnly &&
+        (latest == null || latest.identity != title.id || latest.order <= order ||
+            line.keepsNegative(title.id, latest))
 }

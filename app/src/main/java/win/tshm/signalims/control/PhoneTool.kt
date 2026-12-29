@@ -11,6 +11,15 @@ import android.telephony.ims.feature.MmTelFeature.MmTelCapabilities
 object PhoneTool {
     @JvmStatic
     fun main(args: Array<String>) {
+        runCommand(args, standalone = true)
+    }
+
+    // The combined reader owns its process and still has a profile to emit.
+    internal fun readForProfile(sub: Int, slot: Int) {
+        runCommand(arrayOf(sub.toString(), slot.toString(), "2"), standalone = false)
+    }
+
+    private fun runCommand(args: Array<String>, standalone: Boolean) {
         try {
             check(Process.myUid() == 2000)
             require(args.size in 2..4)
@@ -78,6 +87,7 @@ object PhoneTool {
                     println("WFC1 $home$roaming")
                 }
                 println(report.encode())
+                if (standalone) finishReadProcess()
                 return
             }
             val before = Settings.decode(args[2].toInt())

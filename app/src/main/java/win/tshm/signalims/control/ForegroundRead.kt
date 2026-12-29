@@ -50,3 +50,14 @@ internal fun shellDurations(output: String, elapsed: Long): String? {
     return "startupShell launchMs=$launch workMs=$work exitMs=${exit.coerceAtLeast(0)} " +
         "transportMs=${transport.coerceAtLeast(0)}"
 }
+
+// A successful standalone read has no pending writes or services. Exit only after
+// joining both readers and flushing stdout. The caller still checks shell status
+// and parses the complete response. Never use on the UI or a mutation path.
+internal fun finishReadProcess(): Nothing =
+    kotlin.system.exitProcess(readExitStatus(System.out))
+
+internal fun readExitStatus(output: java.io.PrintStream): Int {
+    output.flush()
+    return if (output.checkError()) 1 else 0
+}

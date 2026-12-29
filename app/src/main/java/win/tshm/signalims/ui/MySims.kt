@@ -1,6 +1,9 @@
 package win.tshm.signalims.ui
 
 import win.tshm.signalims.R
+import win.tshm.signalims.control.HeaderFrame
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
 import win.tshm.signalims.localized
 import android.Manifest
 import android.content.BroadcastReceiver
@@ -366,6 +369,19 @@ internal fun MySims(
     val journals = remember(context, activeIds) { activeIds.associateWith { VoiceJournal(context, it) } }
     val journal = journals[identity]
     val recording = resumed && visible && requested
+    // Both layouts own the same timer. Publishing another line or history
+    // must not restart a dwell when the selected title remains on screen.
+    val header = remember(controller) { mutableStateOf<HeaderFrame?>(null) }
+    LaunchedEffect(controller, recording, lifecycle) {
+        if (!recording) return@LaunchedEffect
+        snapshotFlow { header.value?.title }.collectLatest { title ->
+            if (title == null) return@collectLatest
+            withFrameNanos { }
+            val frame = header.value?.takeIf { it.title == title } ?: return@collectLatest
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                controller.voiceDisplayed(frame) { header.value }
+        }
+    }
     // A full read already covers both SIMs. Import each result only under its
     // verified identity, without selecting another tab or opening a connection.
     LaunchedEffect(journals, recording, control.lines) {
@@ -481,7 +497,8 @@ internal fun MySims(
             } finally { resolving = false }
             return@LaunchedEffect
         }
-        val fresh = readCurrentEvent(event, { ImsEvents.latest.value }, { delay(it) }) {
+        val fresh = reading?.takeIf { control.connected && it.matchesCallback(event) &&
+            ImsEvents.latest.value == event } ?: readCurrentEvent(event, { ImsEvents.latest.value }, { delay(it) }) {
             withContext(Dispatchers.IO) {
                 try { context.voiceReading(identity, event) } catch (_: RuntimeException) { null }
             }
@@ -630,7 +647,7 @@ internal fun MySims(
                 val now = lastCheck?.let { checkClock(it, it) }
                 val timed = display.copy(checkedAt = lastCheck).forDisplay(now)
                 CarrierEditor(sim, timed, control, controller, reload, { onNetwork(sim.subId) }, displayTime = now,
-                    hasSecondSim = items.size > 1, checking = checking, journal = journal, reconnecting = reconnecting, diagnosis = diagnosis,
+                    hasSecondSim = items.size > 1, checking = checking, journal = journal, reconnecting = reconnecting, diagnosis = diagnosis, header = header,
                     resolving = resolving && display.voiceSnapshot().confirmedVoice == 0)
             }
         }
@@ -654,7 +671,7 @@ internal fun MySims(
                 busy = control.busy, watching = false, checking = false, refresh = reload, displayTime = now,
                 showRefresh = offline, accessMissing = !offline, resolving = transitioning && control.busy && wifi == WifiPhase.ONLINE,
                 openHistory = { localHistory = true },
-                voiceDisplayed = controller::voiceDisplayed)
+                header = header)
         }
         if (canConnect || control.connected || control.searching || control.busy || control.message != null ||
             control.autoCount > 0) {
@@ -713,13 +730,17 @@ internal fun LineState.offline(reading: OfflineReading?): LineState {
         checkedAt = if (live?.registered != null) reading.at else checkedAt)
 }
 
+// The preview and editor share a single foreground interval and listener.
+internal fun OfflineReading.matchesCallback(event: LiveIms) =
+    event.registered != null && id == event.identity && order == event.order && at == event.observedAt &&
+        snapshot.registered == event.registered
+
 // Overlay voice evidence only. Keep the saved profile and draft independent
 // from registration, and hide the previous route while a new event is read.
 internal fun LineState.withEvent(id: Identity?, event: LiveIms?, reading: OfflineReading?): LineState {
     if (id == null || event == null || event.identity != id || slot != id.slot ||
         event.order <= voiceOrder) return this
-    val fresh = reading?.takeIf { event.registered != null && it.id == id && it.order == event.order && it.at == event.observedAt &&
-        it.snapshot.registered == event.registered }?.snapshot
+    val fresh = reading?.takeIf { it.matchesCallback(event) }?.snapshot
     if (fresh == null && keepsNegative(id, event)) return this
     return copy(previousOnly = false, serviceSample = null, findings = if (fresh?.registered == false && registered == false) findings
         else findings.historyOnly(),

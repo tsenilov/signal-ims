@@ -1,6 +1,7 @@
 package win.tshm.signalims.ui
 
 import win.tshm.signalims.R
+import win.tshm.signalims.control.HeaderFrame
 import win.tshm.signalims.localized
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.animateColorAsState
@@ -106,7 +107,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                           refresh: () -> Unit, network: () -> Unit, hasSecondSim: Boolean = false,
                           checking: Boolean = false, journal: VoiceJournal? = null, resolving: Boolean = false,
                           reconnecting: Boolean = false, displayTime: Long? = null,
-                          diagnosis: DiagnosisNavigation = remember { DiagnosisNavigation() }) {
+                          diagnosis: DiagnosisNavigation = remember { DiagnosisNavigation() },
+                          header: androidx.compose.runtime.MutableState<HeaderFrame?>? = null) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val policy = line.nrMode ?: sim.nr
@@ -261,7 +263,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
             VoiceHeader(sim, line, busy, waiting, checking, refresh, resolving,
                 if (journal == null) null else ({ returnOffset = scroll.value; showingHistory = true }),
                 refreshing = !checking && (busy || waiting), findings = hints, displayTime = displayTime,
-                journal = journal, voiceDisplayed = controller::voiceDisplayed)
+                journal = journal, header = header)
             if (line.externalProfile) {
                 Text(localized(R.string.editor_another_app_changed_these_settings_read, "Настройки изменены другим приложением. Доступен только просмотр."),
                     Modifier.padding(12.dp), style = t.bodyMedium, color = c.onSurfaceVariant)

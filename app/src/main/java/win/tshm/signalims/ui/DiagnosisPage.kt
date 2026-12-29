@@ -357,7 +357,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val unknown = localized(R.string.editor_unknown, "Нет данных")
-    val now = checkClock(report.at, report.settingsAt)
+    val now = checkClock(report.at, report.settingsAt, report.network.historyAt)
     val voiceAge = readingAge(now - report.at, report.previousOnly)
     val settingsAge = readingAge(now - report.settingsAt, report.previousOnly)
     val historical = voiceAge != ReadingAge.CURRENT
@@ -391,10 +391,10 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
                 localized(R.string.voice_unconfirmed, "Голос не подтверждён") else status, style = t.bodyMedium)
             if (restricted) Text(androidx.compose.ui.res.stringResource(R.string.yandex_note), style = t.bodyMedium)
             if (!historyPending && report.canContactCarrier() && (current || report.network.any))
-                NetworkReasons(report.network, historical, now)
+                NetworkReasons(report.network, historical, now, detailsOnly = restricted)
             val readIssue = report.issue != null && report.issue != DiagnosticIssue.OFFLINE &&
                 report.issue != DiagnosticIssue.NO_RESPONSE
-            if ((current || readIssue && !historical) && !(isYandex && report.canContactCarrier()))
+            if (readIssue && !historical || current && !restricted)
                 report.advice()?.let { Text(it, style = t.bodyMedium) }
             if (!restricted && current && report.canContactCarrier()) SupportButton(report, loading || historyPending)
         }
@@ -420,7 +420,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
     @Composable fun directory() {
         val entry = directoryDefault(sim?.operator) ?: return
         SettingsGroup(localized(R.string.directory_title, "Справочник операторов") + " · " + name) {
-            OfferSummary(entry, noteShown = restricted)
+            OfferSummary(entry, noteShown = restricted || registered == true)
             if (entry.note in listOf(R.string.offer_moscow, R.string.offer_beeline, R.string.offer_abroad))
                 Text(androidx.compose.ui.res.stringResource(requireNotNull(entry.note)), style = t.bodySmall)
             if (entry.note == R.string.yandex_note) YandexTerms()
@@ -447,7 +447,10 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
     if ((!historical || registered == true) && showServices) SettingsGroup(
         if (historical) "IMS · $previous · $measured" else "IMS · $measured"
     ) {
-        if (registered == false) {
+        if (restricted) {
+            Text(stringResource(R.string.cap_sms) + " / " + stringResource(R.string.cap_video) + " · " + unknown,
+                style = t.bodyMedium)
+        } else if (registered == false) {
             Text(localized(R.string.cap_unregistered, "Нет регистрации IMS. Проверить SMS и видео сейчас нельзя."),
                 style = t.bodyMedium)
         } else if (registered == null) {
@@ -529,16 +532,33 @@ private fun SupportButton(report: Diagnosis, loading: Boolean) {
 
 // Keep the current registration separate from failures retained in Android’s history.
 @Composable
-private fun NetworkReasons(findings: NetworkFindings, historical: Boolean, now: Long) {
+private fun NetworkReasons(findings: NetworkFindings, historical: Boolean, now: Long, detailsOnly: Boolean) {
     val t = MaterialTheme.typography
-    val c = MaterialTheme.colorScheme
-    if (!findings.any && findings.recentLteFailures(now).isNotEmpty()) return
+    if (!findings.any && (detailsOnly || findings.recentLteFailures(now).isNotEmpty())) return
     if (!findings.any) {
         Text(localized(R.string.no_voice_reason, "Android не сообщил причину."), style = t.bodyMedium)
         return
     }
     val oldLte = staleFinding(findings.lteAt) || isOldFinding(findings.lteAt, now)
     val oldWifi = staleFinding(findings.wifiAt) || isOldFinding(findings.wifiAt, now)
+    var expanded by remember(findings) { mutableStateOf(false) }
+    if (!detailsOnly || expanded) NetworkExplanation(findings, historical, oldLte, oldWifi)
+    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("networkCodes")) {
+        Icon(if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null)
+        Spacer(Modifier.width(6.dp))
+        Text(if (expanded) localized(R.string.diagnosis_hide_codes, "Скрыть коды сети")
+            else localized(R.string.diagnosis_show_codes, "Показать коды сети"))
+    }
+    if (expanded) {
+        if (findings.noLteVoice) Text("VOPS_NOT_SUPPORTED · " + findingLabel(findings.lteAt, oldLte), style = t.bodySmall)
+        if (findings.wifiUnknown) Text("IWLAN_USER_UNKNOWN · " + findingLabel(findings.wifiAt, oldWifi), style = t.bodySmall)
+    }
+}
+
+@Composable
+private fun NetworkExplanation(findings: NetworkFindings, historical: Boolean, oldLte: Boolean, oldWifi: Boolean) {
+    val t = MaterialTheme.typography
+    val c = MaterialTheme.colorScheme
     if (findings.noLteVoice) {
         if (oldLte || historical) {
             Text(localized(R.string.diagnosis_last_lte, "Последняя проверка VoLTE") +
@@ -551,16 +571,5 @@ private fun NetworkReasons(findings: NetworkFindings, historical: Boolean, now: 
         val stamp = findingLabel(findings.wifiAt, oldWifi)
         Text(if (stamp.isBlank()) label else "$label · $stamp", style = t.labelMedium, color = c.onSurfaceVariant)
         Text(localized(R.string.no_voice_wifi, "При подключении VoWiFi сеть не распознала абонента."), style = t.bodyMedium)
-    }
-    var expanded by remember(findings) { mutableStateOf(false) }
-    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("networkCodes")) {
-        Icon(if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null)
-        Spacer(Modifier.width(6.dp))
-        Text(if (expanded) localized(R.string.diagnosis_hide_codes, "Скрыть коды сети")
-            else localized(R.string.diagnosis_show_codes, "Показать коды сети"))
-    }
-    if (expanded) {
-        if (findings.noLteVoice) Text("VOPS_NOT_SUPPORTED · " + findingLabel(findings.lteAt, oldLte), style = t.bodySmall)
-        if (findings.wifiUnknown) Text("IWLAN_USER_UNKNOWN · " + findingLabel(findings.wifiAt, oldWifi), style = t.bodySmall)
     }
 }

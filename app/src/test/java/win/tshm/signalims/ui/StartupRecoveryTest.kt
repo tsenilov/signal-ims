@@ -137,4 +137,34 @@ class StartupRecoveryTest {
         assertNull(frames.frame(3L, 220L))
         assertEquals("startup stableMs=210 dwellMs=1500 resets=1", frames.stable(220L))
     }
+
+    @Test fun selectedTitleSurvivesPublicationAndCapabilityWithoutWaitingForIdle() {
+        val timing = StartupRead(10L, 40L)
+        val preview = requireNotNull(first.startupVoice(id, true, null, timing, 120L))
+        val title = HeaderTitle(id, false, 0, null)
+        val early = HeaderFrame(title, preview.voice)
+        val published = HeaderFrame(title, busy.lines.getValue(id.subId))
+        assertTrue(early.current(event))
+        assertTrue(published.current(event))
+        assertEquals(early.title, published.title)
+        assertFalse(early.current(event.copy(registering = true)))
+        assertFalse(published.current(event.copy(registered = true)))
+        assertFalse(early.copy(title = title.copy(loss = FrameLoss.HANDOVER)).current(null))
+        assertFalse(early.copy(line = first.copy(previousOnly = true)).current(null))
+        assertEquals("startup allLinesMs=2040 lines=2", timing.linesReady(2050L, 2))
+        val frames = StartupFrames(id, timing, preview)
+        assertEquals("startup interruptedMs=390 waitedMs=270 reason=CANCELLED",
+            frames.interrupted(130L, 400L, "CANCELLED"))
+    }
+
+    @Test fun reuseOnlyTheSameVerifiedCallbackAcrossConnectionPublication() {
+        val signal = event.copy(registered = false)
+        val sample = OfflineReading(id, signal.snapshot(0), signal.observedAt, signal.order)
+        assertTrue(sample.matchesCallback(signal))
+        assertFalse(sample.matchesCallback(event))
+        assertFalse(sample.matchesCallback(signal.copy(identity = id.copy(carrier = 123))))
+        assertFalse(sample.matchesCallback(signal.copy(order = 3L)))
+        assertFalse(sample.matchesCallback(signal.copy(observedAt = 102L)))
+        assertFalse(sample.matchesCallback(signal.copy(registered = true)))
+    }
 }

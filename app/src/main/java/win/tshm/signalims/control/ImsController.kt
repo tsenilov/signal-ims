@@ -505,23 +505,39 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     internal fun matches(id: Identity) = identities[id.subId] == id
 
     // Called on the main thread for an actual frame, never for a saved status.
-    internal suspend fun voiceDisplayed(id: Identity, order: Long, busy: Boolean, loss: FrameLoss?) {
+    internal suspend fun voiceDisplayed(frame: HeaderFrame, displayed: () -> HeaderFrame?) {
         val pending = awaitingFrame ?: return
+        val id = frame.title.id
         if (wifiPowerOff || !ImsEvents.selected(id)) return
         if (pending.id != id) {
             awaitingFrame = null
             return
         }
         val now = monotonicMs()
-        pending.frame(order, now, loss)?.let { android.util.Log.d("SignalTiming", it) }
-        if (busy || order == 0L) return
-        // The header cancels this delay on observer, tab or status changes.
-        delay(STABLE_FRAME_MS)
-        if (awaitingFrame !== pending || wifiPowerOff || !ImsEvents.selected(id) ||
-            !data.value.connected || data.value.busy || !matches(id) ||
-            (ImsEvents.latest.value?.takeIf { it.identity == id }?.order ?: 0L) > order) return
-        awaitingFrame = null
-        android.util.Log.d("SignalTiming", pending.stable(now))
+        pending.frame(frame.order, now, frame.title.loss)?.let { android.util.Log.d("SignalTiming", it) }
+        if (frame.order == 0L) return
+        fun interrupted(reason: String) {
+            android.util.Log.d("SignalTiming", pending.interrupted(now, monotonicMs(), reason))
+        }
+        try {
+            delay(STABLE_FRAME_MS)
+        } catch (e: CancellationException) {
+            interrupted("CANCELLED")
+            throw e
+        }
+        val state = data.value
+        val current = displayed()
+        val latest = ImsEvents.historyEvents.value[id] ?: ImsEvents.latest.value
+        when {
+            awaitingFrame !== pending || wifiPowerOff || !ImsEvents.selected(id) -> interrupted("SESSION")
+            !(if (state.connected) matches(id) else state.previewFor(id) != null ||
+                (state.busy && ImsEvents.attached(id))) -> interrupted("SUBSCRIPTION")
+            current == null || current.title != frame.title || !current.current(latest) -> interrupted("CHANGED")
+            else -> {
+                awaitingFrame = null
+                android.util.Log.d("SignalTiming", pending.stable(now))
+            }
+        }
     }
 
     private fun cacheBoundary() =
@@ -1252,6 +1268,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                         checkpoint()
                         identities = ids
                         data.value = published
+                        startup?.let { android.util.Log.d("SignalTiming", it.linesReady(monotonicMs(), rows.size)) }
                         checkpoint()
                         val hints = adb.scanFindings(ids.values.filter { id ->
                             val sample = samples.getValue(id.subId)
