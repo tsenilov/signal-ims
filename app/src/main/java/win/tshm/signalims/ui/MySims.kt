@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.distinctUntilChanged
 import win.tshm.signalims.control.ControlState
@@ -374,12 +375,20 @@ internal fun MySims(
     val header = remember(controller) { mutableStateOf<HeaderFrame?>(null) }
     LaunchedEffect(controller, recording, lifecycle) {
         if (!recording) return@LaunchedEffect
-        snapshotFlow { header.value?.title }.collectLatest { title ->
-            if (title == null) return@collectLatest
-            withFrameNanos { }
-            val frame = header.value?.takeIf { it.title == title } ?: return@collectLatest
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-                controller.voiceDisplayed(frame) { header.value }
+        combine(controller.frameSession, snapshotFlow { header.value?.title }) { session, title ->
+            session to title
+        }.collectLatest { (session, title) ->
+            if (session == null || title == null || session.id != title.id) return@collectLatest
+            // A newer reading with the same title must not cancel an active dwell.
+            // If that dwell failed validation, try again on the next reading.
+            snapshotFlow { header.value }.collect { observed ->
+                if (observed?.title != title) return@collect
+                withFrameNanos { }
+                val frame = header.value?.takeIf { it.title == title } ?: return@collect
+                if (controller.frameSession.value === session &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                    controller.voiceDisplayed(frame) { header.value }
+            }
         }
     }
     // A full read already covers both SIMs. Import each result only under its

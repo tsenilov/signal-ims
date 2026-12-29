@@ -337,7 +337,11 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     private val data = MutableStateFlow(offline(boot.lastResult()))
     val state = data.asStateFlow()
     private var automaticRead: Job? = null
-    @Volatile private var awaitingFrame: StartupFrames? = null
+    private val pendingFrames = MutableStateFlow<StartupFrames?>(null)
+    internal val frameSession = pendingFrames.asStateFlow()
+    private var awaitingFrame: StartupFrames?
+        get() = pendingFrames.value
+        set(value) { pendingFrames.value = value }
     private var search: Job? = null
     private var poll: Job? = null
     @Volatile private var identities = emptyMap<Int, Identity>()
