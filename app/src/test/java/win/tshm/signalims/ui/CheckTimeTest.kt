@@ -8,6 +8,14 @@ import org.junit.Test
 import win.tshm.signalims.control.*
 
 class CheckTimeTest {
+    @Test fun theDeadlineBelongsToTheTimeoutEvenWhenTheAnswerIsDispatchedFirst() {
+        val start = 1_000L
+        assertTrue(diagnosisOnTime(start, start + DIAGNOSIS_TIMEOUT_MS - 1L))
+        assertFalse(diagnosisOnTime(start, start + DIAGNOSIS_TIMEOUT_MS))
+        assertFalse(diagnosisOnTime(start, start + DIAGNOSIS_TIMEOUT_MS + 1L))
+        assertFalse(diagnosisOnTime(start, start - 1L))
+    }
+
     @Test fun ageClockWaitsForVisibleChanges() {
         assertEquals(60_000L, ageDelay(0))
         assertEquals(1L, ageDelay(59_999))

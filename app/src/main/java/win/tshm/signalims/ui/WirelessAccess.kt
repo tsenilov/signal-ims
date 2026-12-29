@@ -85,6 +85,8 @@ internal fun WirelessAccess(state: ControlState, controller: ImsController, canC
             }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (offline && !state.busy && !state.searching) Text(localized(R.string.offline_read_only, "Для изменений нужен Wi-Fi"), style = type.bodyMedium)
+            else if (!offline && state.busy && !state.connected && state.preview != null)
+                Text(androidx.compose.ui.res.stringResource(R.string.checking_sim_settings), style = type.bodyMedium)
             else state.message?.takeIf { it.isNotBlank() }?.let { Text(it, style = type.bodyMedium) }
             if (state.connected && !state.busy) {
                 OutlinedButton(onClick = { controller.disconnect() }, enabled = !state.busy) {

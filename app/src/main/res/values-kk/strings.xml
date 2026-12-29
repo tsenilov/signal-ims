@@ -461,4 +461,5 @@
     <string name="update_cancel_install">"Орнатудан бас тарту"</string>
     <string name="version_installed">Орнатылған нұсқа · %1$s</string>
     <string name="version_downloaded">%1$s нұсқасы жүктелді және орнатуға дайын</string>
+    <string name="checking_sim_settings">SIM параметрлері тексерілуде…</string>
 </resources>

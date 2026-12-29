@@ -95,6 +95,7 @@ data class ControlState(
     val pairAgain: Boolean = false,
     val offerPairing: Boolean = false,
     val readingHistory: Boolean = false,
+    internal val preview: StartupVoice? = null,
 ) {
     fun messageFor(subId: Int) = message.takeIf { messageSubId == null || messageSubId == subId }
 }
@@ -308,6 +309,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     private val data = MutableStateFlow(offline(boot.lastResult()))
     val state = data.asStateFlow()
     private var automaticRead: Job? = null
+    @Volatile private var awaitingFrame: StartupVoice? = null
     private var search: Job? = null
     private var poll: Job? = null
     @Volatile private var identities = emptyMap<Int, Identity>()
@@ -318,7 +320,8 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         if (data.value.knownPair && cm?.getNetworkCapabilities(cm.activeNetwork)
                 ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true && pairPrefs.getBoolean("resume", true) &&
             app.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED) establish(null, null, automatic = true)
+                android.content.pm.PackageManager.PERMISSION_GRANTED)
+            establish(null, null, automatic = true, started = monotonicMs())
     }
 
     private fun offline(message: String?) = ControlState(
@@ -418,7 +421,8 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 pairAgain = it.pairAgain || secureFailures >= 2) }
     }
 
-    private fun establish(code: String?, pairing: Int?, manual: Int? = null, automatic: Boolean = false) {
+    private fun establish(code: String?, pairing: Int?, manual: Int? = null, automatic: Boolean = false,
+                          started: Long? = null) {
         if (data.value.busy || data.value.connected) return
         if (manual == null) startDiscovery(includePairing = !automatic)
         data.update { it.copy(busy = true, message = if (code != null) localized(R.string.access_pairing, "Сопряжение…") else localized(R.string.access_looking_for_this_phone, "Ищем телефон…")) }
@@ -447,7 +451,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                 search = null
                 data.update { it.copy(pairingPort = null, searching = false) }
                 val connected = if (code == null && manual == null && data.value.knownPair)
-                    readWithDiscovery(port) else session(port, null)
+                    readWithDiscovery(port, started?.let { StartupRead(it, monotonicMs()) }) else session(port, null)
                 if (!connected) return@launch
                 secureFailures = 0
                 pairPrefs.edit().putBoolean("paired", true).putBoolean("resume", true).remove("certificateRejected").apply()
@@ -463,13 +467,23 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                     data.update { it.copy(message = reason, connected = false, lines = emptyMap()) }
                 }
             } finally {
-                data.update { it.copy(busy = false, readingHistory = false) }
+                if (!data.value.connected) awaitingFrame = null
+                data.update { it.copy(busy = false, readingHistory = false, preview = null) }
             }
         }
         if (automatic) automaticRead = task
     }
 
     internal fun matches(id: Identity) = identities[id.subId] == id
+
+    // Called on the main thread for an actual frame, never for a saved status.
+    internal fun voiceDisplayed(id: Identity, order: Long) {
+        val pending = awaitingFrame ?: return
+        if (wifiPowerOff || !ImsEvents.selected(id)) return
+        val message = pending.displayed(id, order, monotonicMs()) ?: return
+        awaitingFrame = null
+        android.util.Log.d("SignalTiming", message)
+    }
 
     private fun cacheBoundary() =
         maxOf(ImsEvents.stoppedAt.takeUnless { it == verifiedStop } ?: 0L, handoverBoundary)
@@ -534,6 +548,8 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         resumeCheck?.cancel()
         automaticRead?.cancel()
         poll?.cancel()
+        awaitingFrame = null
+        data.update { if (it.preview == null) it else it.copy(preview = null) }
     }
 
     // One foreground request on the selected line. Never initiate pairing,
@@ -1017,14 +1033,31 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         if (automatic) automaticRead = task
     }
 
-    private suspend fun readWithDiscovery(port: Int): Boolean =
+    private suspend fun readWithDiscovery(port: Int, startup: StartupRead? = null): Boolean =
         readSession(port, discover = {
             withTimeoutOrNull(9000) {
                 LocalDiscovery(app).observe(includePairing = false).connectionPort(excluding = port)
             }
-        }) { current -> session(current, null) }
+        }) { current -> session(current, null, startup = startup) }
 
-    private suspend fun session(port: Int, success: String?, owner: Int? = null, action: ((Kadb) -> Unit)? = null): Boolean {
+    private fun publishStartup(startup: StartupRead, ids: Map<Int, Identity>, id: Identity,
+                               row: LineState, checkpoint: () -> Unit) {
+        checkpoint()
+        if (!sameSubscriptions(ids, app.activeLines()))
+            throw ControlError(localized(R.string.access_sim_changed_refresh_the_list, "SIM изменилась. Обновите список."))
+        checkpoint()
+        val first = row.startupVoice(id, !wifiPowerOff && ImsEvents.selected(id),
+            ImsEvents.historyEvents.value[id] ?: ImsEvents.latest.value, startup, monotonicMs()) ?: return
+        awaitingFrame = first
+        data.update { current ->
+            checkpoint()
+            if (!current.busy || current.connected || wifiPowerOff || !ImsEvents.selected(id))
+                current else current.copy(preview = first)
+        }
+    }
+
+    private suspend fun session(port: Int, success: String?, owner: Int? = null, action: ((Kadb) -> Unit)? = null,
+                                startup: StartupRead? = null): Boolean {
         return withContext(Dispatchers.IO) {
             val context = currentCoroutineContext()
             val checkpoint = { context.ensureActive() }
@@ -1052,9 +1085,14 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                             note = localized(R.string.access_result_unconfirmed_refresh_sim_status_before, "Результат не подтверждён. Обновите статус SIM перед повтором.")
                         }
                         val ids = app.activeLines().associateBy { it.subId }
-                        observeLines(adb, ids.values, checkpoint)
-                        val idle = app.idle()
-                        val samples = ids.mapValues { (_, id) ->
+                        val priority = if (startup != null && action == null) ids.values.startupLine(
+                            ids.values.firstOrNull(ImsEvents::selected),
+                            app.getSharedPreferences("sim_tabs", 0).getString("last", null)) else null
+                        val idle by lazy(LazyThreadSafetyMode.NONE) { app.idle() }
+                        val samples = ids.readLines(priority,
+                            observe = { checkpoint(); observeLines(adb, ids.values, checkpoint) },
+                            preview = { id, row -> publishStartup(requireNotNull(startup), ids, id, row, checkpoint) }
+                        ) { id ->
                             val record = RecoveryStore(app, id).load()
                             val start = VoiceStamp()
                             checkpoint()

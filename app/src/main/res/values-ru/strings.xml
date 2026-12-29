@@ -461,4 +461,5 @@
     <string name="update_cancel_install">"Отменить установку"</string>
     <string name="version_installed">Установлена версия · %1$s</string>
     <string name="version_downloaded">Версия %1$s скачана и ждёт установки</string>
+    <string name="checking_sim_settings">Проверяем настройки SIM…</string>
 </resources>

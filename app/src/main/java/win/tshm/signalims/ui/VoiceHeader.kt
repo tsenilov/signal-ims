@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import win.tshm.signalims.control.Identity
 import win.tshm.signalims.control.LineState
 import win.tshm.signalims.control.NO_WIFI
 import win.tshm.signalims.control.Snapshot
@@ -104,13 +105,24 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                          openHistory: (() -> Unit)? = null, refreshing: Boolean = false,
                          findings: NetworkFindings = NetworkFindings(), displayTime: Long? = null,
                          showRefresh: Boolean = true, accessMissing: Boolean = false,
-                         journal: VoiceJournal? = null) {
+                         journal: VoiceJournal? = null,
+                         voiceDisplayed: ((Identity, Long) -> Unit)? = null) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val voice = line.voiceSnapshot()
     val paused = line.blocked == NO_WIFI && !line.offlineLive
     val checkedAt = line.checkedAt
     val ready = !line.previousOnly && !checking && !paused && voice.confirmedVoice != 0
+    val id = sim.identity
+    if (id != null && id.slot == line.slot && voiceDisplayed != null && !checking && !resolving &&
+        !paused && !line.previousOnly && line.registered != null && checkedAt != null && line.voiceOrder > 0) {
+        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        LaunchedEffect(owner, id, line.voiceOrder) {
+            withFrameNanos { }
+            if (owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+                voiceDisplayed(id, line.voiceOrder)
+        }
+    }
     // Keep stale routes masked even when Android never finishes a transition.
     val progress = checking || resolving || refreshing || watching
     var expired by remember(sim.identity, progress) { mutableStateOf(false) }

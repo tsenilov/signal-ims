@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import android.os.SystemClock
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -26,7 +27,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
 import win.tshm.signalims.R
 import win.tshm.signalims.control.*
 import win.tshm.signalims.localized
@@ -113,6 +116,12 @@ internal fun NetworkFindings.forMobileDisplay(saved: List<ImsFailure>, recovered
     }).withSavedDelays(saved)
 }
 
+// Include the time spent waiting for the UI thread. On the exact deadline
+// a late answer loses even if Android dispatches it ahead of the timer.
+internal fun diagnosisOnTime(start: Long, now: Long) = now - start in 0L until DIAGNOSIS_TIMEOUT_MS
+
+private data class DiagnosisTiming(val started: Long, val finished: Long)
+
 // Retain the time and cache boundary, never the old bearer or settings.
 internal data class MissedRead(val timedOut: Boolean, val lastAt: Long?, val order: Long)
 
@@ -163,7 +172,7 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
     }
     var result by remember(id, online, owner) { mutableStateOf(recent()) }
     var loading by remember(id, online, owner, attempt) { mutableStateOf(attempt > 0 || (!opened && result == null)) }
-    var expired by remember(id, online, owner, attempt) { mutableStateOf(false) }
+    var timing by remember(id, online, owner, attempt) { mutableStateOf<DiagnosisTiming?>(null) }
     // A vendor shell may be blocked in socket I/O beyond the coroutine deadline.
     // Invalidate any superseded reading even if the request eventually returns.
     fun reject(timedOut: Boolean, report: Diagnosis? = null) {
@@ -172,15 +181,6 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
         navigation.reject(id, timedOut, fallback ?: result, latestLine, maxOf(order, report?.order ?: 0L))
         // A separate verified framework event can still supply the voice route.
         result = fallback
-    }
-    LaunchedEffect(id, online, owner, attempt, loading) {
-        if (loading) {
-            kotlinx.coroutines.delay(DIAGNOSIS_TIMEOUT_MS)
-            if (!loading) return@LaunchedEffect
-            expired = true
-            reject(timedOut = true)
-            loading = false
-        }
     }
     // Only opening diagnostics or explicitly pressing Refresh can request a
     // read. A resume or handover may adopt a controller update, never replay it.
@@ -198,23 +198,39 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
             if (attempt == 0) result = recent()
             loading = attempt > 0 || result == null
             if (loading) {
-                var report: Diagnosis? = null
-                val completed = kotlinx.coroutines.withTimeoutOrNull(DIAGNOSIS_TIMEOUT_MS) {
-                    report = read(id, online, attempt == 0)
-                    true
-                }
-                ensureActive()
-                if (!expired) {
-                    if (completed == null) reject(timedOut = true)
+                val started = SystemClock.elapsedRealtime()
+                // The worker is a child of the foreground session, outside
+                // the timeout. A blocked socket cannot delay the UI deadline.
+                val worker = async { read(id, online, attempt == 0) }
+                try {
+                    var report: Diagnosis? = null
+                    val completed = withTimeoutOrNull(DIAGNOSIS_TIMEOUT_MS) {
+                        report = worker.await()
+                        true
+                    }
+                    ensureActive()
+                    val finished = SystemClock.elapsedRealtime()
+                    if (completed == null || !diagnosisOnTime(started, finished)) reject(timedOut = true)
                     else if (report == null || report?.issue == DiagnosticIssue.NO_RESPONSE)
                         reject(timedOut = false, report = report)
                     else {
                         navigation.recovered(id)
                         result = report
                     }
+                    timing = DiagnosisTiming(started, finished)
+                } finally {
+                    worker.cancel()
                     loading = false
                 }
             }
+        }
+    }
+    LaunchedEffect(timing, owner) {
+        val sample = timing ?: return@LaunchedEffect
+        withFrameNanos { }
+        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            val shownAt = SystemClock.elapsedRealtime()
+            android.util.Log.d("SignalTiming", "diagnosisReadMs=${sample.finished - sample.started} displayMs=${shownAt - sample.finished}")
         }
     }
     // Resume verification may finish without changing the displayed line.

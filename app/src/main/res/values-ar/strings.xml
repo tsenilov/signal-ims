@@ -461,4 +461,5 @@
     <string name="update_cancel_install">"إلغاء التثبيت"</string>
     <string name="version_installed">الإصدار المثبّت · %1$s</string>
     <string name="version_downloaded">الإصدار %1$s جاهز للتثبيت</string>
+    <string name="checking_sim_settings">جارٍ التحقق من إعدادات شريحة SIM…</string>
 </resources>

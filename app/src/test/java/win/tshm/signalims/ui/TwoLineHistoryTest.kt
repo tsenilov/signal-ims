@@ -34,6 +34,27 @@ class TwoLineHistoryTest {
         assertFalse(event.copy(voice = null).settledWithoutVoice(sample))
     }
 
+    @Test fun aNewEventOrLossOfWifiHidesTheOldRouteUntilItIsConfirmed() {
+        val blank = LineState(first.slot, null, null, null)
+        val saved = PastVoice(1000L, 2)
+        assertTrue(blank.startupDisplay(saved, false, 1500L).previousOnly)
+        assertNull(blank.startupDisplay(saved, false, 999L).checkedAt)
+        val offline = blank.offline(null).startupDisplay(saved, true, 1500L)
+        assertNull(offline.registered)
+        assertEquals(1000L, offline.checkedAt)
+        val event = LiveIms(first, true, Bearer.CELL, true, 1400L, 4L, 120L)
+        val pending = blank.withEvent(first, event, null).startupDisplay(saved, false, 1500L)
+        assertNull(pending.registered)
+        assertNull(pending.wifiVoice)
+        assertEquals(1000L, pending.checkedAt)
+        val reading = OfflineReading(first, event.snapshot(13), 1400L, 4L, 120L)
+        val current = blank.withEvent(first, event, reading).startupDisplay(saved, false, 1500L)
+        assertEquals(1, current.activeVoiceMask(false))
+        assertEquals(1400L, current.checkedAt)
+        assertNull(current.volte)
+        assertNull(current.vowifi)
+    }
+
     @Test fun cachedStatusNeverUnlocksEditingOrClaimsCurrentService() {
         val saved = PastVoice(1000L, 2)
         val line = saved.display(1, 1200L)

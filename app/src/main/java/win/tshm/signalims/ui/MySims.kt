@@ -23,6 +23,7 @@ import win.tshm.signalims.control.NO_WIFI
 import win.tshm.signalims.control.Identity
 import win.tshm.signalims.control.NetworkFindings
 import win.tshm.signalims.control.monotonicMs
+import win.tshm.signalims.control.previewFor
 import kotlinx.coroutines.flow.collect
 import win.tshm.signalims.control.ImsEvents
 import win.tshm.signalims.control.LiveIms
@@ -303,7 +304,10 @@ internal fun MySims(
         }
     }
     val state by produceState<Sims>(Sims.Loading, requested, resumed, revision, subscriptionRevision, control.lines.keys, control.busy) {
-        if (requested && resumed && !control.busy) {
+        // Discovery can take several seconds. Resolve the current subscriptions
+        // locally so the journal is available before a connection is established.
+        // While editing, continue to wait for the full readback.
+        if (requested && resumed && (!control.busy || !control.connected)) {
             value = withContext(Dispatchers.IO) { readActiveSims(context) }
         }
     }
@@ -606,16 +610,17 @@ internal fun MySims(
             LineTabs(choices, !control.busy, ::selectTab)
             val offline = wifi == WifiPhase.OFFLINE
             val blank = LineState(sim.slot, null, null, null)
+            val preview = if (recording && wifi == WifiPhase.ONLINE) control.previewFor(journal.id) else null
             val actual = if (offline) blank.offline(local)
-                else if (wifi == WifiPhase.ONLINE) blank.withEvent(identity, event, reading) else blank
+                else if (wifi == WifiPhase.ONLINE) (preview ?: blank).withEvent(identity, event, reading) else blank
             val saved = journal.lastStatus
             val at = actual.checkedAt ?: saved?.at
             val now = at?.let { checkClock(it, it) }
-            val display = if (actual.registered != null || offline || saved == null || now == null)
-                actual.copy(checkedAt = at) else saved.display(sim.slot, now)
-            VoiceHeader(sim, display.forDisplay(now),
+            val display = actual.startupDisplay(saved, offline, now)
+            VoiceHeader(sim, display,
                 busy = control.busy, watching = false, checking = false, refresh = reload, displayTime = now,
-                showRefresh = offline, accessMissing = !offline, openHistory = { localHistory = true })
+                showRefresh = offline, accessMissing = !offline, openHistory = { localHistory = true },
+                voiceDisplayed = controller::voiceDisplayed)
         }
         if (canConnect || control.connected || control.searching || control.busy || control.message != null ||
             control.autoCount > 0) {
@@ -653,6 +658,15 @@ internal fun MySims(
             TextButton(onClick = reload, enabled = !control.busy) { Text(localized(R.string.refresh, "Обновить")) }
         }
     }
+}
+
+// Only the read-only header can show a saved route. A handover, a newer
+// unresolved event or an expired record may retain a time but never the route.
+internal fun LineState.startupDisplay(saved: PastVoice?, offline: Boolean, now: Long?): LineState {
+    if (now == null || registered != null) return forDisplay(now)
+    val previous = saved?.display(slot, now)
+    if (!offline && voiceOrder == 0L && previous != null) return previous
+    return copy(checkedAt = checkedAt ?: previous?.checkedAt)
 }
 
 // A fresh read can unlock the status display only. All mutation paths still see NO_WIFI.

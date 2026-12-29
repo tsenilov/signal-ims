@@ -1,0 +1,61 @@
+package win.tshm.signalims.control
+
+// The saved tab is a scheduling hint only. The visible selection and the
+// complete subscription list must both be verified again after the read.
+internal fun Collection<Identity>.startupLine(selected: Identity?, saved: String?): Identity? =
+    selected?.takeIf { it in this }
+        ?: saved?.let { token -> firstOrNull { it.fileName == token } }
+        ?: minByOrNull { it.slot }
+
+// Reuse the combined foreground sample for the final profile check. Edits
+// and ordinary refreshes have no priority line and retain observer-first order.
+internal inline fun Map<Int, Identity>.readLines(
+    priority: Identity?,
+    observe: () -> Unit,
+    preview: (Identity, LineState) -> Unit,
+    read: (Identity) -> LineState,
+): Map<Int, LineState> {
+    val rows = linkedMapOf<Int, LineState>()
+    if (priority != null && this[priority.subId] == priority) {
+        val first = read(priority)
+        rows[priority.subId] = first
+        preview(priority, first)
+    }
+    observe()
+    for ((sub, id) in this) if (sub !in rows) rows[sub] = read(id)
+    return rows
+}
+
+internal class StartupRead(private val started: Long, private val discovered: Long) {
+    fun durations(ready: Long, displayed: Long): String? {
+        if (started > discovered || discovered > ready || ready > displayed) return null
+        return "startup discoveryMs=${discovered - started} readMs=${ready - discovered} " +
+            "displayMs=${displayed - ready} totalMs=${displayed - started}"
+    }
+}
+
+// This object is never a member of ControlState.lines. No credentials,
+// preferences, profile, recovery or service metadata reach the preview.
+class StartupVoice internal constructor(
+    internal val id: Identity,
+    internal val voice: LineState,
+    private val timing: StartupRead,
+    private val ready: Long,
+) {
+    internal fun displayed(owner: Identity, order: Long, now: Long): String? =
+        if (owner == id && order == voice.voiceOrder) timing.durations(ready, now) else null
+}
+
+internal fun LineState.startupVoice(id: Identity, selected: Boolean, latest: LiveIms?,
+                                    timing: StartupRead, now: Long): StartupVoice? {
+    if (!selected || slot != id.slot || registered == null || checkedAt == null ||
+        voiceOrder <= 0L || now - voiceElapsed !in 0L..FRESH_MS ||
+        (latest?.identity == id && latest.order > voiceOrder)) return null
+    val voice = LineState(slot, null, null, registered, lteVoice = lteVoice, wifiVoice = wifiVoice,
+        nrVoice = nrVoice, checkedAt = checkedAt, voiceOrder = voiceOrder, voiceElapsed = voiceElapsed,
+        voiceOnly = true)
+    return StartupVoice(id, voice, timing, now)
+}
+
+internal fun ControlState.previewFor(id: Identity): LineState? =
+    preview?.takeIf { busy && !connected && it.id == id }?.voice

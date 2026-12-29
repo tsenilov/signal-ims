@@ -461,4 +461,5 @@
     <string name="update_cancel_install">"ইনস্টলেশন বাতিল করুন"</string>
     <string name="version_installed">ইনস্টল করা সংস্করণ · %1$s</string>
     <string name="version_downloaded">%1$s সংস্করণ ডাউনলোড হয়েছে এবং ইনস্টলের জন্য প্রস্তুত</string>
+    <string name="checking_sim_settings">সিমের সেটিংস পরীক্ষা করা হচ্ছে…</string>
 </resources>

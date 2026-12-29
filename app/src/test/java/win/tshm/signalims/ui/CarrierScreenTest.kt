@@ -342,6 +342,9 @@ class CarrierScreenTest {
     @Test fun wifiRegistrationWithFailedMobileAttempts() = render("diagnosisMobile", false, false, 1f)
     @Test fun oneTapDiagnosisResults() = render("diagnosis", false, false, 1f)
     @Test fun timeoutAndMissingResponseOnlyOfferReadingTheSameLine() = render("readTimeout", true, false, 1f)
+    @Test fun replyAtTheDeadlineDoesNotRestoreTheOldReading() = render("readDeadline", true, false, 1f)
+    @Test fun backgroundCancelsTheDeadlineAndDoesNotReplayARead() = render("readPause", true, false, 1f)
+    @Test fun startupShowsSavedThenVerifiedVoiceWithoutAnEditor() = render("startup", true, false, 1f)
     @Test fun diagnosticsGroupsAndBackNavigation() = render("tools", false, false, 1f)
     @Test fun tenSwitchesWithLargeText() = render("historyLarge", false, true, 1.4f, 340)
     @Test fun historyWithMeasuredAndUnknownTime() = render("history", false, false, 1f)
@@ -487,7 +490,9 @@ class CarrierScreenTest {
             val alternate = androidx.compose.runtime.mutableStateOf(false)
             val navigation = DiagnosisNavigation()
             val reads = mutableListOf<Pair<Identity, Boolean>>()
-            if (name == "readTimeout") navigation.open(sim.identity)
+            val readTest = name in listOf("readTimeout", "readDeadline", "readPause")
+            if (readTest) navigation.open(sim.identity)
+            val displayed = mutableListOf<Pair<Identity, Long>>()
             val yandex = sim.copy(subId = 2, slot = 0, identity = Identity(2, 0, 200, true),
                 operator = identifyOperator("Яндекс Сим", "250", "ru"))
             val refreshingDiagnosis = androidx.compose.runtime.mutableStateOf(false)
@@ -501,7 +506,23 @@ class CarrierScreenTest {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                         Surface(Modifier.fillMaxSize()) {
-                            if (name == "readTimeout") {
+                            if (name == "startup") {
+                                val id = checkNotNull(sim.identity)
+                                val now = System.currentTimeMillis()
+                                val saved = PastVoice(diagnosisAt.longValue, 2)
+                                val startup = if (alternate.value) LineState(id.slot, true, true, true,
+                                    lteVoice = true, checkedAt = saved.at + 1000L, voiceOrder = 5L, voiceElapsed = 200L)
+                                    .startupVoice(id, true, null, StartupRead(10L, 100L), 300L) else null
+                                val pending = ControlState(busy = true, preview = startup)
+                                val voice = pending.previewFor(id) ?: LineState(id.slot, null, null, null)
+                                Column {
+                                    VoiceHeader(sim, voice.startupDisplay(saved, false, now),
+                                        busy = true, watching = false, checking = false, refresh = {},
+                                        showRefresh = false, displayTime = now,
+                                        voiceDisplayed = { ownerId, order -> displayed += ownerId to order })
+                                    WirelessAccess(pending, controller, true, false)
+                                }
+                            } else if (readTest) {
                                 val selected = if (alternate.value) yandex else sim
                                 val id = checkNotNull(selected.identity)
                                 androidx.compose.runtime.key(id) {
@@ -514,7 +535,7 @@ class CarrierScreenTest {
                                                 false, false, order = 2L)
                                             when (reads.size) {
                                                 1 -> kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                                                    kotlinx.coroutines.delay(20_000)
+                                                    kotlinx.coroutines.delay(if (name == "readDeadline") DIAGNOSIS_TIMEOUT_MS else 20_000L)
                                                     report
                                                 }
                                                 2 -> report.copy(issue = DiagnosticIssue.NO_RESPONSE,
@@ -612,7 +633,41 @@ class CarrierScreenTest {
                 assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
                 settle()
             }
-            if (name == "readTimeout") {
+            if (name == "startup") {
+                fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+                assertNotNull(tag("checkTime"))
+                assertTrue(activity.getString(R.string.update_last_check).trimEnd() in texts())
+                assertTrue(activity.getString(R.string.voice_voice_over_wi_fi) in texts())
+                assertTrue(displayed.isEmpty())
+                alternate.value = true
+                settle()
+                assertEquals(listOf(checkNotNull(sim.identity) to 5L), displayed)
+                assertTrue(activity.getString(R.string.voice_voice_over_4g) in texts())
+                assertFalse(activity.getString(R.string.voice_voice_over_wi_fi) in texts())
+                assertTrue(activity.getString(R.string.checking_sim_settings) in texts())
+                assertNotNull(tag("checkTime"))
+                assertNull(tag("apply"))
+                assertTrue(nodes().none { it.config.contains(SemanticsProperties.ToggleableState) })
+            }
+            if (name == "readPause") {
+                val id = checkNotNull(sim.identity)
+                assertNotNull(tag("checkingDiagnosis"))
+                owner.pause()
+                shadowOf(Looper.getMainLooper()).idleFor(13_000L, TimeUnit.MILLISECONDS)
+                owner.resume()
+                settle()
+                assertNull(tag("checkingDiagnosis"))
+                assertNull(navigation.failure(id))
+                assertNull(tag("readFailure"))
+                shadowOf(Looper.getMainLooper()).idleFor(8_000L, TimeUnit.MILLISECONDS)
+                settle()
+                assertEquals(listOf(id to true), reads)
+                assertNull(tag("diagnosisVoice"))
+                assertNull(tag("readFailure"))
+                click(checkNotNull(tag("repeatCheck")))
+                assertEquals(listOf(id to true, id to false), reads)
+            }
+            if (name == "readTimeout" || name == "readDeadline") {
                 val id = checkNotNull(sim.identity)
                 fun label(key: String) = checkNotNull(tag(key)).config[SemanticsProperties.Text].single().text
                 assertNotNull(tag("checkingDiagnosis"))

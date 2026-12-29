@@ -461,4 +461,5 @@
     <string name="update_cancel_install">"Batalkan penginstalan"</string>
     <string name="version_installed">Versi terpasang · %1$s</string>
     <string name="version_downloaded">Versi %1$s telah diunduh dan siap dipasang</string>
+    <string name="checking_sim_settings">Memeriksa setelan SIM…</string>
 </resources>

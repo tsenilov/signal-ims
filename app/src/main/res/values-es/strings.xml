@@ -461,4 +461,5 @@
     <string name="update_cancel_install">"Cancelar instalación"</string>
     <string name="version_installed">Versión instalada · %1$s</string>
     <string name="version_downloaded">La versión %1$s está descargada y lista para instalar</string>
+    <string name="checking_sim_settings">Comprobando los ajustes de la SIM…</string>
 </resources>
