@@ -10,6 +10,8 @@
     <string name="trace_verified">Ajustes verificados</string>
     <string name="trace_wifi">Sin conexión Wi-Fi</string>
     <string name="trace_search">Buscando la depuración inalámbrica</string>
+    <string name="trace_settling">Esperando a que el módem se estabilice</string>
+    <string name="trace_voice_ready">Voz a través de IMS confirmada</string>
     <string name="trace_debug">Depuración inalámbrica no disponible</string>
     <string name="trace_adb">Sin conexión al ADB local</string>
     <string name="trace_call">Llamada en curso</string>

@@ -22,13 +22,20 @@ internal fun BootEvent.elapsedLabel(locale: Locale): String {
     return localized(R.string.history_duration, "$seconds с", seconds)
 }
 
-// The trace contains no live snapshot. In particular a successful settings
-// check does not tell us whether IMS was registered at the time.
-internal fun BootEvent.traceLabel(): String {
-    val stage = when (state) {
+// Only VOICE_READY records when the app first confirmed voice availability.
+// The network may have registered the line earlier.
+internal fun BootEvent.traceLabel(history: List<BootEvent> = emptyList()): String {
+    // Older workers recorded normal discovery as WAITING.
+    val displayState = if (state == BootState.WAITING && reason == NoticeKind.NEED_DEBUG)
+        BootState.SEARCHING else state
+    val stage = when (displayState) {
         BootState.RECEIVED -> return localized(R.string.trace_received, "Получен сигнал о перезагрузке")
         BootState.STARTED -> return localized(R.string.trace_attempt, "Попытка $attempt", attempt)
+        BootState.SEARCHING -> return localized(R.string.trace_search, "Поиск беспроводной отладки")
         BootState.WRITTEN -> return localized(R.string.trace_written, "Настройки применены")
+        BootState.SETTLING -> return localized(R.string.trace_settling, "Стабилизация модема")
+        BootState.VOICE_READY -> return localized(R.string.trace_voice_ready, "Голос через IMS подтверждён")
+        BootState.CHECKED -> return localized(R.string.trace_verified, "Настройки проверены")
         BootState.WAITING -> localized(R.string.trace_waiting, "Ожидание")
         BootState.RETRY -> localized(R.string.trace_retry, "Запланирован повтор")
         BootState.FINISHED -> localized(R.string.trace_done, "Завершено")
@@ -36,16 +43,18 @@ internal fun BootEvent.traceLabel(): String {
     val detail = when (val kind = reason) {
         null -> return stage
         NoticeKind.NEED_WIFI -> localized(R.string.trace_wifi, "Нет подключения к Wi-Fi")
-        NoticeKind.NEED_DEBUG -> if (state == BootState.WAITING)
-            localized(R.string.trace_search, "Поиск беспроводной отладки")
-            else localized(R.string.trace_debug, "Беспроводная отладка недоступна")
+        NoticeKind.NEED_DEBUG -> localized(R.string.trace_debug, "Беспроводная отладка недоступна")
         NoticeKind.NO_ADB -> localized(R.string.trace_adb, "Нет связи с локальным ADB")
         NoticeKind.IN_CALL -> localized(R.string.trace_call, "Идёт звонок")
         NoticeKind.LOADING -> localized(R.string.trace_loading, "Профиль SIM ещё загружается")
         NoticeKind.NO_SIM, NoticeKind.MISSING_SIM -> localized(R.string.trace_sim, "SIM недоступна")
         NoticeKind.CHECK_SETTINGS -> if (state == BootState.FINISHED) Notice(kind).render()
             else localized(R.string.trace_update, "Ожидается установка обновления")
-        NoticeKind.RESTORED -> return localized(R.string.trace_verified, "Настройки проверены")
+        // Older traces folded successful readback into the final result.
+        NoticeKind.RESTORED -> {
+            if (history.any { it.attempt == attempt && it.state == BootState.CHECKED }) return stage
+            return localized(R.string.trace_verified, "Настройки проверены")
+        }
         NoticeKind.CURRENT -> return localized(R.string.boot_settings_already_applied, "Настройки уже действовали")
         NoticeKind.SYSTEM_RESTORED -> return Notice(kind).render()
         NoticeKind.MISMATCH -> localized(R.string.trace_mismatch, "Настройки звонков не совпадают")
@@ -81,7 +90,8 @@ internal fun RestoreHistory(id: Identity) {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).semantics(mergeDescendants = true) {},
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(event.elapsedLabel(locale), Modifier.weight(1f), style = type.labelLarge, color = colors.primary)
-                Text(event.traceLabel(), Modifier.weight(3f), style = if (start) type.titleSmall else type.bodyMedium)
+                Text(event.traceLabel(rows), Modifier.weight(3f),
+                    style = if (start) type.titleSmall else type.bodyMedium)
             }
         }
         if (latest > 0) TextButton(onClick = { expanded = !expanded },

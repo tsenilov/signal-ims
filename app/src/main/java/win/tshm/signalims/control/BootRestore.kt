@@ -48,7 +48,10 @@ private inline fun <T> bootRead(block: () -> T): T? = try { block() }
 // A missing second sample says nothing about switches verified on the first pass.
 internal fun Notice?.afterRead(next: Notice): Notice =
     if (this != null && kind != NoticeKind.READBACK_MISSING && next.kind == NoticeKind.READBACK_MISSING)
-        copy(live = live?.let { Snapshot(it.volte, it.vowifi, null) })
+        copy(live = live?.let { proven ->
+            next.live?.copy(volte = proven.volte, vowifi = proven.vowifi)
+                ?: Snapshot(proven.volte, proven.vowifi, null)
+        })
     else next
 
 internal data class BootResult(val at: Long, val notice: Notice)
@@ -290,6 +293,66 @@ internal fun BootBatch.candidates(refresh: () -> BootBatch?): Sequence<Identity>
 }
 
 internal typealias BootReader = (Identity) -> Snapshot?
+internal typealias BootOutcomes = Map<Identity, BootRecovery.Outcome>
+
+// Scope the timing and the single port refresh to the whole batch. A lost
+// transport affects only the lines that failed to produce a current sample.
+internal class BootChecks(private val trace: BootTrace.Attempt? = null) {
+    private val disconnected = mutableSetOf<Identity>()
+
+    fun observed(id: Identity, notice: Notice) {
+        if (trace == null || notice.live == null) return
+        if (notice.kind == NoticeKind.CURRENT || notice.kind == NoticeKind.RESTORED)
+            bootRead { trace.checked(id.fileName) }
+        if (notice.live.confirmedVoice != 0) bootRead { trace.voiceReady(id.fileName) }
+    }
+
+    fun failed(id: Identity, error: Exception) {
+        if (error.isTransportFailure()) disconnected += id
+    }
+
+    suspend fun verify(port: Int, verified: BootOutcomes, firstPass: BootOutcomes?,
+                       rediscover: suspend (Int) -> Int?,
+                       now: () -> Long = ::monotonicMs, pause: suspend (Long) -> Unit = { delay(it) },
+                       read: suspend (Int, BootOutcomes, Boolean) -> BootOutcomes) {
+        var pending = firstPass ?: verified
+        var endpoint = port
+        var searched = false
+        val start = now()
+        suspend fun reconnect(early: Boolean) {
+            if (disconnected.isEmpty()) return
+            if (searched) {
+                pending = pending - disconnected
+                return
+            }
+            val lost = pending.filterKeys { it in disconnected }
+            disconnected.clear()
+            if (lost.isEmpty()) return
+            searched = true
+            currentCoroutineContext().ensureActive()
+            val replacement = bootRead { rediscover(port) } ?: return
+            if (replacement == port || replacement !in 1..65535) return
+            currentCoroutineContext().ensureActive()
+            endpoint = replacement
+            pending = (pending - lost.keys) + (read(endpoint, lost, early) - disconnected)
+        }
+
+        // A non-restarting batch has already sampled the open session.
+        // Charge ADB and discovery time against the next wait, not on top of it.
+        if (firstPass != null) reconnect(false)
+        val deadlines = if (firstPass == null) listOf(7_000L, 15_000L, 30_000L) else listOf(5_000L)
+        for ((index, deadline) in deadlines.withIndex()) {
+            if (pending.isEmpty()) break
+            val elapsed = now() - start
+            if (index > 0 && elapsed >= deadlines.last()) break
+            if (deadline > elapsed) pause(deadline - elapsed)
+            currentCoroutineContext().ensureActive()
+            val early = firstPass == null && index == 0 && now() - start < deadlines[1]
+            pending = read(endpoint, pending, early)
+            reconnect(early)
+        }
+    }
+}
 
 // Once all per-line outcomes are known, a transport close failure cannot
 // invalidate them. Failures before that point must reach the worker.
@@ -312,6 +375,7 @@ internal fun <T> withBootSession(connect: ((T) -> Unit) -> Unit, run: (T) -> Uni
 internal fun readBootPass(pending: Map<Identity, BootRecovery.Outcome>,
                           messages: MutableMap<Identity, Notice>,
                           status: (Identity, BootRecovery.Outcome) -> ReadbackLine,
+                          checks: BootChecks? = null, settling: Boolean = false,
                           withReader: ((BootReader) -> Unit) -> Unit): Map<Identity, BootRecovery.Outcome> {
     val retry = linkedMapOf<Identity, BootRecovery.Outcome>()
     fun current(id: Identity, outcome: BootRecovery.Outcome): Boolean {
@@ -336,19 +400,23 @@ internal fun readBootPass(pending: Map<Identity, BootRecovery.Outcome>,
             val beforeOpen = first
             first = false
             if (beforeOpen && !current(id, outcome)) continue
-            val live = bootRead { read(id) }
+            val live = try { read(id) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { checks?.failed(id, e); null }
             if (!current(id, outcome)) continue
-            messages[id] = messages[id].afterRead(outcome.notice(live))
-            if (outcome.needsRecheck(live)) retry[id] = outcome
+            val notice = outcome.notice(live)
+            messages[id] = messages[id].afterRead(notice)
+            checks?.observed(id, notice)
+            if (outcome.needsRecheck(live, settling)) retry[id] = outcome
         }
     }
     try {
         withReader(::sample)
     } catch (e: CancellationException) {
         throw e
-    } catch (_: Exception) {
+    } catch (e: Exception) {
         // Connection failed to open or close. Only unread entries remain.
-        sample { null }
+        sample { throw e }
     }
     return retry
 }
@@ -358,9 +426,10 @@ internal fun readBootPass(pending: Map<Identity, BootRecovery.Outcome>,
 internal fun initialReadback(verified: Map<Identity, BootRecovery.Outcome>,
                              messages: MutableMap<Identity, Notice>,
                              status: (Identity, BootRecovery.Outcome) -> ReadbackLine,
+                             checks: BootChecks? = null,
                              read: BootReader): Map<Identity, BootRecovery.Outcome>? {
     if (verified.values.any { it.restart }) return null
-    return readBootPass(verified, messages, status) { sample -> sample(read) }
+    return readBootPass(verified, messages, status, checks) { sample -> sample(read) }
 }
 
 class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -409,6 +478,7 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             return@withContext Result.success()
         }
         val trace = bootRead { journal?.start(generation, runAttemptCount, enrolled) }
+        val checks = BootChecks(trace)
         val attempted = mutableSetOf<String>()
         val verified = linkedMapOf<Identity, BootRecovery.Outcome>()
         val messages = linkedMapOf<Identity, Notice>()
@@ -499,7 +569,10 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                     val reasons = batch?.reasons(reason ?: NoticeKind.NEED_DEBUG)
                     for (member in due) {
                         val why = reasons?.get(member) ?: reason ?: NoticeKind.LOADING
-                        bootRead { trace?.waiting(member, why) }
+                        bootRead {
+                            if (why == NoticeKind.NEED_DEBUG) trace?.searching(member)
+                            else trace?.waiting(member, why)
+                        }
                     }
                     reason
                 } ?: break
@@ -541,7 +614,10 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                                 device, RecoveryStore(app, id))
                             val outcome = recovery.restore(plan.enabled(id)) { app.availableVoice(id.subId) }
                             if (outcome.changed) bootRead { trace?.written(id.fileName) }
-                            if (outcome.restart) device.restartIms()
+                            if (outcome.restart) {
+                                device.restartIms()
+                                bootRead { trace?.settling(id.fileName) }
+                            }
                             verified[id] = outcome
                         } catch (e: CancellationException) {
                             throw e
@@ -552,7 +628,7 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                         }
                     }
                     worker.ensureActive()
-                    firstPass = initialReadback(verified, messages, ::status) { id ->
+                    firstPass = initialReadback(verified, messages, ::status, checks) { id ->
                         worker.ensureActive()
                         Device(app, adb, id).snapshot()
                     }
@@ -560,19 +636,24 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                 null
             }
             if (early != null) return@withContext early
-            // Release the radio lock while the modem settles. Recheck that the user
-            // has not edited the line or disabled recovery in the meantime.
-            if (verified.values.any { it.restart }) delay(30_000)
-            // Only the read-back can be repeated. Never re-enter restore or restart IMS.
-            var pending = firstPass ?: verified.toMap()
-            val nextPass = if (firstPass == null) 0 else 1
-            for (pass in nextPass..1) {
-                if (pending.isEmpty()) break
-                if (pass == 1) delay(5_000)
-                pending = radioLock.withLock {
-                    if (plan.boot() != generation) return@withContext Result.success()
-                    readBootPass(pending, messages, ::status) { consume ->
-                        withDevice(app, port) { adb -> consume { id -> Device(app, adb, id).snapshot() } }
+            // Neither discovery nor modem waits hold radioLock. Only a snapshot
+            // reader is exposed after the original write session has closed.
+            checks.verify(port, verified, firstPass, rediscover = { old ->
+                if (plan.boot() != generation || !wifiAvailable()) null
+                else withTimeoutOrNull(5_000) {
+                    LocalDiscovery(app).observe(includePairing = false).connectionPort(excluding = old)
+                }
+            }) { endpoint, pending, settling ->
+                radioLock.withLock {
+                    if (plan.boot() != generation) return@withLock emptyMap()
+                    val worker = currentCoroutineContext()
+                    readBootPass(pending, messages, ::status, checks, settling) { consume ->
+                        withDevice(app, endpoint, { worker.ensureActive() }) { adb ->
+                            consume { id ->
+                                worker.ensureActive()
+                                Device(app, adb, id).snapshot()
+                            }
+                        }
                     }
                 }
             }

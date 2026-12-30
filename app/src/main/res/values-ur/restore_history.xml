@@ -10,6 +10,8 @@
     <string name="trace_verified">ترتیبات کی تصدیق ہو گئی</string>
     <string name="trace_wifi">Wi-Fi سے کنکشن نہیں ہے</string>
     <string name="trace_search">وائرلیس ڈیبگنگ کی تلاش جاری ہے</string>
+    <string name="trace_settling">موڈیم کے مستحکم ہونے کا انتظار</string>
+    <string name="trace_voice_ready">IMS کے ذریعے صوتی رابطے کی تصدیق ہو گئی</string>
     <string name="trace_debug">وائرلیس ڈیبگنگ دستیاب نہیں</string>
     <string name="trace_adb">مقامی ADB سے کنکشن نہیں ہے</string>
     <string name="trace_call">کال جاری ہے</string>

@@ -10,6 +10,8 @@
     <string name="trace_verified">Параметрлер тексерілді</string>
     <string name="trace_wifi">Wi-Fi қосылымы жоқ</string>
     <string name="trace_search">Сымсыз жөндеу ізделуде</string>
+    <string name="trace_settling">Модемнің тұрақтануын күту</string>
+    <string name="trace_voice_ready">IMS арқылы дауыс байланысы расталды</string>
     <string name="trace_debug">Сымсыз жөндеу қолжетімсіз</string>
     <string name="trace_adb">Жергілікті ADB қызметіне қосылым жоқ</string>
     <string name="trace_call">Қоңырау жүріп жатыр</string>

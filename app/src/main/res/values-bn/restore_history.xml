@@ -10,6 +10,8 @@
     <string name="trace_verified">সেটিংস যাচাই করা হয়েছে</string>
     <string name="trace_wifi">Wi-Fi সংযোগ নেই</string>
     <string name="trace_search">ওয়্যারলেস ডিবাগিং খোঁজা হচ্ছে</string>
+    <string name="trace_settling">মডেম স্থিতিশীল হওয়ার অপেক্ষা</string>
+    <string name="trace_voice_ready">IMS-এর মাধ্যমে ভয়েস নিশ্চিত হয়েছে</string>
     <string name="trace_debug">ওয়্যারলেস ডিবাগিং পাওয়া যাচ্ছে না</string>
     <string name="trace_adb">স্থানীয় ADB-এর সঙ্গে সংযোগ নেই</string>
     <string name="trace_call">কল চলছে</string>

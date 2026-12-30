@@ -10,6 +10,8 @@
     <string name="trace_verified">Setelan terverifikasi</string>
     <string name="trace_wifi">Tidak ada koneksi Wi-Fi</string>
     <string name="trace_search">Mencari debugging nirkabel</string>
+    <string name="trace_settling">Menunggu modem stabil</string>
+    <string name="trace_voice_ready">Panggilan suara melalui IMS dikonfirmasi</string>
     <string name="trace_debug">Debugging nirkabel tidak tersedia</string>
     <string name="trace_adb">Tidak ada koneksi ke ADB lokal</string>
     <string name="trace_call">Panggilan berlangsung</string>

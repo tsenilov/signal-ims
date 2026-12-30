@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
-internal enum class BootState { RECEIVED, STARTED, WAITING, WRITTEN, RETRY, FINISHED }
+internal enum class BootState { RECEIVED, STARTED, WAITING, SEARCHING, WRITTEN, SETTLING, VOICE_READY, CHECKED, RETRY, FINISHED }
 
 // Attempts start at one. With no receiver timestamp (e.g. after an upgrade),
 // leave the offset unknown instead of reporting time since device startup.
@@ -75,7 +75,7 @@ internal class BootTrace(private val app: Context, private val now: () -> Long =
             if (boot() != generation || prefs.getInt("boot", -1) != generation) return@synchronized
             for ((member, outcome) in marked) {
                 val last = prefs.history(member).lastOrNull() ?: continue
-                if (last.state !in setOf(BootState.STARTED, BootState.WAITING, BootState.WRITTEN)) continue
+                if (last.state in setOf(BootState.RECEIVED, BootState.RETRY, BootState.FINISHED)) continue
                 Attempt(generation, last.attempt).finish(false, mapOf(member to outcome), emptySet())
             }
         }
@@ -85,6 +85,15 @@ internal class BootTrace(private val app: Context, private val now: () -> Long =
         fun waiting(member: String, reason: NoticeKind) = append(generation, setOf(member)) { _, delay ->
             BootEvent(number, delay, BootState.WAITING, reason)
         }
+
+        private fun phase(member: String, state: BootState) = append(generation, setOf(member)) { _, delay ->
+            BootEvent(number, delay, state)
+        }
+
+        fun searching(member: String) = phase(member, BootState.SEARCHING)
+        fun settling(member: String) = phase(member, BootState.SETTLING)
+        fun voiceReady(member: String) = phase(member, BootState.VOICE_READY)
+        fun checked(member: String) = phase(member, BootState.CHECKED)
 
         fun written(member: String) = append(generation, setOf(member)) { _, delay ->
             BootEvent(number, delay, BootState.WRITTEN)
@@ -116,7 +125,11 @@ internal class BootTrace(private val app: Context, private val now: () -> Long =
                 val history = if (sameBoot) store.history(member) else emptyList()
                 val next = event(member, delay)
                 val previous = history.lastOrNull()
-                if (next.state == BootState.WAITING && previous?.copy(delayMs = delay) == next) continue
+                if (next.state in setOf(BootState.WAITING, BootState.SEARCHING) &&
+                    previous?.copy(delayMs = delay) == next) continue
+                // A later poll must not replace the first confirmation time on this SIM.
+                if (next.state in setOf(BootState.VOICE_READY, BootState.CHECKED) &&
+                    history.any { it.attempt == next.attempt && it.state == next.state }) continue
                 val bounded = (history + next).takeLast(EVENT_LIMIT)
                 editor.putString(member, bounded.joinToString("\n") { it.encode() })
             }

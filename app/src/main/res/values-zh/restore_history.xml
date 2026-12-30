@@ -10,6 +10,8 @@
     <string name="trace_verified">已验证设置</string>
     <string name="trace_wifi">未连接到 Wi-Fi</string>
     <string name="trace_search">正在查找无线调试服务</string>
+    <string name="trace_settling">正在等待调制解调器稳定</string>
+    <string name="trace_voice_ready">已确认 IMS 语音</string>
     <string name="trace_debug">无线调试不可用</string>
     <string name="trace_adb">无法连接到本机 ADB</string>
     <string name="trace_call">正在通话</string>

@@ -1,6 +1,8 @@
 package win.tshm.signalims.control
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -101,6 +103,128 @@ internal class BootRestoreTest {
         val messages = mutableMapOf<Identity, Notice>()
         assertNull(initialReadback(mixed, messages, current) { error("premature read") })
         assertTrue(messages.isEmpty())
+    }
+
+    @Test fun onlyTheSettlingLineIsSampledAgainAndMatchingSettingsAreTimedSeparately() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val generation = nextBoot().boot()
+        var clock = 0L
+        val journal = BootTrace(app) { clock }
+        val members = lines.map { it.fileName }.toSet()
+        journal.received(generation, members)
+        val checks = BootChecks(journal.start(generation, 0, members))
+        val messages = mutableMapOf<Identity, Notice>()
+        val reads = mutableListOf<Pair<Long, Identity>>()
+        checks.verify(31000, pending, null, { fail("unexpected search"); null }, { clock }, { clock += it }) {
+            _, batch, early ->
+            readBootPass(batch, messages, current, checks, early) { consume ->
+                consume { id ->
+                    reads += clock to id
+                    if (id == second && early) Snapshot.parse("SIGNAL1 11000") else live
+                }
+                clock += 1_000L
+            }
+        }
+        assertEquals(listOf(7000L to first, 7000L to second, 15000L to second), reads)
+        val events = journal.events(second).first()
+        assertEquals(7000L, events.single { it.state == BootState.CHECKED }.delayMs)
+        assertEquals(15000L, events.single { it.state == BootState.VOICE_READY }.delayMs)
+        assertTrue(messages.values.all { it == outcome.notice(live) })
+    }
+
+    @Test fun noRegistrationStopsAtSecondCheckAndUnknownVoiceHasAHardLimit() = runBlocking {
+        for ((snapshot, expected) in listOf(
+            live to listOf(7000L),
+            Snapshot.parse("SIGNAL1 10110") to listOf(7000L),
+            Snapshot.parse("SIGNAL1 11000") to listOf(7000L, 15000L),
+            Snapshot.parse("SIGNAL1 11100") to listOf(7000L, 15000L, 30000L),
+        )) {
+            val checks = BootChecks()
+            val messages = mutableMapOf<Identity, Notice>()
+            var clock = 0L
+            val times = mutableListOf<Long>()
+            checks.verify(31000, pending, null, { fail("unexpected search"); null }, { clock }, { clock += it }) {
+                _, batch, early ->
+                times += clock
+                readBootPass(batch, messages, current, checks, early) { consume -> consume { snapshot } }
+            }
+            assertEquals(expected, times)
+            assertEquals(outcome.notice(snapshot), messages[first])
+        }
+    }
+
+    @Test fun portChangeRetriesOnlyTheDisconnectedLineOnceEvenIfNewPortFails() = runBlocking {
+        val stable = pending.mapValues { it.value.copy(restart = false) }
+        for (failAgain in listOf(true, false)) {
+            val messages = mutableMapOf<Identity, Notice>()
+            val checks = BootChecks()
+            val initial = initialReadback(stable, messages, current, checks) { id ->
+                if (id == first) throw java.io.EOFException()
+                live
+            }
+            var searches = 0
+            val reads = mutableListOf<Pair<Int, Identity>>()
+            checks.verify(31000, stable, initial, { assertEquals(31000, it); searches++; 32000 },
+                pause = { fail("unexpected extra read") }) { port, batch, early ->
+                readBootPass(batch, messages, current, checks, early) { consume ->
+                    consume { id ->
+                        reads += port to id
+                        if (failAgain) throw java.net.SocketException()
+                        live
+                    }
+                }
+            }
+            assertEquals(1, searches)
+            assertEquals(listOf(32000 to first), reads)
+            assertEquals(if (failAgain) NoticeKind.READBACK_MISSING else NoticeKind.RESTORED, messages[first]?.kind)
+            assertEquals(outcome.notice(live), messages[second])
+        }
+    }
+
+    @Test fun openingFailureRechecksOwnershipAfterDiscoveryAndSkipsAReplacedSim() = runBlocking {
+        val checks = BootChecks()
+        val messages = mutableMapOf<Identity, Notice>()
+        var active = lines
+        val ports = mutableListOf<Int>()
+        checks.verify(31000, pending, null, {
+            active = listOf(first.copy(subId = 99), second)
+            32000
+        }, pause = {}) { port, batch, early ->
+            readBootPass(batch, messages, { id, _ -> id.readbackLine(active, true) }, checks, early) { consume ->
+                ports += port
+                if (port == 31000) throw java.net.ConnectException()
+                consume { id -> assertEquals(second, id); live }
+            }
+        }
+        assertEquals(listOf(31000, 32000), ports)
+        assertEquals(mapOf(second to outcome.notice(live)), messages)
+    }
+
+    @Test fun localReadErrorsOnlyUseTheNormalRetryAndCancellationStopsDiscovery() {
+        val stable = pending.mapValues { it.value.copy(restart = false) }
+        val checks = BootChecks()
+        val messages = mutableMapOf<Identity, Notice>()
+        val initial = initialReadback(stable, messages, current, checks) { throw MissingSnapshot("no reply") }
+        var searches = 0
+        var reads = 0
+        runBlocking {
+            checks.verify(31000, stable, initial, { searches++; 32000 }, { 0L }, { assertEquals(5000L, it) }) {
+                port, _, _ ->
+                assertEquals(31000, port)
+                reads++
+                emptyMap()
+            }
+        }
+        assertEquals(0, searches)
+        assertEquals(1, reads)
+        val lost = initialReadback(stable, messages, current, checks) { throw java.net.SocketTimeoutException() }
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                checks.verify(31000, stable, lost, { throw CancellationException() }) { _, _, _ ->
+                    error("cancelled discovery cannot start a read")
+                }
+            }
+        }
     }
 
     @Test fun startupSeparatesAnUnloadedSimImmediatelyAndNeverReplaysTheMarkedOne() {

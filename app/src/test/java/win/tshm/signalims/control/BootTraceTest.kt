@@ -36,6 +36,32 @@ internal class BootTraceTest {
         Global.putInt(app.contentResolver, Global.BOOT_COUNT, 7)
     }
 
+    @Test fun firstConfirmationOnEachLineSurvivesLaterSamplesAndProcessRestart() = runBlocking {
+        trace.received(7, setOf(a, b))
+        val attempt = trace.start(7, 0, setOf(a, b))
+        repeat(2) { attempt.searching(a) }
+        attempt.settling(a)
+        elapsed += 7000
+        attempt.checked(a)
+        elapsed += 8000
+        attempt.checked(b)
+        attempt.voiceReady(b)
+        elapsed += 2000
+        attempt.voiceReady(b)
+        attempt.checked(a)
+        val fresh = BootTrace(app) { elapsed }
+        fresh.reconcile(7, mapOf(a to NoticeKind.RESTORED, b to NoticeKind.RESTORED))
+        val firstLine = fresh.events(first).first()
+        val secondLine = fresh.events(second).first()
+        assertEquals(1, firstLine.count { it.state == BootState.SEARCHING })
+        assertTrue(firstLine.any { it.state == BootState.SETTLING })
+        assertFalse(firstLine.any { it.state == BootState.VOICE_READY })
+        assertEquals(7000L, firstLine.single { it.state == BootState.CHECKED }.delayMs)
+        assertEquals(15000L, secondLine.single { it.state == BootState.CHECKED }.delayMs)
+        assertEquals(15000L, secondLine.single { it.state == BootState.VOICE_READY }.delayMs)
+        assertTrue(listOf(firstLine, secondLine).all { it.last().state == BootState.FINISHED })
+    }
+
     @Test fun workerRestartClosesOnlyTheMarkedAttemptOnceWithoutReplayingWrites() = runBlocking {
         val plan = BootPlan(app)
         plan.set(first, true)

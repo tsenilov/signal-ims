@@ -36,6 +36,14 @@ internal class LiveImsTest {
         })
     }
 
+    @Test fun partialBootReadUsesLatestVoiceAndPreviouslyConfirmedSwitches() {
+        val ok = Notice(NoticeKind.RESTORED, live = Snapshot.parse("SIGNAL1 11100"))
+        val partial = Notice(NoticeKind.READBACK_MISSING, live = Snapshot.parse("SIGNAL1 1?101"))
+        val merged = ok.afterRead(partial)
+        assertEquals(NoticeKind.RESTORED, merged.kind)
+        assertEquals(Snapshot.parse("SIGNAL1 11101"), merged.live)
+    }
+
     @Test fun missingBootRetryKeepsSwitchProofButDropsVoice() {
         val ok = Notice(NoticeKind.RESTORED, live = Snapshot(true, true, true, wifiVoice = true))
         val next = ok.afterRead(Notice(NoticeKind.READBACK_MISSING))

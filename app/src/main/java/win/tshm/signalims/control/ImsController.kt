@@ -53,6 +53,12 @@ private fun AccessFailure.description() = when (this) {
     AccessFailure.READ -> localized(R.string.access19_read, "Подключение установлено, но прочитать настройки SIM не удалось.")
 }
 
+internal fun Exception.isTransportFailure(): Boolean =
+    this !is ControlError && this !is CancellationException && accessFailure(this) == AccessFailure.CONNECTION &&
+        generateSequence<Throwable>(this) { it.cause }.take(12).any {
+            it is java.net.SocketException || it is java.net.SocketTimeoutException || it is java.io.EOFException
+        }
+
 // A transport change can only initiate a new read. Never retry a write, a pairing or a reset.
 internal suspend fun <T> readSession(
     port: Int, discover: suspend () -> Int?, read: suspend (Int) -> T
@@ -66,10 +72,7 @@ internal suspend fun <T> readSession(
     } catch (e: Exception) {
         currentCoroutineContext().ensureActive()
         // A storage or installer error cannot be repaired by looking for another port.
-        if (accessFailure(e) != AccessFailure.CONNECTION ||
-            generateSequence<Throwable>(e) { it.cause }.take(12).none {
-                it is java.net.SocketException || it is java.net.SocketTimeoutException || it is java.io.EOFException
-            }) throw e
+        if (!e.isTransportFailure()) throw e
         val updated = discover()?.takeIf { it != port } ?: throw e
         currentCoroutineContext().ensureActive()
         read(updated)

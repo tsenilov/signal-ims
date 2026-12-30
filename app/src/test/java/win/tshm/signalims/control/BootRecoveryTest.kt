@@ -68,6 +68,7 @@ internal class BootRecoveryTest : Radio, CarrierPort {
         assertEquals(NoticeKind.READBACK_MISSING, result.notice(null).kind)
         assertTrue(result.needsRecheck(null))
         assertTrue(result.needsRecheck(Snapshot.parse("SIGNAL1 1?101")))
+        assertTrue(result.needsRecheck(Snapshot.parse("SIGNAL1 11000"), settling = true))
         assertFalse(result.needsRecheck(Snapshot.parse("SIGNAL1 11000")))
         assertTrue(result.needsRecheck(Snapshot.parse("SIGNAL1 11?00")))
         assertTrue(result.needsRecheck(Snapshot.parse("SIGNAL1 11100")))
