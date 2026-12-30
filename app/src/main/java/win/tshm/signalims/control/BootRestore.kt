@@ -103,7 +103,7 @@ internal class BootPlan(private val app: Context) {
     fun lastResult() = prefs.getString("result", null)?.takeIf { prefs.getInt("resultBoot", -1) == boot() }
         ?.lines()?.mapNotNull { Notice.decode(it)?.render() }?.takeIf { it.isNotEmpty() }?.joinToString("\n")
     fun lastFor(id: Identity) = lastForMember(id.fileName)
-    private fun lastForMember(key: String): BootResult? {
+    fun lastForMember(key: String): BootResult? {
         val raw = prefs.getString("history_" + key, null) ?: return null
         val at = raw.substringBefore('|').toLongOrNull()?.takeIf { it > 0 } ?: return null
         return BootResult(at, Notice.decode(raw.substringAfter('|')) ?: return null)
@@ -151,13 +151,15 @@ internal class BootPlan(private val app: Context) {
         if (boot() != generation || lastResult() != null) return false
         val editor = prefs.edit()
         val current = mutableMapOf<String, Notice>()
-        val waiting = mutableSetOf<String>()
+        val unconfirmed = mutableSetOf<String>()
         for ((id, notice) in messages) {
             val line = bootRead { status(id) } ?: ReadbackLine.WAIT
+            // A due SIM can be replaced after batch() has already listed it.
+            // Drop its stale failure, but keep the gap for the final summary.
+            if (line != ReadbackLine.CURRENT) unconfirmed += id.fileName
             val result = notice.finalFor(line) ?: continue
             editor.remember(id.fileName, result)
             if (line == ReadbackLine.CURRENT) current[id.fileName] = result.copy(slot = id.slot + 1)
-            else waiting += id.fileName
         }
         if (boot() != generation) return false
         // Never replay a marked command. Once due() is empty, doWork()
@@ -176,7 +178,7 @@ internal class BootPlan(private val app: Context) {
             return true
         }
         val results = current.values.toMutableList()
-        val absent = (missing + waiting).intersect(outstanding)
+        val absent = (missing + unconfirmed).intersect(outstanding)
         if (absent.isNotEmpty()) {
             val notice = unavailable ?: Notice(if (members().size == 1) NoticeKind.NO_SIM else NoticeKind.MISSING_SIM)
             absent.forEach { editor.remember(it, notice) }
@@ -587,7 +589,11 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                 if (plan.boot() != generation) return@bootRead
                 val pendingReasons = outstanding?.reasons(reason).orEmpty()
                 val results = plan.markedResults(generation).filterKeys { it in enrolled }.toMutableMap()
-                for (key in remaining) results[key] = unavailable?.kind ?: pendingReasons[key] ?: reason
+                for (key in remaining) {
+                    // The last identity check can supersede the batch failure.
+                    val published = if (retry) null else plan.lastForMember(key)?.notice?.kind
+                    results[key] = published ?: unavailable?.kind ?: pendingReasons[key] ?: reason
+                }
                 trace?.finish(retry, results, remaining)
             }
             return when {

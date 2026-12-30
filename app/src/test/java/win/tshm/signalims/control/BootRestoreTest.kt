@@ -381,6 +381,22 @@ internal class BootRestoreTest {
         assertTrue(plan.due(generation).isEmpty())
     }
 
+    @Test fun replacementOfDueEsimDuringFinalCheckWarnsWithoutLabellingItsSuccessor() {
+        val plan = nextBoot()
+        val generation = plan.boot()
+        val restored = Notice(NoticeKind.SYSTEM_RESTORED)
+        plan.mark(first, generation, restored)
+        val batch = bootBatch(plan.due(generation), lines) { true }
+        val replacement = second.copy(subId = 32)
+        assertFalse(plan.finish(generation, batch.failures(NoticeKind.NEED_WIFI), batch.missing,
+            lines, attempt = 6) { id -> id.readbackLine(listOf(first, replacement), true) })
+        assertEquals(listOf(restored.copy(slot = 1).render(), Notice(NoticeKind.MISSING_SIM).render()),
+            plan.lastResult()?.lines())
+        assertEquals(NoticeKind.MISSING_SIM, plan.lastFor(second)?.notice?.kind)
+        assertNull(plan.lastFor(replacement))
+        assertEquals(setOf(second.fileName), plan.due(generation))
+    }
+
     @Test fun summaryOnlyResumeWaitsForEveryMarkedSimAndPublishesOnce() {
         val plan = nextBoot()
         val generation = plan.boot()
