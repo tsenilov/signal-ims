@@ -138,6 +138,12 @@ internal fun ImsFailure.sameAttempt(other: ImsFailure) =
 internal fun ImsFailure.survivesClear(cutoff: Long, saved: List<ImsFailure>) =
     at > cutoff || saved.any { sameAttempt(it) }
 
+// A subscription list refresh can dispose the journal while the existing
+// listener still owns the same callback. Keep only unresolved event IDs in
+// process memory, keyed by the SIM's journal key. Access is on the UI thread.
+private data class PendingVoice(val at: Long, val order: Long)
+private val pendingVoice = mutableMapOf<String, PendingVoice>()
+
 internal class VoiceJournal(context: android.content.Context, val id: Identity) {
     private val prefs = context.applicationContext.getSharedPreferences("voice_history_v1", 0)
     private val key = id.fileName
@@ -161,9 +167,17 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
     })
         private set
     private var priorStatus: PastVoice? = null
-    // Event order is process-local. Equal wall times alone cannot identify
-    // two different callbacks from the same SIM.
-    private var statusOrder = 0L
+    // An unsequenced sample can only be refined within this journal instance.
+    private var statusEvent = pendingVoice[key]?.takeIf {
+        it.order > 0L && lastStatus == PastVoice(it.at, 0)
+    }
+    private var priorEvent: PendingVoice? = null
+
+    private fun setEvent(event: PendingVoice?) {
+        statusEvent = event
+        if (event != null && event.order > 0L) pendingVoice[key] = event
+        else pendingVoice.remove(key)
+    }
 
     // Wi-Fi can replace lastStatus before the next launch. Keep only the
     // LTE timestamp for this SIM, never use it to infer a current bearer.
@@ -206,10 +220,10 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
         }
         // Android may identify LTE or NR after reporting cellular IMS. Only
         // refine an unknown route once, preserving the original event time.
-        if (at == previous && (statusOrder != order || lastStatus?.mask != 0 ||
+        if (at == previous && (statusEvent != PendingVoice(at, order) || lastStatus?.mask != 0 ||
                 (mask != 1 && mask != 4))) return
         if (mask > 0 && mask and 1 != 0 && at > lastLteSuccess.observedBy(now)) lastLteSuccess = at
-        statusOrder = order
+        setEvent(if (mask == 0) PendingVoice(at, order) else null)
         lastStatus = PastVoice(at, mask)
         val edit = prefs.edit().putString(lastKey, "$at,$mask")
         if (lastLteSuccess.observedBy(now) > clearedAt.observedBy(now)) edit.putLong(successKey, lastLteSuccess)
@@ -231,7 +245,13 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
         }
     }
 
-    fun expireUndo() { priorFailures = emptyList(); priorStatus = null; priorSuccess = 0L; priorCleared = null }
+    fun expireUndo() {
+        priorFailures = emptyList()
+        priorStatus = null
+        priorEvent = null
+        priorSuccess = 0L
+        priorCleared = null
+    }
 
     fun append(change: Transition) {
         entries = entries.prepend(change)
@@ -245,6 +265,7 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
         val edit = prefs.edit().putLong(clearedKey, clearedAt)
         if (lastStatus == null) priorStatus?.takeIf { it.at in 1L..now }?.let {
             lastStatus = it
+            setEvent(priorEvent)
             edit.putString(lastKey, "${it.at},${it.mask}")
         }
         lastLteSuccess = maxOf(lastLteSuccess.observedBy(now), priorSuccess.observedBy(now))
@@ -263,7 +284,11 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
         val now = System.currentTimeMillis()
         if (priorCleared == null) priorCleared = clearedAt.observedBy(now)
         entries = emptyList()
-        priorStatus = lastStatus?.takeIf { it.at in 1L..now } ?: priorStatus
+        lastStatus?.takeIf { it.at in 1L..now }?.let {
+            priorStatus = it
+            priorEvent = statusEvent
+        }
+        setEvent(null)
         lastStatus = null
         priorSuccess = maxOf(priorSuccess.observedBy(now), lastLteSuccess.observedBy(now))
         lastLteSuccess = 0L
