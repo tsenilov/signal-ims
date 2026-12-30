@@ -1,0 +1,6 @@
+<resources>
+    <string name="checked_seconds">Diperiksa %1$d dtk lalu</string>
+    <string name="diagnosis_history_empty">Tidak ada kesalahan tercatat</string>
+    <string name="history_unavailable">Riwayat tidak dapat dibaca</string>
+    <string name="history_previous">Terakhir dibaca pukul %1$s</string>
+</resources>

@@ -242,7 +242,8 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
         expireUndo()
         persist(edit)
     }
-    private fun persist(edit: android.content.SharedPreferences.Editor = prefs.edit()) {
+    private fun persist(editor: android.content.SharedPreferences.Editor? = null) {
+        val edit = editor ?: prefs.edit()
         edit.putString(key, entries.joinToString("\n") { it.encode() })
             .putString(failureKey, failures.joinToString("\n") { it.encode() }).apply()
     }
@@ -397,7 +398,7 @@ internal fun HistoryPage(journal: VoiceJournal, sim: String, diagnose: (() -> Un
             removed = null
         }
     }
-    val locale = context.resources.configuration.locales[0]
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val skeleton = if (android.text.format.DateFormat.is24HourFormat(context)) "Hms" else "hms"
     val clock = remember(locale, skeleton) {
         java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton), locale)

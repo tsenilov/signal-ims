@@ -1,0 +1,6 @@
+<resources>
+    <string name="checked_seconds">%1$d সেকেন্ড আগে পরীক্ষা করা হয়েছে</string>
+    <string name="diagnosis_history_empty">কোনও ত্রুটি রেকর্ড করা হয়নি</string>
+    <string name="history_unavailable">ইতিহাস পড়া যায়নি</string>
+    <string name="history_previous">শেষবার পড়া হয়েছে %1$s-এ</string>
+</resources>

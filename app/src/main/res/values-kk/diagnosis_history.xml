@@ -1,0 +1,6 @@
+<resources>
+    <string name="checked_seconds">%1$d с бұрын тексерілді</string>
+    <string name="diagnosis_history_empty">Қателер тіркелмеген</string>
+    <string name="history_unavailable">Тарихты оқу мүмкін болмады</string>
+    <string name="history_previous">Соңғы рет оқылған уақыт — %1$s</string>
+</resources>

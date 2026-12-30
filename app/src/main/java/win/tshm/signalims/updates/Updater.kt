@@ -26,6 +26,9 @@ import win.tshm.signalims.control.radioLock
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
+// Only choose a default. A user selection always wins, including after an update.
+internal fun defaultAutoDownload(installer: String?) = installer != "family.pixel"
+
 private const val SESSION_KEY = "win.tshm.signalims.INSTALL_SESSION"
 private const val NOTICE = 406
 private const val CHANNEL = "app_updates"
@@ -99,9 +102,19 @@ internal object Updater {
         val failure = CheckResult.entries.firstOrNull { it.name == prefs.getString("failure", null) }
         // Until PackageInstaller has been queried, a saved id blocks a
         // second install. It is not by itself permission to cancel anything.
+        val automatic = if (prefs.contains("auto")) prefs.getBoolean("auto", true) else {
+            val installer = try {
+                app.packageManager.getInstallSourceInfo(app.packageName).installingPackageName
+            } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            }
+            defaultAutoDownload(installer)
+        }
         val savedId = prefs.getInt("session", -1).takeIf { it >= 0 }
         data.value = UpdateState(session = savedId, attempted = prefs.getLong("attempted", 0), failure = failure,
-            message = failure?.let { explanation(it) }, automatic = prefs.getBoolean("auto",true),
+            message = failure?.let { explanation(it) }, automatic = automatic,
             hours = intervalHours(prefs.getLong("hours", 6L)),
             ready = release, last = prefs.getLong("githubLast",0))
         initialized = true

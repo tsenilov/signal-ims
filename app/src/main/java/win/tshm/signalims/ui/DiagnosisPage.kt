@@ -143,7 +143,7 @@ internal suspend fun CoroutineScope.readDiagnosis(
             val pending = early.isCompleted && first != null
             show(first, pending)
             delivered = true
-            if (pending && first != null) {
+            if (pending) {
                 val complete = worker.await()
                 ensureActive()
                 if (diagnosisOnTime(start, now()) && complete != null && complete.issue == null &&
@@ -168,6 +168,8 @@ internal class DiagnosisNavigation {
     var visible by mutableStateOf(false)
         private set
     private var requested: Identity? = null
+    private val codes = mutableMapOf<Identity, MutableState<Boolean>>()
+    fun codesFor(id: Identity) = codes.getOrPut(id) { mutableStateOf(false) }
     private val missed = mutableStateMapOf<Identity, MissedRead>()
     fun failure(id: Identity) = missed[id]
     fun recovered(id: Identity) { missed.remove(id) }
@@ -180,6 +182,7 @@ internal class DiagnosisNavigation {
             maxOf(previous?.order ?: 0L, current?.order ?: 0L, row?.voiceOrder ?: 0L, order))
     }
     fun open(id: Identity?) {
+        if (id == null) codes.clear()
         requested = id
         visible = id != null
     }
@@ -307,6 +310,7 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
     }
     DiagnosisScreen(name, loading, enriched, back, nr, isYandex, id.subId, sim, cooldown,
         historyPending = historyOrder != null && historyOrder == enriched?.order,
+        codes = navigation.codesFor(id),
         cacheOnly = !checkOnOpen && attempt == 0,
         failure = failure.takeIf { enriched == null || enriched.issue == DiagnosticIssue.NO_RESPONSE }) { attempt++ }
 }
@@ -315,7 +319,9 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
 internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
                              back: () -> Unit, nr: NrPolicy = NrPolicy.Unknown, isYandex: Boolean = false,
                              subId: Int = -1, sim: SimSummary? = null, cooldown: Boolean = false, cacheOnly: Boolean = false,
-                             failure: MissedRead? = null, historyPending: Boolean = false, refresh: () -> Unit) {
+                             failure: MissedRead? = null, historyPending: Boolean = false,
+                             codes: MutableState<Boolean> = remember(subId) { mutableStateOf(false) },
+                             refresh: () -> Unit) {
     val again = localized(R.string.diagnosis_refresh, "Проверить заново")
     val checking = localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
     val lineName = listOfNotNull(name, sim?.location).joinToString(" · ")
@@ -346,18 +352,28 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
                 }
             }
         }
-        if (result != null) DiagnosisResults(lineName, result, nr, loading, isYandex, subId, sim, historyPending)
+        if (result != null) DiagnosisResults(lineName, result, nr, loading, isYandex, subId, sim, historyPending, codes)
         else if (!loading && failure == null) Text(stringResource(if (cacheOnly) R.string.no_fresh_result
             else R.string.device_android_could_not_query_ims_refresh))
     }
 }
 
+// A newer voice event can borrow settings, never a prior network cause or retry.
+internal fun Diagnosis.hasPreviousHistory(now: Long): Boolean {
+    val stamp = network.historyAt ?: return false
+    return stamp !in at..now || now - stamp > FRESH_MS
+}
+
 @Composable
-private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, loading: Boolean, isYandex: Boolean, subId: Int, sim: SimSummary?, historyPending: Boolean) {
+private fun DiagnosisResults(name: String, source: Diagnosis, nr: NrPolicy, loading: Boolean, isYandex: Boolean,
+                             subId: Int, sim: SimSummary?, historyPending: Boolean, codes: MutableState<Boolean>) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val unknown = localized(R.string.editor_unknown, "Нет данных")
-    val now = checkClock(report.at, report.settingsAt, report.network.historyAt)
+    val now = checkClock(source.at, source.settingsAt, source.network.historyAt)
+    val previousHistory = source.hasPreviousHistory(now)
+    val report = if (!previousHistory) source else source.copy(network = NetworkFindings(
+        historyAt = source.network.historyAt, historyUnavailable = source.network.historyUnavailable))
     val voiceAge = readingAge(now - report.at, report.previousOnly)
     val settingsAge = readingAge(now - report.settingsAt, report.previousOnly)
     val historical = voiceAge != ReadingAge.CURRENT
@@ -382,7 +398,7 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (historical || loading) Text(previous, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 style = t.labelLarge)
-            CheckTime(report.at, name, now)
+            CheckTime(report.at, name, now, precise = true)
             Text(active.ifEmpty { status }, Modifier.testTag("diagnosisVoice").semantics {
                 heading()
                 liveRegion = LiveRegionMode.Polite
@@ -390,8 +406,9 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
             if (registered == true) Text(if (active.isEmpty())
                 localized(R.string.voice_unconfirmed, "Голос не подтверждён") else status, style = t.bodyMedium)
             if (restricted) Text(androidx.compose.ui.res.stringResource(R.string.yandex_note), style = t.bodyMedium)
-            if (!historyPending && report.canContactCarrier() && (current || report.network.any))
-                NetworkReasons(report.network, historical, now, detailsOnly = restricted)
+            if (!historyPending && !previousHistory && !report.network.historyUnavailable &&
+                report.canContactCarrier() && (current || report.network.any))
+                NetworkReasons(report.network, historical, now, detailsOnly = restricted, codes = codes)
             val readIssue = report.issue != null && report.issue != DiagnosticIssue.OFFLINE &&
                 report.issue != DiagnosticIssue.NO_RESPONSE
             if (readIssue && !historical || current && !restricted)
@@ -427,10 +444,23 @@ private fun DiagnosisResults(name: String, report: Diagnosis, nr: NrPolicy, load
             else CarrierDirectory(requireNotNull(sim), details = true)
         }
     }
-    if (historyPending || report.network.historyAt != null) {
+    val historyAt = report.network.historyAt
+    if (historyPending || report.network.historyUnavailable || historyAt != null) {
         val label = stringResource(R.string.diagnosis_network_history)
-        val stamp = if (historyPending) "…" else sampleTime(requireNotNull(report.network.historyAt))
-        Text("$label · $stamp", Modifier.padding(horizontal = 12.dp).testTag("diagnosisHistory"),
+        val stamp = historyAt?.takeIf { it in 1L..now }?.let { sampleTime(it) }
+        val state = when {
+            historyPending -> "…"
+            report.network.historyUnavailable -> listOfNotNull(stringResource(R.string.history_unavailable),
+                stamp?.let { stringResource(R.string.history_previous, it) }).joinToString(" · ")
+            stamp == null -> stale
+            historical || previousHistory ->
+                stringResource(R.string.history_previous, stamp)
+            !report.network.any && report.network.failures.isEmpty() ->
+                stringResource(R.string.diagnosis_history_empty) + " · " + stamp
+            else -> stamp
+        }
+        Text("$label · $state", Modifier.padding(horizontal = 12.dp).testTag("diagnosisHistory")
+            .semantics { liveRegion = LiveRegionMode.Polite },
             style = t.labelMedium, color = c.onSurfaceVariant)
     }
     if (isYandex) directory()
@@ -532,7 +562,7 @@ private fun SupportButton(report: Diagnosis, loading: Boolean) {
 
 // Keep the current registration separate from failures retained in Android’s history.
 @Composable
-private fun NetworkReasons(findings: NetworkFindings, historical: Boolean, now: Long, detailsOnly: Boolean) {
+private fun NetworkReasons(findings: NetworkFindings, historical: Boolean, now: Long, detailsOnly: Boolean, codes: MutableState<Boolean>) {
     val t = MaterialTheme.typography
     if (!findings.any && (detailsOnly || findings.recentLteFailures(now).isNotEmpty())) return
     if (!findings.any) {
@@ -541,7 +571,7 @@ private fun NetworkReasons(findings: NetworkFindings, historical: Boolean, now: 
     }
     val oldLte = staleFinding(findings.lteAt) || isOldFinding(findings.lteAt, now)
     val oldWifi = staleFinding(findings.wifiAt) || isOldFinding(findings.wifiAt, now)
-    var expanded by remember(findings) { mutableStateOf(false) }
+    var expanded by codes
     if (!detailsOnly || expanded) NetworkExplanation(findings, historical, oldLte, oldWifi)
     TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("networkCodes")) {
         Icon(if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null)

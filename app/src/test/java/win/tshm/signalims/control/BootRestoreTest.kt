@@ -44,16 +44,16 @@ internal class BootRestoreTest {
         assertTrue(messages.isEmpty())
     }
 
-    @Test fun startupWaitsThenSeparatesAnUnloadedSimAndNeverReplaysTheMarkedOne() {
+    @Test fun startupSeparatesAnUnloadedSimImmediatelyAndNeverReplaysTheMarkedOne() {
         val app = RuntimeEnvironment.getApplication()
         val plan = BootPlan(app)
         lines.forEach { plan.set(it, true) }
         val generation = plan.boot() + 1
         val due = plan.due(generation)
-        assertNull(bootBatch(due, lines, false) { it == first })
-        assertNull(bootBatch(due, listOf(first), false) { true })
+        assertEquals(listOf(first), bootBatch(due, lines) { it == first }.ready)
+        assertEquals(listOf(first), bootBatch(due, listOf(first)) { true }.ready)
         assertEquals(due, plan.due(generation))
-        val batch = requireNotNull(bootBatch(due, lines + first, true) { it == first })
+        val batch = bootBatch(due, lines + first) { it == first }
         assertEquals(listOf(first), batch.ready)
         assertEquals(mapOf(second to Notice(NoticeKind.LOADING)), batch.waiting)
         assertTrue(batch.missing.isEmpty())
@@ -65,12 +65,83 @@ internal class BootRestoreTest {
         assertEquals(NoticeKind.LOADING, reloaded.lastFor(second)?.notice?.kind)
         assertEquals(NoticeKind.UNVERIFIED, reloaded.lastFor(first)?.notice?.kind)
         val remaining = reloaded.due(generation)
-        val again = requireNotNull(bootBatch(remaining, lines, true) { true })
+        val again = bootBatch(remaining, lines) { true }
         assertEquals(listOf(second), again.ready)
-        val missing = requireNotNull(bootBatch(remaining, listOf(first), true) { true })
+        val missing = bootBatch(remaining, listOf(first)) { true }
         assertTrue(missing.ready.isEmpty())
         assertEquals(setOf(second.fileName), missing.missing)
         assertEquals(due, reloaded.due(generation + 1))
+    }
+
+    private fun nextBoot(): BootPlan {
+        val app = RuntimeEnvironment.getApplication()
+        val plan = BootPlan(app)
+        lines.forEach { plan.set(it, true) }
+        android.provider.Settings.Global.putInt(app.contentResolver, android.provider.Settings.Global.BOOT_COUNT,
+            plan.boot() + 1)
+        return plan
+    }
+
+    @Test fun lateEsimSharesRetryLimitAndEarlierResultSurvivesProcessRestart() {
+        val plan = nextBoot()
+        val generation = plan.boot()
+        plan.mark(first, generation)
+        val restored = outcome.notice(live)
+        plan.finish(generation, mapOf(first to restored), emptySet(), retry = true) { ReadbackLine.CURRENT }
+        val fresh = BootPlan(RuntimeEnvironment.getApplication())
+        assertNull(fresh.lastResult())
+        assertEquals(restored, fresh.lastFor(first)?.notice)
+        val remaining = fresh.due(generation)
+        assertTrue(retryBoot(4, remaining))
+        assertFalse(retryBoot(5, remaining))
+        assertEquals(listOf(second), bootBatch(remaining, lines) { true }.ready)
+        fresh.mark(second, generation)
+        assertFalse(retryBoot(1, fresh.due(generation)))
+        fresh.finish(generation, mapOf(second to restored), emptySet(), lines) { ReadbackLine.CURRENT }
+        assertEquals(listOf(1, 2).map { restored.copy(slot = it).render() }, fresh.lastResult()?.lines())
+    }
+
+    @Test fun finalTransportFailureDoesNotReplaceAbsentOrLoadingSim() {
+        for (reason in listOf(NoticeKind.NEED_WIFI, NoticeKind.NEED_DEBUG, NoticeKind.NO_ADB)) {
+            val plan = nextBoot()
+            val active = listOf(first)
+            val batch = bootBatch(plan.due(plan.boot()), active) { true }
+            plan.finish(plan.boot(), batch.failures(reason), batch.missing, active) { ReadbackLine.CURRENT }
+            assertEquals(reason, plan.lastFor(first)?.notice?.kind)
+            assertEquals(NoticeKind.MISSING_SIM, plan.lastFor(second)?.notice?.kind)
+            assertEquals(2, plan.lastResult()?.lines()?.size)
+            val mixed = bootBatch(plan.due(plan.boot()), lines) { it == first }
+            assertEquals(NoticeKind.LOADING, mixed.failures(reason)[second]?.kind)
+        }
+    }
+
+    @Test fun disabledDuringDiscoveryOrDifferentBootCannotPublish() {
+        val plan = nextBoot()
+        val generation = plan.boot()
+        val due = plan.due(generation)
+        plan.finish(generation - 1, emptyMap(), due, lines) { ReadbackLine.CURRENT }
+        assertNull(plan.lastResult())
+        lines.forEach { plan.set(it, false) }
+        plan.finish(generation, emptyMap(), due, lines) { ReadbackLine.CURRENT }
+        assertNull(plan.lastResult())
+        lines.forEach { assertNull(plan.lastFor(it)) }
+    }
+
+    @Test fun bothSystemProfilesAreRecordedSilently() {
+        val plan = nextBoot()
+        val notices = plan.confirmSystemProfiles(plan.boot(), lines) { true }
+        assertFalse(notices.needsBootNotification())
+        plan.finish(plan.boot(), emptyMap(), emptySet(), lines) { ReadbackLine.CURRENT }
+        assertEquals(notices.map { it.render() }, plan.lastResult()?.lines())
+        assertTrue(plan.due(plan.boot()).isEmpty())
+    }
+
+    @Test fun revokedPermissionStopsCallCheckAndSubscriptionReads() {
+        val app = RuntimeEnvironment.getApplication()
+        org.robolectric.Shadows.shadowOf(app).denyPermissions(android.Manifest.permission.READ_PHONE_STATE)
+        assertEquals(NoticeKind.NO_PERMISSION, assertThrows(ControlError::class.java) { app.idle() }.kind)
+        assertEquals(NoticeKind.NO_PERMISSION, assertThrows(ControlError::class.java) { app.activeLines() }.kind)
+        assertNull(app.appliedConfig(first.subId))
     }
 
     @Test fun systemRestoredLineSurvivesItsPeersWifiFailureInEitherOrder() {
@@ -245,12 +316,11 @@ internal class BootRestoreTest {
         for (other in listOf(first.copy(subId = 99), first.copy(slot = 2))) {
             val active = lines + other
             assertEquals(ReadbackLine.CHANGED, first.readbackLine(active, true))
-            assertNull(bootBatch(due, active, false) { true })
-            val batch = requireNotNull(bootBatch(due, active, true) { true })
+            val batch = bootBatch(due, active) { true }
             assertEquals(setOf(first.fileName), batch.missing)
             assertEquals(listOf(second), batch.ready)
         }
-        val batch = requireNotNull(bootBatch(due, lines, true) { if (it == first) error("no config") else true })
+        val batch = bootBatch(due, lines) { if (it == first) error("no config") else true }
         assertEquals(setOf(first), batch.waiting.keys)
         assertEquals(listOf(second), batch.ready)
     }

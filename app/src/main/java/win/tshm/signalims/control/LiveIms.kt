@@ -429,11 +429,17 @@ internal fun Identity.stillActive(lines: () -> List<Identity>): Boolean = try {
 }
 
 internal fun Context.voiceReading(id: Identity, event: LiveIms): OfflineReading? {
+    if (checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) !=
+        android.content.pm.PackageManager.PERMISSION_GRANTED) return null
     if (event.identity != id || !id.stillActive { activeLines() }) return null
     if (event.bearer != Bearer.CELL || event.registered != true || event.voice != true)
         return OfflineReading(id, event.snapshot(0), event.observedAt, event.order, event.elapsed)
     val phone = getSystemService(TelephonyManager::class.java)?.createForSubscriptionId(id.subId)
-    val network = try { phone?.voiceNetworkType ?: 0 } catch (_: RuntimeException) { 0 }
+    val network = try {
+        phone?.voiceNetworkType ?: 0
+    } catch (_: SecurityException) {
+        return null // Permission can be revoked between the check and the Binder call.
+    } catch (_: RuntimeException) { 0 }
     return OfflineReading(id, event.snapshot(network), event.observedAt, event.order, event.elapsed)
 }
 

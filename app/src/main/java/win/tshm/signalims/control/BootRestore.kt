@@ -125,7 +125,8 @@ internal class BootPlan(private val app: Context) {
     }
 
     fun finish(generation: Int, messages: Map<Identity, Notice>, missing: Set<String>,
-               status: (Identity) -> ReadbackLine) {
+               active: List<Identity> = emptyList(), retry: Boolean = false,
+               unavailable: Notice? = null, status: (Identity) -> ReadbackLine) {
         if (boot() != generation) return
         val outstanding = due(generation)
         val editor = prefs.edit()
@@ -135,40 +136,30 @@ internal class BootPlan(private val app: Context) {
             editor.remember(id.fileName, result)
             result.copy(slot = id.slot + 1)
         }.toMutableList()
+        if (boot() != generation) return
+        // Commit confirmed results before WorkManager can start another attempt.
+        // Only the last pass publishes the combined notification.
+        if (retry) {
+            check(editor.commit())
+            return
+        }
         val absent = missing.intersect(outstanding)
         if (absent.isNotEmpty()) {
-            val notice = Notice(NoticeKind.MISSING_SIM)
+            val notice = unavailable ?: Notice(if (members().size == 1) NoticeKind.NO_SIM else NoticeKind.MISSING_SIM)
             absent.forEach { editor.remember(it, notice) }
             results += notice
         }
-        if (results.isNotEmpty()) publish(editor, results, emptySet())
-    }
-
-    fun report(vararg notices: Notice, affected: Set<String> = due(boot())) {
-        val editor = prefs.edit()
-        notices.singleOrNull()?.takeIf { it.slot == null }?.let { notice ->
-            affected.forEach { editor.remember(it, notice) }
+        // Only reuse a journal from this boot for the same active subscription.
+        // A manual enrollment clears the marker even if the profile is identical.
+        for (id in active.unambiguousLines()) {
+            if (id in messages || !enabled(id)) continue
+            if (ownsAttempt(id, generation) || prefs.getInt("system_" + id.fileName, -1) == generation)
+                lastFor(id)?.notice?.let { results += it.copy(slot = id.slot + 1) }
         }
-        publish(editor, notices.toList(), affected)
-    }
-
-    private fun publish(editor: SharedPreferences.Editor, notices: List<Notice>, affected: Set<String>) {
-        // Limit a shared failure to the SIMs that still need work. Include
-        // successes that Android supplied on an earlier retry of this boot.
-        val current = bootRead { app.activeLines() }.orEmpty().unambiguousLines()
-        val scope = current.filter { it.fileName in affected }
-        val lines = if (notices.size == 1 && notices.first().slot == null && scope.size == affected.size &&
-            scope.isNotEmpty() && members().size > 1) scope.map { notices.first().copy(slot = it.slot + 1) }
-            else notices
-        val previous = current.filter { enabled(it) && prefs.getInt("system_" + it.fileName, -1) == boot() &&
-            lines.none { report -> report.slot == it.slot + 1 } }
-        val summary = (lines + previous.map { Notice(NoticeKind.SYSTEM_RESTORED, it.slot + 1) })
-            .sortedBy { it.slot ?: Int.MAX_VALUE }
-        // Publish both journals and their summary in one edit. Cancellation
-        // during validation must leave every pre-IPC marker intact.
-        editor.putString("result", summary.joinToString("\n") { it.encode() }).putInt("resultBoot", boot()).apply()
-        // A notification service failure must not replace the saved outcome
-        // with a connection error, or schedule another recovery attempt.
+        if (results.isEmpty() || boot() != generation) return
+        val summary = results.sortedBy { it.slot ?: Int.MAX_VALUE }
+        check(editor.putString("result", summary.joinToString("\n") { it.encode() })
+            .putInt("resultBoot", generation).commit())
         if (!summary.needsBootNotification()) return
         try { notifyResult(summary.joinToString("\n") { it.render() }) }
         catch (e: CancellationException) { throw e }
@@ -231,17 +222,19 @@ internal data class BootBatch(
     val missing: Set<String>,
 )
 
-// Give all selected SIMs the same startup window. Once it expires, an
-// unavailable carrier profile cannot veto another SIM's only write attempt.
-internal fun bootBatch(due: Set<String>, active: List<Identity>, finalAttempt: Boolean,
-                       loaded: (Identity) -> Boolean): BootBatch? {
+// A slow or absent SIM remains due without blocking its ready peer.
+internal fun bootBatch(due: Set<String>, active: List<Identity>,
+                       loaded: (Identity) -> Boolean): BootBatch {
     val eligible = active.unambiguousLines().filter { it.fileName in due }
     val missing = due - eligible.map { it.fileName }.toSet()
-    if (!finalAttempt && missing.isNotEmpty()) return null
     val (ready, waiting) = eligible.partition { bootRead { loaded(it) } == true }
-    if (!finalAttempt && waiting.isNotEmpty()) return null
     return BootBatch(ready, waiting.associateWith { Notice(NoticeKind.LOADING) }, missing)
 }
+
+internal fun BootBatch.failures(reason: NoticeKind) =
+    waiting + ready.associateWith { Notice(reason) }
+
+internal fun retryBoot(attempt: Int, remaining: Set<String>) = remaining.isNotEmpty() && attempt < 5
 
 internal typealias BootReader = (Identity) -> Snapshot?
 
@@ -321,16 +314,10 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
     private val app = applicationContext
     private val plan = BootPlan(app)
 
-    private fun batch(due: Set<String>, active: List<Identity>) =
-        bootBatch(due, active, finalAttempt = runAttemptCount >= 5) { id ->
-            app.appliedConfig(id.subId, CarrierConfigManager.KEY_CARRIER_VOLTE_AVAILABLE_BOOL) != null
-        }
+    private fun loaded(id: Identity) =
+        app.appliedConfig(id.subId, CarrierConfigManager.KEY_CARRIER_VOLTE_AVAILABLE_BOOL) != null
 
-    private fun waitOrReport(reason: Notice): Result {
-        if (runAttemptCount < 5) return Result.retry()
-        plan.report(reason)
-        return Result.failure()
-    }
+    private fun batch(due: Set<String>, active: List<Identity>) = bootBatch(due, active, ::loaded)
 
     // A persisted overlay can already have been reloaded by Android. Confirm it without ADB.
     @Suppress("DEPRECATION")
@@ -340,24 +327,32 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
         val plan = profile.applied ?: return false
         if (profile.pending || !plan.persistent) return false
         val service = app.getSystemService(CarrierConfigManager::class.java) ?: return false
-        val config = service.getConfigForSubId(id.subId) ?: return false
+        val config = try {
+            service.getConfigForSubId(id.subId) ?: return false
+        } catch (_: SecurityException) { return false }
         return CarrierConfigManager.isConfigForIdentifiedCarrier(config) &&
             config.getString(STAMP) == profile.token && plan.values().all { (k, v) -> config.carrierValue(k) == v }
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val generation = inputData.getInt("boot", -1)
-        if (generation < 0 || generation != plan.boot() || plan.due(generation).isEmpty()) {
+        if (generation < 0 || generation != plan.boot()) {
             return@withContext Result.success()
         }
-        if (app.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-            plan.report(Notice(NoticeKind.NO_PERMISSION))
-            return@withContext Result.failure()
+        // WorkManager may resume after the final pre-IPC marker but before the
+        // response was journalled. Publish the uncertain outcome without ADB.
+        if (plan.due(generation).isEmpty()) {
+            radioLock.withLock {
+                if (plan.lastResult() == null) {
+                    val active = bootRead { app.activeLines() }.orEmpty()
+                    plan.finish(generation, emptyMap(), emptySet(), active) { ReadbackLine.CHANGED }
+                }
+            }
+            return@withContext Result.success()
         }
         val attempted = mutableSetOf<String>()
         val verified = linkedMapOf<Identity, BootRecovery.Outcome>()
         val messages = linkedMapOf<Identity, Notice>()
-        var missing = emptySet<String>()
         var firstPass: Map<Identity, BootRecovery.Outcome>? = null
         fun status(id: Identity, outcome: BootRecovery.Outcome?): ReadbackLine {
             val eligible = if (id.fileName in attempted) plan.ownsAttempt(id, generation)
@@ -371,67 +366,84 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             return if (unchanged) line else ReadbackLine.CHANGED
         }
 
-        fun finish() = plan.finish(generation, messages, missing) { status(it, verified[it]) }
+        // Called under radioLock, including after a timeout or transport failure.
+        // Re-read assignments and system overlays after discovery and modem waits.
+        fun complete(reason: NoticeKind = NoticeKind.LOADING): Result {
+            if (plan.boot() != generation) return Result.success()
+            var denied = reason == NoticeKind.NO_PERMISSION
+            val active = try { app.activeLines() }
+                catch (e: CancellationException) { throw e }
+                catch (e: ControlError) {
+                    denied = denied || e.kind == NoticeKind.NO_PERMISSION
+                    null
+                } catch (_: RuntimeException) { null }
+            if (active != null) plan.confirmSystemProfiles(generation, active, ::alreadyRestored)
+            val remaining = plan.due(generation)
+            denied = denied || !app.hasPhonePermission()
+            val retry = !denied && retryBoot(runAttemptCount, remaining)
+            val outstanding = if (retry || remaining.isEmpty() || active == null) null else batch(remaining, active)
+            if (outstanding != null && !denied) messages.putAll(outstanding.failures(reason))
+            val unavailable = when {
+                denied -> Notice(NoticeKind.NO_PERMISSION)
+                active == null -> Notice(NoticeKind.LOADING)
+                else -> null
+            }
+            plan.finish(generation, messages, if (denied) remaining else outstanding?.missing ?: remaining,
+                active.orEmpty().filter { it.fileName !in attempted }, retry, unavailable) {
+                status(it, verified[it])
+            }
+            return when {
+                retry -> Result.retry()
+                remaining.isEmpty() -> Result.success()
+                else -> Result.failure()
+            }
+        }
+
+        suspend fun report(reason: NoticeKind) = radioLock.withLock { complete(reason) }
+
+        fun wifiAvailable(): Boolean {
+            val cm = app.getSystemService(ConnectivityManager::class.java) ?: return false
+            return cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }
+
+        fun ready(): BootBatch? {
+            if (plan.boot() != generation || plan.due(generation).isEmpty()) return null
+            val active = bootRead { app.activeLines() } ?: return null
+            plan.confirmSystemProfiles(generation, active, ::alreadyRestored)
+            return batch(plan.due(generation), active).takeIf { it.ready.isNotEmpty() }
+        }
 
         try {
             val startup = radioLock.withLock {
-                val wanted = plan.due(generation)
-                if (wanted.isEmpty()) return@withLock Result.success()
-                val active = bootRead { app.activeLines() } ?: return@withLock waitOrReport(Notice(NoticeKind.LOADING))
-                val restored = plan.confirmSystemProfiles(generation, active, ::alreadyRestored)
-                val due = plan.due(generation)
-                if (due.isEmpty()) {
-                    plan.report(*restored.toTypedArray(), affected = emptySet())
-                    return@withLock Result.success()
-                }
-                // Skip mDNS during the startup window. Recompute the batch after
-                // discovery because subscriptions and user choices can change.
-                val initial = batch(due, active) ?: return@withLock Result.retry()
-                if (initial.ready.isEmpty()) {
-                    if (initial.waiting.isEmpty()) return@withLock waitOrReport(Notice(NoticeKind.NO_SIM))
-                    messages.putAll(initial.waiting)
-                    missing = initial.missing
-                    finish()
-                    return@withLock Result.failure()
-                }
-                if (!app.idle()) return@withLock waitOrReport(Notice(NoticeKind.IN_CALL))
+                if (ready() == null) return@withLock complete()
+                if (!app.idle()) return@withLock complete(NoticeKind.IN_CALL)
                 null
             }
             if (startup != null) return@withContext startup
-            val cm = app.getSystemService(ConnectivityManager::class.java)
-            val wifi = cm?.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-            if (!wifi) return@withContext waitOrReport(Notice(NoticeKind.NEED_WIFI))
+            if (!wifiAvailable()) return@withContext report(NoticeKind.NEED_WIFI)
             val port = withTimeoutOrNull(14000) {
                 LocalDiscovery(app).observe(includePairing = false).connectionPort()
-            } ?: return@withContext waitOrReport(Notice(NoticeKind.NEED_DEBUG))
+            } ?: return@withContext report(if (wifiAvailable()) NoticeKind.NEED_DEBUG else NoticeKind.NEED_WIFI)
+            var blocked = NoticeKind.LOADING
             val early = radioLock.withLock {
-                // An in-flight package replacement can terminate this process.
-                // Retry before marking or writing any SIM.
-                if (win.tshm.signalims.updates.Updater.pendingInstall(app))
-                    return@withLock waitOrReport(Notice(NoticeKind.LOADING))
-                val due = plan.due(generation)
-                if (due.isEmpty()) return@withLock Result.success()
-                if (!app.idle()) return@withLock waitOrReport(Notice(NoticeKind.IN_CALL))
-                val active = bootRead { app.activeLines() } ?: return@withLock waitOrReport(Notice(NoticeKind.LOADING))
-                val batch = batch(due, active) ?: return@withLock Result.retry()
-                if (batch.ready.isEmpty() && batch.waiting.isEmpty())
-                    return@withLock waitOrReport(Notice(NoticeKind.NO_SIM))
-                missing = batch.missing
-                messages.putAll(batch.waiting)
-                if (batch.ready.isEmpty()) return@withLock null
+                if (win.tshm.signalims.updates.Updater.pendingInstall(app)) return@withLock complete()
+                val batch = ready() ?: return@withLock complete()
+                if (!app.idle()) return@withLock complete(NoticeKind.IN_CALL)
+                if (!wifiAvailable()) return@withLock complete(NoticeKind.NEED_WIFI)
                 val worker = currentCoroutineContext()
                 withBootSession<Kadb>({ body -> withDevice(app, port, body) }) { adb ->
                     for (id in batch.ready) {
                         worker.ensureActive()
                         // Opening ADB or restarting IMS on the previous line can
                         // take seconds. Never use a stale or ambiguous slot.
-                        if (status(id, null) != ReadbackLine.CURRENT) {
-                            missing = missing + id.fileName
-                            continue
-                        }
-                        attempted.add(id.fileName)
+                        if (generation != plan.boot() || status(id, null) != ReadbackLine.CURRENT) continue
+                        if (!app.idle()) { blocked = NoticeKind.IN_CALL; break }
+                        if (!wifiAvailable()) { blocked = NoticeKind.NEED_WIFI; break }
+                        if (!loaded(id)) continue
+                        if (plan.confirmSystemProfiles(generation, listOf(id), ::alreadyRestored).isNotEmpty()) continue
                         // Record the attempt before IPC. A lost response must not trigger another write.
                         plan.mark(id, generation)
+                        attempted.add(id.fileName)
                         try {
                             val device = Device(app, adb, id)
                             val recovery = BootRecovery(ProfileDevice(app, adb, id), ProfileFile(app, id),
@@ -472,23 +484,22 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                     }
                 }
             }
-            radioLock.withLock { finish() }
-            if (attempted.isNotEmpty()) Result.success() else Result.failure()
+            report(blocked)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            if (attempted.isNotEmpty()) {
-                // mark() already persisted UNVERIFIED. Only replace it when the
-                // original line and its recovery records can still be established.
-                try {
-                    radioLock.withLock {
-                        verified.keys.forEach { messages.putIfAbsent(it, Notice(NoticeKind.INTERRUPTED)) }
-                        finish()
-                    }
-                } catch (e: CancellationException) { throw e }
-                  catch (_: Exception) { /* Keep the pre-IPC record. Never retry a write. */ }
-                Result.failure()
-            } else waitOrReport(Notice(NoticeKind.NO_ADB))
+        } catch (failure: Exception) {
+            verified.keys.forEach { messages.putIfAbsent(it, Notice(NoticeKind.INTERRUPTED)) }
+            val reason = when {
+                failure is ControlError && failure.kind == NoticeKind.NO_PERMISSION -> NoticeKind.NO_PERMISSION
+                bootRead { wifiAvailable() } == false -> NoticeKind.NEED_WIFI
+                else -> NoticeKind.NO_ADB
+            }
+            try { report(reason) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                // A failed journal commit must never re-enable a marked write.
+                if (retryBoot(runAttemptCount, plan.due(generation))) Result.retry() else Result.failure()
+            }
         }
     }
 }

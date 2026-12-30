@@ -9,8 +9,11 @@ import android.os.PersistableBundle
 import android.telephony.CarrierConfigManager
 import java.lang.reflect.InvocationTargetException
 
-// These requests never inspect UI. Leave accessibility services running and
-// avoid waiting for an accessibility connection that another tool may own.
+// SDK 36 declares an IntDef without flag=true. AOSP UiAutomationManager checks
+// these bits independently in suppressingAccessibilityServicesLocked() and
+// useAccessibility(). Both are needed to keep TalkBack running and avoid
+// connecting to accessibility while another automation client owns it.
+@Suppress("WrongConstant")
 internal const val PROFILE_AUTOMATION_FLAGS = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES or
     UiAutomation.FLAG_DONT_USE_ACCESSIBILITY
 
@@ -120,15 +123,17 @@ class ProfileInstrumentation : Instrumentation() {
         if (request == null || method == null || (request.plan.persistent && method.parameterCount != 3))
             return "UNSUPPORTED"
         val id = request.id
-        if (id !in app.activeLines() || !app.idle()) return "STALE"
+        if (id.readbackLine(app.activeLines(), true) != ReadbackLine.CURRENT || !app.idle()) return "STALE"
         val overlay = if (request.remove) null else request.plan.toBundle(request.record.token)
         val state = layers(automation, id.slot)
         @Suppress("DEPRECATION")
-        val current = manager.getConfigForSubId(id.subId) ?: return "STALE"
+        val current = try {
+            manager.getConfigForSubId(id.subId) ?: return "STALE"
+        } catch (_: SecurityException) { return "DENIED" }
         @Suppress("DEPRECATION")
         if (!CarrierConfigManager.isConfigForIdentifiedCarrier(current) ||
             !request.accepts(ProfileFile(app, id).load(), state, current::carrierValue) ||
-            id !in app.activeLines() || !app.idle()) return "STALE"
+            id.readbackLine(app.activeLines(), true) != ReadbackLine.CURRENT || !app.idle()) return "STALE"
         automation.adoptShellPermissionIdentity("android.permission.MODIFY_PHONE_STATE")
         try {
             if (!profileQueue.begin(request)) return "EXPIRED"

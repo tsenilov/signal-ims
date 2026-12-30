@@ -1,0 +1,6 @@
+<resources>
+    <string name="checked_seconds">%1$d سیکنڈ پہلے جانچ ہوئی</string>
+    <string name="diagnosis_history_empty">کوئی خرابی درج نہیں ہوئی</string>
+    <string name="history_unavailable">سابقہ ریکارڈ پڑھا نہیں جا سکا</string>
+    <string name="history_previous">آخری بار %1$s پر پڑھا گیا</string>
+</resources>

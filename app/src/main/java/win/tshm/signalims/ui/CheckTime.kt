@@ -66,11 +66,17 @@ internal fun checkClock(at: Long, settingsAt: Long? = null, historyAt: Long? = n
     return now
 }
 
+// Snapshot the seconds when the result opens. The existing clock wakes at minute boundaries.
+internal fun checkedSeconds(elapsed: Long): Long? =
+    (elapsed / 1000L).takeIf { elapsed in 5_000L until DateUtils.MINUTE_IN_MILLIS }
+
 @Composable
-internal fun CheckTime(at: Long, name: String? = null, now: Long = checkClock(at)) {
-    val age = remember(at, now, LocalConfiguration.current.locales) {
+internal fun CheckTime(at: Long, name: String? = null, now: Long = checkClock(at), precise: Boolean = false) {
+    val age = remember(at, now, precise, LocalConfiguration.current.locales) {
+        val seconds = checkedSeconds(now - at).takeIf { precise }
         when {
             now < at -> localized(R.string.no_fresh_result, "Нет свежих данных")
+            seconds != null -> localized(R.string.checked_seconds, "Проверено $seconds с назад", seconds)
             now - at < DateUtils.MINUTE_IN_MILLIS -> localized(R.string.diagnosis_just_now, "только что")
             else -> DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS,
                 DateUtils.FORMAT_ABBREV_RELATIVE).toString()

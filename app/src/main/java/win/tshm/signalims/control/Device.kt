@@ -2,6 +2,8 @@ package win.tshm.signalims.control
 
 import win.tshm.signalims.R
 import win.tshm.signalims.localized
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Context
 import android.telecom.TelecomManager
 import android.telephony.CarrierConfigManager
@@ -14,23 +16,30 @@ import kotlinx.coroutines.sync.Mutex
 internal val radioLock = Mutex()
 internal const val LOOPBACK = "127.0.0.1"
 
-internal fun Context.activeLines(): List<Identity> {
+internal fun Context.hasPhonePermission() =
+    checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+
+internal fun Context.activeLines(): List<Identity> = try {
+    if (!hasPhonePermission()) throw ControlError(NoticeKind.NO_PERMISSION)
     val subs = getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList
         ?: throw ControlError(localized(R.string.device_cannot_list_sims_check_phone_permission, "Не удалось получить список SIM. Проверьте разрешение «Телефон»."))
-    return subs.filter { it.simSlotIndex >= 0 && SubscriptionManager.isValidSubscriptionId(it.subscriptionId) }
+    subs.filter { it.simSlotIndex >= 0 && SubscriptionManager.isValidSubscriptionId(it.subscriptionId) }
         .map { Identity(it.subscriptionId, it.simSlotIndex, it.carrierId, it.isEmbedded) }
+} catch (_: SecurityException) {
+    throw ControlError(NoticeKind.NO_PERMISSION)
 }
 
 // Display, preflight and boot all use the same per-subscription API. Missing flags stay unknown.
 @Suppress("DEPRECATION")
 internal fun Context.appliedConfig(subId: Int, vararg keys: String): PersistableBundle? {
-    if (!SubscriptionManager.isValidSubscriptionId(subId)) return null
+    if (!hasPhonePermission() || !SubscriptionManager.isValidSubscriptionId(subId)) return null
     return try {
         val service = getSystemService(CarrierConfigManager::class.java) ?: return null
         val config = if (Build.VERSION.SDK_INT >= 34) service.getConfigForSubId(subId, *keys)
             else service.getConfigForSubId(subId)
         config?.takeIf { CarrierConfigManager.isConfigForIdentifiedCarrier(it) }
-    } catch (_: RuntimeException) { null }
+    } catch (_: SecurityException) { null }
+      catch (_: RuntimeException) { null }
 }
 
 internal enum class DiagnosticIssue { OFFLINE, BUSY, ACCESS, NO_RESPONSE, SWITCHES, PROFILE }
@@ -93,7 +102,12 @@ internal fun readVoicePolicy(includeExtension: Boolean, read: (Array<String>) ->
         profile.containsKey(lte) && profile.containsKey(wifi), extra, nrMode(profile.getIntArray(NR_MODES)))
 }
 
-internal fun Context.idle() = getSystemService(TelecomManager::class.java)?.isInCall == false
+internal fun Context.idle(): Boolean = try {
+    if (!hasPhonePermission()) throw ControlError(NoticeKind.NO_PERMISSION)
+    getSystemService(TelecomManager::class.java)?.isInCall == false
+} catch (_: SecurityException) {
+    throw ControlError(NoticeKind.NO_PERMISSION)
+}
 
 internal class Device(private val context: Context, private val adb: Kadb, private val id: Identity) : Radio {
     private fun command(update: String): String {
@@ -108,7 +122,7 @@ internal class Device(private val context: Context, private val adb: Kadb, priva
     private fun query(update: String = "") = Snapshot.parse(command(update))
 
     fun restartIms() {
-        if (id !in context.activeLines() || !context.idle())
+        if (id.readbackLine(context.activeLines(), true) != ReadbackLine.CURRENT || !context.idle())
             throw ControlError(localized(R.string.device_ims_restart_cancelled_check_your_sim, "Перезапуск IMS отменён. Проверьте SIM и завершите звонок."))
         val reply = command(" 1").lineSequence().map { it.trim() }.filter { it.startsWith("IMS_RESET ") }
         if (reply.singleOrNull() != "IMS_RESET OK")
@@ -126,7 +140,7 @@ internal class Device(private val context: Context, private val adb: Kadb, priva
     override fun read() = snapshot().settings ?: throw ControlError(localized(R.string.device_could_not_read_both_settings, "Не удалось прочитать обе настройки."))
 
     override fun write(expected: Settings, next: Settings) {
-        if (id !in context.activeLines()) throw ControlError(localized(R.string.device_sim_changed_changes_cancelled, "SIM изменилась. Запись отменена."))
+        if (id.readbackLine(context.activeLines(), true) != ReadbackLine.CURRENT) throw ControlError(localized(R.string.device_sim_changed_changes_cancelled, "SIM изменилась. Запись отменена."))
         if (!context.idle()) throw ControlError(localized(R.string.device_end_the_call_first, "Сначала завершите звонок."))
         val observed = query(" ${expected.bits} ${next.bits}").settings
         if (observed == expected) throw SettingIgnored(if (expected.volte != next.volte) "VoLTE" else "VoWiFi")

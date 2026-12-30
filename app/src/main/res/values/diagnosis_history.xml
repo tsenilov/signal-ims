@@ -1,0 +1,6 @@
+<resources>
+    <string name="checked_seconds">Checked %1$d s ago</string>
+    <string name="diagnosis_history_empty">No errors recorded</string>
+    <string name="history_unavailable">Could not read history</string>
+    <string name="history_previous">Last read at %1$s</string>
+</resources>

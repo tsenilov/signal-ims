@@ -92,7 +92,7 @@ internal fun LineState.voiceSnapshot() = Snapshot(volte, vowifi, registered, lte
 @Composable
 internal fun sampleTime(at: Long): String {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val locale = context.resources.configuration.locales[0]
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val skeleton = if (android.text.format.DateFormat.is24HourFormat(context)) "Hms" else "hms"
     val format = remember(locale, skeleton) {
         val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton)

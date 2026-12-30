@@ -1125,6 +1125,9 @@ class CarrierScreenTest {
                     assertTrue(hasText(R.string.no_voice_lte))
                     assertTrue(visibleCodes().any { "IWLAN_USER_UNKNOWN" in it && "Нет свежих данных" in it })
                     assertTrue(visibleCodes().any { "VOPS_NOT_SUPPORTED" in it && "Нет свежих данных" !in it })
+                    historyAt.value = requireNotNull(historyAt.value) - 100L
+                    settle()
+                    assertTrue(visibleCodes().any { "VOPS_NOT_SUPPORTED" in it })
                     click(checkNotNull(tag("networkCodes")))
                     assertTrue(visibleCodes().isEmpty())
                     yandexRegistered.value = true

@@ -1,0 +1,6 @@
+<resources>
+    <string name="checked_seconds">تم التحقق قبل %1$d ث</string>
+    <string name="diagnosis_history_empty">لم تُسجّل أي أخطاء</string>
+    <string name="history_unavailable">تعذّرت قراءة السجل</string>
+    <string name="history_previous">آخر قراءة في %1$s</string>
+</resources>

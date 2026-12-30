@@ -9,6 +9,12 @@ import java.nio.file.Files
 import javax.net.ssl.SSLException
 
 class UpdatePolicyTest {
+    @Test fun managedUpdatesAvoidRedundantBackgroundDownloads() {
+        assertFalse(defaultAutoDownload("family.pixel"))
+        assertTrue(defaultAutoDownload(null))
+        assertTrue(defaultAutoDownload("com.android.packageinstaller"))
+    }
+
     @Test fun manualReadDefersOnlyTheRemainingTime() {
         val hour = 3600000L
         val initial = UpdateState(last = hour, hours = 6)

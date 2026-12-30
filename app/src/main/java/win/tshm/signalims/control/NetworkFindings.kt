@@ -12,16 +12,18 @@ data class NetworkFindings(val noLteVoice: Boolean = false, val wifiUnknown: Boo
                            val failures: List<ImsFailure> = emptyList(),
                            val lastLteSuccess: Long? = null,
                            val retryLookupPending: Boolean = false,
-                           val historyAt: Long? = null) {
+                           val historyAt: Long? = null,
+                           val historyUnavailable: Boolean = false) {
     fun forCalls(enabled: Int) = NetworkFindings(noLteVoice && enabled and 1 != 0,
         wifiUnknown && enabled and 2 != 0, lteAt.takeIf { enabled and 1 != 0 },
         wifiAt.takeIf { enabled and 2 != 0 },
         lteSupported && enabled and 1 != 0, failures.filter { enabled and (if (it.route == SetupRoute.WIFI) 2 else 1) != 0 },
-        lastLteSuccess.takeIf { enabled and 1 != 0 }, retryLookupPending && enabled and 1 != 0, historyAt)
+        lastLteSuccess.takeIf { enabled and 1 != 0 }, retryLookupPending && enabled and 1 != 0, historyAt, historyUnavailable)
 
     // A later Wi-Fi registration supersedes live errors, not an earlier LTE attempt.
     fun historyOnly() = NetworkFindings(lteSupported = lteSupported, failures = failures,
-        lastLteSuccess = lastLteSuccess, retryLookupPending = retryLookupPending, historyAt = historyAt)
+        lastLteSuccess = lastLteSuccess, retryLookupPending = retryLookupPending, historyAt = historyAt,
+        historyUnavailable = historyUnavailable)
     val any get() = noLteVoice || wifiUnknown
 }
 
@@ -59,15 +61,19 @@ internal fun networkCommand(ids: List<Identity>): String {
         fi
     """.trimIndent() }
     return """
-        rows=$(dumpsys -t 3 telephony.registry |
-        grep -F -e 'Phone Id=' -e 'mServiceState=' -e 'notifyDataConnectionForSubscriber:' |
+        rows=$({ dumpsys -t 3 telephony.registry && echo 'registry-complete'; } |
+        grep -F -e 'registry-complete' -e 'DUMP TIMEOUT' -e 'Failure while dumping the service:' -e 'Phone Id=' -e 'mServiceState=' -e 'notifyDataConnectionForSubscriber:' |
         sed -nE '
+        /DUMP TIMEOUT/q
+        /Failure while dumping the service:/q
+        /^registry-complete$/p
         s/^ *Phone Id=([0-9]+) *$/slot \1/p
         s/^ *mServiceState=.*mDataRegState=0\(IN_SERVICE\).*accessNetworkTechnology=LTE[, }].*LteVopsSupportInfo : +mVopsSupport = ([123]) .*/lte \1/p
         s/^ *([0-9T:.-]+) - notifyDataConnectionForSubscriber: phoneId=([0-9]+) subId=([0-9]+) +state: ([A-Z_]+), transport: WLAN, .*APN Setting: \[ApnSetting\] [^,]*, [0-9]+, [^,]*, ims, .*fail cause: ([A-Z_0-9]+).*/wifi \2 \3 \1 \4 \5/p
         s/^ *([0-9T:.-]+) - notifyDataConnectionForSubscriber: phoneId=([0-9]+) subId=([0-9]+) +state: ([A-Z_]+), transport: WWAN, .*network type: LTE, .*APN Setting: \[ApnSetting\] [^,]*, [0-9]+, [^,]*, ims, .*fail cause: ([A-Z_0-9]+).*/cell \2 \3 \1 \4 \5/p
         s/^ *([0-9T:.-]+) - notifyDataConnectionForSubscriber: phoneId=([0-9]+) subId=([0-9]+) +state: ([A-Z_]+), transport: WWAN, .*network type: (HSPA[+]?|HSDPA|HSUPA|UMTS|HSPAP), .*APN Setting: \[ApnSetting\] [^,]*, [0-9]+, [^,]*, ims, .*fail cause: ([A-Z_0-9]+).*/legacy \2 \3 \1 \4 \6/p
-        ' | grep -E '^(slot [0-9]+|lte [123]|(wifi|cell|legacy) ($selected) [0-9T:.-]+ [A-Z_]+ [A-Z0-9_]+)$')
+        ' | grep -E '^(registry-complete|slot [0-9]+|lte [123]|(wifi|cell|legacy) ($selected) [0-9T:.-]+ [A-Z_]+ [A-Z0-9_]+)$')
+        printf '%s\n' "${'$'}rows" | tail -1 | grep -qx registry-complete || exit 1
         printf '%s\n' "${'$'}rows" | grep -E '^(slot|lte) '
         set --
     """.trimIndent() + "\n" + collect + "\n" + """
@@ -143,7 +149,7 @@ internal fun readFindings(ids: List<Identity>, now: () -> LocalDateTime,
     if (ids.isEmpty()) return emptyMap()
     val output = read(networkCommand(ids)) ?: return emptyMap()
     val observed = now()
-    val historyAt = if (initialScan) null else System.currentTimeMillis()
+    val historyAt = System.currentTimeMillis()
     val missing = mutableListOf<Identity>()
     val primary = splitFindings(ids, output, observed, initialScan) { missing.add(it) }
         .mapValues { it.value.copy(historyAt = historyAt) }
@@ -173,10 +179,14 @@ internal fun readFindings(ids: List<Identity>, now: () -> LocalDateTime,
 
 internal fun Kadb.scanFindings(ids: List<Identity>, startedAt: Long = monotonicMs(),
                                initialScan: Boolean = true, checkpoint: () -> Unit = {}): Map<Identity, NetworkFindings> = try {
+    var slots = emptySet<String>()
     readFindings(ids, { LocalDateTime.now() }, startedAt, initialScan = initialScan) { command ->
         checkpoint()
-        shell(command).takeIf { it.exitCode == 0 }?.output
-    }
+        shell(command).takeIf { it.exitCode == 0 }?.output?.also { output ->
+            if ("telephony.registry" in command)
+                slots = output.lineSequence().map { it.trim() }.filter { it.startsWith("slot ") }.toSet()
+        }
+    }.filterKeys { "slot ${it.slot}" in slots }
 } catch (e: CancellationException) {
     throw e
 } catch (_: Exception) {
@@ -184,7 +194,12 @@ internal fun Kadb.scanFindings(ids: List<Identity>, startedAt: Long = monotonicM
     emptyMap()
 }
 
-internal fun Kadb.failureHints(id: Identity, snapshot: Snapshot?, startedAt: Long, checkpoint: () -> Unit): NetworkFindings =
+// Only the timestamp survives a failed read. Never copy a previous cause or retry.
+internal fun unavailableHistory(id: Identity, owner: Identity?, previous: LineState?): NetworkFindings =
+    NetworkFindings(historyUnavailable = true, historyAt = previous
+        ?.takeIf { id == owner && it.slot == id.slot }?.findings?.historyAt)
+
+internal fun Kadb.failureHints(id: Identity, snapshot: Snapshot?, startedAt: Long, checkpoint: () -> Unit): NetworkFindings? =
     if (snapshot != null && (snapshot.volte == true || snapshot.vowifi == true))
         scanFindings(listOf(id), startedAt, initialScan = false, checkpoint = checkpoint)[id]
-            ?: NetworkFindings() else NetworkFindings()
+    else NetworkFindings()

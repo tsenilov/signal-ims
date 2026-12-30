@@ -76,4 +76,15 @@ class ForegroundReadTest {
         assertTrue(run(lte + "USER_AUTHENTICATION").contains("retry 03-10"))
         assertTrue(run(wifi + "ERROR_UNSPECIFIED").contains("retry 03-10"))
     }
+
+    @Test fun registryTimeoutAndNonzeroExitCannotLookLikeAnEmptyHistory() {
+        val command = networkCommand(Identity(7, 1, -1, false))
+        for (error in listOf("return 1", "echo 'DUMP TIMEOUT'", "echo 'Failure while dumping the service:'")) {
+            val script = "dumpsys() { echo 'Phone Id=1'; $error; }\n$command"
+            val process = ProcessBuilder("sh", "-c", script).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            assertNotEquals(output, 0, process.waitFor())
+            assertFalse(output.contains("line 1 7"))
+        }
+    }
 }

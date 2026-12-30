@@ -109,6 +109,8 @@ When the APK is ready, tap **Update to …** on the home screen. Android may ask
 
 Open **⋮ → Updates** and tap **Check now**. If an update is available, the app downloads the APK from [GitHub Releases](https://github.com/tsenilov/signal-ims/releases/latest) over Wi-Fi or mobile data. Data charges may apply, especially when roaming. Tap **Update** to install. The app checks the release again over the current connection.
 
+If Family installed the app, automatic downloads are off by default to avoid duplicate downloads. You can still check manually or enable automatic downloads. An explicit choice takes precedence.
+
 Automatic downloads when opening the panel and in the background require unmetered Wi-Fi. Background checks run every 6, 12 or 24 hours. The default is 6 hours. You always start the installation.
 
 ## Build

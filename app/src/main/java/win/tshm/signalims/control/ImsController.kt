@@ -732,9 +732,11 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                         checkpoint()
                         val voiceAt = monotonicMs()
                         if (first.issue == null && (sample.volte == true || sample.vowifi == true)) {
+                            // If the second stage is cancelled, the first stage remains usable.
+                            hints = unavailableHistory(id, identities[id.subId], state.lines[id.subId])
                             publishVoice(first)
-                            onVoice(first)
-                            hints = adb.failureHints(id, sample, diagnosisStarted, checkpoint)
+                            onVoice(first.copy(network = hints))
+                            hints = adb.failureHints(id, sample, diagnosisStarted, checkpoint) ?: hints
                             checkpoint()
                             if (!id.stillActive { app.activeLines() } ||
                                 (ImsEvents.latest.value?.takeIf { it.identity == id }?.order ?: 0L) > first.order)
@@ -1264,7 +1266,10 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                         val rows = samples.mapValues { (sub, line) ->
                             val id = ids.getValue(sub)
                             val previous = before.lines[sub]?.takeIf { identities[sub] == id }
-                            line.guardVoice(id, previous, ImsEvents.historyEvents.value[id] ?: ImsEvents.latest.value)
+                            val verified = line.guardVoice(id, previous, ImsEvents.historyEvents.value[id] ?: ImsEvents.latest.value)
+                            if (line.volte == true || line.vowifi == true)
+                                verified.copy(findings = unavailableHistory(id, identities[sub], previous))
+                            else verified
                         }
                         val published = ControlState(diagnostics = before.diagnostics.filterKeys { ids[it] != null && ids[it] == identities[it] },
                             connected = true, busy = true, knownPair = true, lines = rows, message = note, messageSubId = owner,
