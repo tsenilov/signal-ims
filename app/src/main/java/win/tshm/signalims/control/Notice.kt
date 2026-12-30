@@ -74,7 +74,7 @@ internal data class Notice(val kind: NoticeKind, val slot: Int? = null, val live
             NoticeKind.NEED_DEBUG -> localized(R.string.boot_enable_wireless_debugging_and_check_settings, "Включите беспроводную отладку и проверьте настройки в signal-ims.")
             NoticeKind.IN_CALL -> localized(R.string.boot_restore_delayed_during_a_call_check, "Восстановление отложено из-за звонка. Проверьте настройки.")
             NoticeKind.NO_SIM -> localized(R.string.boot_previous_sim_unavailable_nothing_changed, "Прежняя SIM недоступна. Настройки не изменены.")
-            NoticeKind.LOADING -> localized(R.string.boot_sim_profile_is_still_loading_check, "Профиль SIM ещё не загружен. Проверьте настройки в signal-ims.")
+            NoticeKind.LOADING -> localized(R.string.boot_sim_profile_is_still_loading_check, "Пока не удалось проверить профиль SIM. Проверьте настройки в signal-ims.")
             NoticeKind.CHECK_SETTINGS -> localized(R.string.boot_check_settings, "Проверьте настройки")
             NoticeKind.UNVERIFIED -> localized(R.string.boot_result_unknown_open_signal_ims_and, "Результат неизвестен. Откройте signal-ims и обновите статус SIM.")
             NoticeKind.MISSING_SIM -> localized(R.string.boot_one_of_your_previous_sims_is, "Не удалось подтвердить одну из прежних SIM.")

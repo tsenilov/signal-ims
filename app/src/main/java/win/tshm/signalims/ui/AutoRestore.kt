@@ -37,22 +37,34 @@ import win.tshm.signalims.control.ImsController
 import win.tshm.signalims.control.LineState
 import win.tshm.signalims.control.editBasis
 
+// A missing readback does not mean that the user should write the profile again.
+internal fun restoreHint(line: LineState): Int? {
+    val ready =
+        !line.profilePending && !line.profileMissing && line.profileError == null && !line.pending && !line.conflict &&
+        line.blocked == null && line.volte != null && line.vowifi != null
+    return when {
+        !ready -> R.string.restore_check_sim_status
+        line.restore == null && line.profileCode == 0 -> R.string.restore_available_after_settings_are_applied_to
+        else -> null
+    }
+}
+
 @Composable
 internal fun AutoRestore(sim: SimSummary, line: LineState, busy: Boolean, controller: ImsController) {
     val context = LocalContext.current
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Notification delivery is optional and never controls whether settings are restored.
     }
-    val canEnable = (line.restore != null || line.profileCode != 0) &&
-        !line.profilePending && !line.profileMissing && line.profileError == null && !line.pending && !line.conflict &&
-        line.blocked == null && line.volte != null && line.vowifi != null
+    val hint = restoreHint(line)
+    val canEnable = hint == null
     val canChange = !busy && (line.autoRestore || canEnable)
     var confirming by remember(sim, line.editBasis(), busy) { mutableStateOf(false) }
     SettingRow(
         name = localized(R.string.restore_apply_automatically, "Применять автоматически"),
         description = when {
             line.autoRestore -> localized(R.string.restore_via_wi_fi_and_wireless_debugging, "Через Wi-Fi и беспроводную отладку")
-            !canEnable -> localized(R.string.restore_available_after_settings_are_applied_to, "Доступно после успешного изменения настроек этой SIM")
+            hint == R.string.restore_check_sim_status -> localized(hint, "Автоприменение пока недоступно. Проверьте состояние SIM.")
+            hint != null -> localized(hint, "Сначала примените настройки для этой SIM")
             else -> localized(R.string.restore_via_wi_fi_and_wireless_debugging, "Через Wi-Fi и беспроводную отладку")
         },
         checked = line.autoRestore,

@@ -26,7 +26,7 @@
     <string name="boot_enable_wireless_debugging_and_check_settings">"ওয়্যারলেস ডিবাগিং চালু করে signal-ims-এ সেটিংস দেখুন।"</string>
     <string name="boot_restore_delayed_during_a_call_check">"কলের কারণে পুনরুদ্ধার পিছিয়ে গেছে। সেটিংস দেখুন।"</string>
     <string name="boot_previous_sim_unavailable_nothing_changed">"আগের সিমটি পাওয়া যায়নি। সেটিংস বদলানো হয়নি।"</string>
-    <string name="boot_sim_profile_is_still_loading_check">"সিম প্রোফাইল এখনও লোড হচ্ছে। signal-ims-এ সেটিংস দেখুন।"</string>
+    <string name="boot_sim_profile_is_still_loading_check">"সিম প্রোফাইল যাচাই করা যায়নি। signal-ims-এ সেটিংস দেখুন।"</string>
     <string name="boot_check_settings">"সেটিংস দেখুন"</string>
     <string name="boot_result_unknown_open_signal_ims_and">"ফলাফল অজানা। signal-ims খুলে সিমের অবস্থা রিফ্রেশ করুন।"</string>
     <string name="boot_one_of_your_previous_sims_is">"আগের সিমগুলোর একটি যাচাই করা যায়নি।"</string>
@@ -152,6 +152,7 @@
     <string name="calls_settings_changed_outside_the_app_changes">"অ্যাপের বাইরে সেটিংস পরিবর্তন করা হয়েছে। সেটিংস বন্ধ করা হয়েছে। অ্যান্ড্রয়েড সেটিংস চেক করুন।"</string>
     <string name="restore_apply_automatically">"স্বয়ংক্রিয়ভাবে প্রয়োগ করুন"</string>
     <string name="restore_via_wi_fi_and_wireless_debugging">"Wi-Fi · ওয়্যারলেস ডিবাগিং"</string>
+    <string name="restore_check_sim_status">"এখন স্বয়ংক্রিয়ভাবে সেটিংস প্রয়োগ করা যাচ্ছে না। সিমের অবস্থা দেখুন।"</string>
     <string name="restore_available_after_settings_are_applied_to">"আগে এই সিমে সেটিংস প্রয়োগ করুন"</string>
     <string name="restore_enable_automatic_restore">"স্বয়ংক্রিয় পুনরুদ্ধার চালু করবেন?"</string>
     <string name="restore_disable_automatic_restore">"স্বয়ংক্রিয় পুনরুদ্ধার বন্ধ করবেন?"</string>

@@ -26,7 +26,7 @@
     <string name="boot_enable_wireless_debugging_and_check_settings">"Enable wireless debugging and check settings in signal-ims."</string>
     <string name="boot_restore_delayed_during_a_call_check">"Restore delayed during a call. Check settings."</string>
     <string name="boot_previous_sim_unavailable_nothing_changed">"The previous SIM is unavailable. No settings were changed."</string>
-    <string name="boot_sim_profile_is_still_loading_check">"SIM profile is still loading. Check settings in signal-ims."</string>
+    <string name="boot_sim_profile_is_still_loading_check">"Could not verify the SIM profile. Check settings in signal-ims."</string>
     <string name="boot_check_settings">"Check settings"</string>
     <string name="boot_result_unknown_open_signal_ims_and">"Result unknown. Open signal-ims and refresh the SIM status."</string>
     <string name="boot_one_of_your_previous_sims_is">"Could not verify one of your previous SIMs."</string>
@@ -152,6 +152,7 @@
     <string name="calls_settings_changed_outside_the_app_changes">"Settings changed outside the app. Changes stopped. Check Android settings."</string>
     <string name="restore_apply_automatically">"Apply automatically"</string>
     <string name="restore_via_wi_fi_and_wireless_debugging">"Via Wi-Fi and wireless debugging"</string>
+    <string name="restore_check_sim_status">"Automatic restore is unavailable. Check SIM status."</string>
     <string name="restore_available_after_settings_are_applied_to">"Apply settings to this SIM first"</string>
     <string name="restore_enable_automatic_restore">"Enable automatic restore?"</string>
     <string name="restore_disable_automatic_restore">"Disable automatic restore?"</string>

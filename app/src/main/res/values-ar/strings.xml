@@ -26,7 +26,7 @@
     <string name="boot_enable_wireless_debugging_and_check_settings">"فعّل تصحيح الأخطاء لاسلكيًا وتحقّق من الإعدادات في signal-ims."</string>
     <string name="boot_restore_delayed_during_a_call_check">"تأجلت الاستعادة بسبب مكالمة. تحقّق من الإعدادات."</string>
     <string name="boot_previous_sim_unavailable_nothing_changed">"شريحة SIM السابقة غير متاحة. لم تتغير الإعدادات."</string>
-    <string name="boot_sim_profile_is_still_loading_check">"لا يزال ملف إعدادات SIM قيد التحميل. تحقّق من الإعدادات في signal-ims."</string>
+    <string name="boot_sim_profile_is_still_loading_check">"تعذّر التحقق من ملف SIM. راجع الإعدادات في signal-ims."</string>
     <string name="boot_check_settings">"تحقق من الإعدادات"</string>
     <string name="boot_result_unknown_open_signal_ims_and">"النتيجة غير معروفة. افتح signal-ims وحدّث حالة شريحة SIM."</string>
     <string name="boot_one_of_your_previous_sims_is">"تعذّر التحقق من إحدى شرائح SIM السابقة."</string>
@@ -152,6 +152,7 @@
     <string name="calls_settings_changed_outside_the_app_changes">"تغيرت الإعدادات خارج التطبيق توقف التغييرات تحقق من إعدادات أندرويد"</string>
     <string name="restore_apply_automatically">"تطبيق تلقائي"</string>
     <string name="restore_via_wi_fi_and_wireless_debugging">"Wi-Fi · تصحيح الأخطاء لاسلكيًا"</string>
+    <string name="restore_check_sim_status">"التطبيق التلقائي غير متاح حاليًا. تحقّق من حالة SIM."</string>
     <string name="restore_available_after_settings_are_applied_to">"طبّق الإعدادات على شريحة SIM هذه أولًا"</string>
     <string name="restore_enable_automatic_restore">"تفعيل الاستعادة التلقائية؟"</string>
     <string name="restore_disable_automatic_restore">"إيقاف الاستعادة التلقائية؟"</string>

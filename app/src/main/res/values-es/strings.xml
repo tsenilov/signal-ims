@@ -26,7 +26,7 @@
     <string name="boot_enable_wireless_debugging_and_check_settings">"Activa la depuración inalámbrica y revisa los ajustes en signal-ims."</string>
     <string name="boot_restore_delayed_during_a_call_check">"Se aplazó la restauración por una llamada. Revisa los ajustes."</string>
     <string name="boot_previous_sim_unavailable_nothing_changed">"La SIM anterior no está disponible. No se modificaron los ajustes."</string>
-    <string name="boot_sim_profile_is_still_loading_check">"El perfil de la SIM aún se está cargando. Revisa los ajustes en signal-ims."</string>
+    <string name="boot_sim_profile_is_still_loading_check">"No se pudo verificar el perfil de la SIM. Revisa los ajustes en signal-ims."</string>
     <string name="boot_check_settings">"Revisa los ajustes"</string>
     <string name="boot_result_unknown_open_signal_ims_and">"Se desconoce el resultado. Abre signal-ims y actualiza el estado de la SIM."</string>
     <string name="boot_one_of_your_previous_sims_is">"No se pudo verificar una de las SIM anteriores."</string>
@@ -152,6 +152,7 @@
     <string name="calls_settings_changed_outside_the_app_changes">"Las configuraciones cambiaron fuera de la aplicación. Los cambios se detuvieron."</string>
     <string name="restore_apply_automatically">"Aplicar automáticamente"</string>
     <string name="restore_via_wi_fi_and_wireless_debugging">"Wi-Fi · Depuración inalámbrica"</string>
+    <string name="restore_check_sim_status">"La aplicación automática no está disponible. Comprueba el estado de la SIM."</string>
     <string name="restore_available_after_settings_are_applied_to">"Primero aplica los ajustes a esta SIM"</string>
     <string name="restore_enable_automatic_restore">"¿Activar la restauración automática?"</string>
     <string name="restore_disable_automatic_restore">"¿Desactivar la restauración automática?"</string>

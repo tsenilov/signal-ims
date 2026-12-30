@@ -26,7 +26,7 @@
     <string name="boot_enable_wireless_debugging_and_check_settings">"Activez le débogage sans fil et vérifiez les réglages dans signal-ims."</string>
     <string name="boot_restore_delayed_during_a_call_check">"Restauration reportée en raison d’un appel. Vérifiez les réglages."</string>
     <string name="boot_previous_sim_unavailable_nothing_changed">"La carte SIM précédente est indisponible. Aucun réglage n’a été modifié."</string>
-    <string name="boot_sim_profile_is_still_loading_check">"Le profil SIM est en cours de chargement. Vérifiez les réglages dans signal-ims."</string>
+    <string name="boot_sim_profile_is_still_loading_check">"Impossible de vérifier le profil SIM. Vérifiez les paramètres dans signal-ims."</string>
     <string name="boot_check_settings">"Vérifiez les réglages"</string>
     <string name="boot_result_unknown_open_signal_ims_and">"Résultat inconnu. Ouvrez signal-ims et actualisez l’état de la SIM."</string>
     <string name="boot_one_of_your_previous_sims_is">"Impossible de vérifier l’une de vos cartes SIM précédentes."</string>
@@ -152,6 +152,7 @@
     <string name="calls_settings_changed_outside_the_app_changes">"Les paramètres ont changé en dehors de l\'application. Les modifications ont cessé. Vérifiez les paramètres Android."</string>
     <string name="restore_apply_automatically">"Appliquer automatiquement"</string>
     <string name="restore_via_wi_fi_and_wireless_debugging">"Wi-Fi · Débogage sans fil"</string>
+    <string name="restore_check_sim_status">"Application automatique indisponible. Vérifiez l’état de la SIM."</string>
     <string name="restore_available_after_settings_are_applied_to">"Appliquez d’abord les réglages à cette SIM"</string>
     <string name="restore_enable_automatic_restore">"Activer la restauration automatique ?"</string>
     <string name="restore_disable_automatic_restore">"Désactiver la restauration automatique ?"</string>

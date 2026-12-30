@@ -26,7 +26,7 @@
     <string name="boot_enable_wireless_debugging_and_check_settings">"Aktifkan debugging nirkabel dan periksa setelan di signal-ims."</string>
     <string name="boot_restore_delayed_during_a_call_check">"Pemulihan ditunda karena ada panggilan. Periksa setelan."</string>
     <string name="boot_previous_sim_unavailable_nothing_changed">"SIM sebelumnya tidak tersedia. Setelan tidak diubah."</string>
-    <string name="boot_sim_profile_is_still_loading_check">"Profil SIM masih dimuat. Periksa setelan di signal-ims."</string>
+    <string name="boot_sim_profile_is_still_loading_check">"Profil SIM belum dapat diverifikasi. Periksa setelan di signal-ims."</string>
     <string name="boot_check_settings">"Periksa setelan"</string>
     <string name="boot_result_unknown_open_signal_ims_and">"Hasil belum diketahui. Buka signal-ims dan muat ulang status SIM."</string>
     <string name="boot_one_of_your_previous_sims_is">"Salah satu SIM sebelumnya tidak dapat diverifikasi."</string>
@@ -152,6 +152,7 @@
     <string name="calls_settings_changed_outside_the_app_changes">"Pengaturan berubah di luar aplikasi. Perubahan berhenti. Periksa pengaturan Android."</string>
     <string name="restore_apply_automatically">"Terapkan otomatis"</string>
     <string name="restore_via_wi_fi_and_wireless_debugging">"Wi-Fi · Debugging nirkabel"</string>
+    <string name="restore_check_sim_status">"Penerapan otomatis belum tersedia. Periksa status SIM."</string>
     <string name="restore_available_after_settings_are_applied_to">"Terapkan setelan ke SIM ini terlebih dahulu"</string>
     <string name="restore_enable_automatic_restore">"Aktifkan pemulihan otomatis?"</string>
     <string name="restore_disable_automatic_restore">"Nonaktifkan pemulihan otomatis?"</string>

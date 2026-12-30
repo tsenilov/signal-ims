@@ -26,7 +26,7 @@
     <string name="boot_enable_wireless_debugging_and_check_settings">"वायरलेस डीबगिंग चालू करें और signal-ims में सेटिंग जाँचें।"</string>
     <string name="boot_restore_delayed_during_a_call_check">"कॉल की वजह से सेटिंग बहाल करने का काम टल गया है। सेटिंग जाँचें।"</string>
     <string name="boot_previous_sim_unavailable_nothing_changed">"पिछला सिम उपलब्ध नहीं है। सेटिंग नहीं बदली गई।"</string>
-    <string name="boot_sim_profile_is_still_loading_check">"सिम प्रोफ़ाइल अभी लोड हो रही है। signal-ims में सेटिंग जाँचें।"</string>
+    <string name="boot_sim_profile_is_still_loading_check">"सिम प्रोफ़ाइल की पुष्टि नहीं हो सकी। signal-ims में सेटिंग देखें।"</string>
     <string name="boot_check_settings">"सेटिंग जाँचें"</string>
     <string name="boot_result_unknown_open_signal_ims_and">"नतीजा अज्ञात है। signal-ims खोलें और सिम की स्थिति रीफ़्रेश करें।"</string>
     <string name="boot_one_of_your_previous_sims_is">"पिछले सिम में से एक की पुष्टि नहीं हो सकी।"</string>
@@ -152,6 +152,7 @@
     <string name="calls_settings_changed_outside_the_app_changes">"एप्लिकेशन के बाहर सेटिंग्स बदल गई हैं। परिवर्तन बंद हो गया है. एंड्रॉयड सेटिंग्स की जाँच करें."</string>
     <string name="restore_apply_automatically">"अपने आप लागू करें"</string>
     <string name="restore_via_wi_fi_and_wireless_debugging">"Wi-Fi · वायरलेस डीबगिंग"</string>
+    <string name="restore_check_sim_status">"फ़िलहाल सेटिंग अपने आप लागू नहीं हो सकतीं। सिम की स्थिति देखें।"</string>
     <string name="restore_available_after_settings_are_applied_to">"पहले इस सिम पर सेटिंग लागू करें"</string>
     <string name="restore_enable_automatic_restore">"अपने आप बहाल करना चालू करें?"</string>
     <string name="restore_disable_automatic_restore">"अपने आप बहाल करना बंद करें?"</string>

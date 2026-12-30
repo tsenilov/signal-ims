@@ -26,7 +26,7 @@
     <string name="boot_enable_wireless_debugging_and_check_settings">"وائرلیس ڈیبگنگ فعال کریں اور signal-ims میں ترتیبات چیک کریں۔"</string>
     <string name="boot_restore_delayed_during_a_call_check">"کال کی وجہ سے بحالی ملتوی ہو گئی۔ ترتیبات چیک کریں۔"</string>
     <string name="boot_previous_sim_unavailable_nothing_changed">"پچھلی سم دستیاب نہیں ہے۔ ترتیبات تبدیل نہیں کی گئیں۔"</string>
-    <string name="boot_sim_profile_is_still_loading_check">"سم پروفائل ابھی لوڈ ہو رہا ہے۔ signal-ims میں ترتیبات چیک کریں۔"</string>
+    <string name="boot_sim_profile_is_still_loading_check">"سم پروفائل کی تصدیق نہیں ہو سکی۔ signal-ims میں ترتیبات دیکھیں۔"</string>
     <string name="boot_check_settings">"ترتیبات چیک کریں"</string>
     <string name="boot_result_unknown_open_signal_ims_and">"نتیجہ معلوم نہیں۔ signal-ims کھولیں اور سم کی حالت ریفریش کریں۔"</string>
     <string name="boot_one_of_your_previous_sims_is">"آپ کی پچھلی سموں میں سے ایک کی تصدیق نہیں ہو سکی۔"</string>
@@ -152,6 +152,7 @@
     <string name="calls_settings_changed_outside_the_app_changes">"ایپ کے باہر ترتیبات تبدیل کر دیا گیا. تبدیلیاں روک دی. لوڈ، اتارنا Android کی ترتیبات چیک کریں."</string>
     <string name="restore_apply_automatically">"خودکار طور پر لاگو کریں"</string>
     <string name="restore_via_wi_fi_and_wireless_debugging">"Wi-Fi · وائرلیس ڈیبگنگ"</string>
+    <string name="restore_check_sim_status">"فی الحال ترتیبات خودکار طور پر لاگو نہیں ہو سکتیں۔ سم کی حالت دیکھیں۔"</string>
     <string name="restore_available_after_settings_are_applied_to">"پہلے اس سم پر ترتیبات لاگو کریں"</string>
     <string name="restore_enable_automatic_restore">"خودکار بحالی فعال کریں؟"</string>
     <string name="restore_disable_automatic_restore">"خودکار بحالی بند کریں؟"</string>
