@@ -29,7 +29,7 @@
     <string name="boot_sim_profile_is_still_loading_check">"Профіль SIM яшчэ загружаецца. · signal-ims"</string>
     <string name="boot_check_settings">"Праверце налады"</string>
     <string name="boot_result_unknown_open_signal_ims_and">"Стан невядомы · signal-ims · Абноўленне статусу SIM-карты"</string>
-    <string name="boot_one_of_your_previous_sims_is">"Адной з вашых папярэдніх SIM-карты не хапае."</string>
+    <string name="boot_one_of_your_previous_sims_is">"Не ўдалося пацвердзіць адну з папярэдніх SIM-карт."</string>
     <string name="boot_check_interrupted_open_signal_ims_to">"signal-ims · Стан невядомы · Праверце налады"</string>
     <string name="boot_local_adb_unavailable_check_pairing_and">"ADB · Няма сувязі з бесправадной адладкай."</string>
     <string name="option_4g_calls_and_the_call_switch">"Выклікі праз 4G"</string>
@@ -328,6 +328,9 @@
     <string name="voice_voice_over_4g_and_wi_fi">"Голас праз 4G + Wi-Fi"</string>
     <string name="voice_voice_over_wi_fi">"Голас праз Wi-Fi"</string>
     <string name="voice_voice_over_4g">"Голас праз 4G"</string>
+    <string name="voice_working_now">"Працуе зараз"</string>
+    <string name="voice_awaiting_registration">"Чакаецца рэгістрацыя IMS"</string>
+    <string name="voice_last_confirmation">"Апошняе пацвярджэнне"</string>
     <string name="voice_ims_registered">"Ёсць рэгістрацыя ў IMS"</string>
     <string name="voice_refresh_sim_status">"Абноўленне статусу SIM-карты"</string>
     <string name="voice_wi_fi_required_to_check">"Патрэбны Wi-Fi"</string>

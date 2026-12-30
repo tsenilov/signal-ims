@@ -29,7 +29,7 @@
     <string name="boot_sim_profile_is_still_loading_check">"Cargando el perfil de la SIM. · signal-ims"</string>
     <string name="boot_check_settings">"Revisa los ajustes"</string>
     <string name="boot_result_unknown_open_signal_ims_and">"Estado desconocido · signal-ims · Actualizar el estado de la SIM"</string>
-    <string name="boot_one_of_your_previous_sims_is">"Uno de sus SIM anteriores está desaparecido."</string>
+    <string name="boot_one_of_your_previous_sims_is">"No se pudo verificar una de las SIM anteriores."</string>
     <string name="boot_check_interrupted_open_signal_ims_to">"signal-ims · Estado desconocido · Revisa los ajustes"</string>
     <string name="boot_local_adb_unavailable_check_pairing_and">"ADB · Depuración inalámbrica desconectada."</string>
     <string name="option_4g_calls_and_the_call_switch">"Llamadas 4G"</string>
@@ -328,6 +328,9 @@
     <string name="voice_voice_over_4g_and_wi_fi">"Voz por 4G + Wi-Fi"</string>
     <string name="voice_voice_over_wi_fi">"Voz por Wi-Fi"</string>
     <string name="voice_voice_over_4g">"Voz por 4G"</string>
+    <string name="voice_working_now">"Funciona ahora"</string>
+    <string name="voice_awaiting_registration">"Esperando el registro en IMS"</string>
+    <string name="voice_last_confirmation">"Última confirmación"</string>
     <string name="voice_ims_registered">"IMS registrado"</string>
     <string name="voice_refresh_sim_status">"Actualizar el estado de la SIM"</string>
     <string name="voice_wi_fi_required_to_check">"Se requiere Wi-Fi"</string>

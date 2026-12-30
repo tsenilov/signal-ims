@@ -29,7 +29,7 @@
     <string name="boot_sim_profile_is_still_loading_check">"Profil SIM sedang dimuat. · signal-ims"</string>
     <string name="boot_check_settings">"Periksa setelan"</string>
     <string name="boot_result_unknown_open_signal_ims_and">"Status tidak diketahui · signal-ims · Perbarui status SIM"</string>
-    <string name="boot_one_of_your_previous_sims_is">"Salah satu SIM sebelumnya hilang."</string>
+    <string name="boot_one_of_your_previous_sims_is">"Salah satu SIM sebelumnya tidak dapat diverifikasi."</string>
     <string name="boot_check_interrupted_open_signal_ims_to">"signal-ims · Status tidak diketahui · Periksa setelan"</string>
     <string name="boot_local_adb_unavailable_check_pairing_and">"ADB · Debugging nirkabel terputus."</string>
     <string name="option_4g_calls_and_the_call_switch">"Panggilan 4G"</string>
@@ -328,6 +328,9 @@
     <string name="voice_voice_over_4g_and_wi_fi">"Suara melalui 4G + Wi-Fi"</string>
     <string name="voice_voice_over_wi_fi">"Suara melalui Wi-Fi"</string>
     <string name="voice_voice_over_4g">"Suara melalui 4G"</string>
+    <string name="voice_working_now">"Aktif sekarang"</string>
+    <string name="voice_awaiting_registration">"Menunggu pendaftaran IMS"</string>
+    <string name="voice_last_confirmation">"Konfirmasi terakhir"</string>
     <string name="voice_ims_registered">"IMS terdaftar"</string>
     <string name="voice_refresh_sim_status">"Perbarui status SIM"</string>
     <string name="voice_wi_fi_required_to_check">"Perlu Wi-Fi"</string>

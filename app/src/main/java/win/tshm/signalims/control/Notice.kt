@@ -77,7 +77,7 @@ internal data class Notice(val kind: NoticeKind, val slot: Int? = null, val live
             NoticeKind.LOADING -> localized(R.string.boot_sim_profile_is_still_loading_check, "Профиль SIM ещё не загружен. Проверьте настройки в signal-ims.")
             NoticeKind.CHECK_SETTINGS -> localized(R.string.boot_check_settings, "Проверьте настройки")
             NoticeKind.UNVERIFIED -> localized(R.string.boot_result_unknown_open_signal_ims_and, "Результат неизвестен. Откройте signal-ims и обновите статус SIM.")
-            NoticeKind.MISSING_SIM -> localized(R.string.boot_one_of_your_previous_sims_is, "Одна из прежних SIM отсутствует.")
+            NoticeKind.MISSING_SIM -> localized(R.string.boot_one_of_your_previous_sims_is, "Не удалось подтвердить одну из прежних SIM.")
             NoticeKind.INTERRUPTED -> localized(R.string.boot_check_interrupted_open_signal_ims_to, "Проверка прервана. Откройте signal-ims и проверьте результат.")
             NoticeKind.NO_ADB -> localized(R.string.boot_local_adb_unavailable_check_pairing_and, "Нет соединения с локальным ADB. Проверьте сопряжение и беспроводную отладку.")
             NoticeKind.UNSUPPORTED -> localized(R.string.change_this_android_version_does_not_support, "Эта версия Android не поддерживает доступный способ записи профиля.")

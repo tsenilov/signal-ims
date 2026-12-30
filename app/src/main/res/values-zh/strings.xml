@@ -29,7 +29,7 @@
     <string name="boot_sim_profile_is_still_loading_check">"SIM 卡配置仍在加载。 · signal-ims"</string>
     <string name="boot_check_settings">"请检查设置"</string>
     <string name="boot_result_unknown_open_signal_ims_and">"状态未知 · signal-ims · 更新SIM状态"</string>
-    <string name="boot_one_of_your_previous_sims_is">"你之前的SIM之一丢失了."</string>
+    <string name="boot_one_of_your_previous_sims_is">"无法验证之前使用的一张 SIM 卡。"</string>
     <string name="boot_check_interrupted_open_signal_ims_to">"signal-ims · 状态未知 · 请检查设置"</string>
     <string name="boot_local_adb_unavailable_check_pairing_and">"ADB · 无线调试未连接。"</string>
     <string name="option_4g_calls_and_the_call_switch">"4G 通话"</string>
@@ -328,6 +328,9 @@
     <string name="voice_voice_over_4g_and_wi_fi">"4G + Wi-Fi 语音"</string>
     <string name="voice_voice_over_wi_fi">"Wi-Fi 语音"</string>
     <string name="voice_voice_over_4g">"4G 语音"</string>
+    <string name="voice_working_now">"当前可用"</string>
+    <string name="voice_awaiting_registration">"正在等待 IMS 注册"</string>
+    <string name="voice_last_confirmation">"上次确认"</string>
     <string name="voice_ims_registered">"IMS 已注册"</string>
     <string name="voice_refresh_sim_status">"更新SIM状态"</string>
     <string name="voice_wi_fi_required_to_check">"需要 Wi-Fi"</string>

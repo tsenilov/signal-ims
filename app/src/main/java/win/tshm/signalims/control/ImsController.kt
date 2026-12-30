@@ -56,7 +56,8 @@ private fun AccessFailure.description() = when (this) {
 internal fun Exception.isTransportFailure(): Boolean =
     this !is ControlError && this !is CancellationException && accessFailure(this) == AccessFailure.CONNECTION &&
         generateSequence<Throwable>(this) { it.cause }.take(12).any {
-            it is java.net.SocketException || it is java.net.SocketTimeoutException || it is java.io.EOFException
+            it is java.net.SocketException || it is java.net.SocketTimeoutException ||
+                it is java.io.EOFException || it is java.nio.channels.ClosedChannelException
         }
 
 // A transport change can only initiate a new read. Never retry a write, a pairing or a reset.

@@ -85,9 +85,6 @@ internal class BootPlan(private val app: Context) {
             prefs.getInt("system_" + key, 0) == -1
     }
 
-    fun systemRestored(id: Identity, generation: Int) =
-        prefs.getInt("system_" + id.fileName, -1) == generation
-
     // A lost IPC response must never enable another write.
     fun mark(id: Identity, boot: Int, notice: Notice = Notice(NoticeKind.UNVERIFIED)) {
         check(prefs.edit().putInt(id.fileName, boot)
@@ -143,44 +140,58 @@ internal class BootPlan(private val app: Context) {
             "${System.currentTimeMillis()}|${notice.copy(slot = null).encode()}")
     }
 
+    // A worker can finish its last write while a line marked in a previous
+    // attempt is temporarily missing. Use the same publication gate on both
+    // normal completion and process restart. A true result requests a retry.
+    @JvmOverloads
     fun finish(generation: Int, messages: Map<Identity, Notice>, missing: Set<String>,
                active: List<Identity> = emptyList(), retry: Boolean = false,
-               unavailable: Notice? = null, status: (Identity) -> ReadbackLine) {
-        if (boot() != generation) return
-        val outstanding = due(generation)
+               unavailable: Notice? = null, attempt: Int = 0,
+               status: (Identity) -> ReadbackLine): Boolean {
+        if (boot() != generation || lastResult() != null) return false
         val editor = prefs.edit()
-        val results = messages.mapNotNull { (id, notice) ->
+        val current = mutableMapOf<String, Notice>()
+        val waiting = mutableSetOf<String>()
+        for ((id, notice) in messages) {
             val line = bootRead { status(id) } ?: ReadbackLine.WAIT
-            val result = notice.finalFor(line) ?: return@mapNotNull null
+            val result = notice.finalFor(line) ?: continue
             editor.remember(id.fileName, result)
-            result.copy(slot = id.slot + 1)
-        }.toMutableList()
-        if (boot() != generation) return
-        // Commit confirmed results before WorkManager can start another attempt.
-        // Only the last pass publishes the combined notification.
-        if (retry) {
-            check(editor.commit())
-            return
+            if (line == ReadbackLine.CURRENT) current[id.fileName] = result.copy(slot = id.slot + 1)
+            else waiting += id.fileName
         }
-        val absent = missing.intersect(outstanding)
+        if (boot() != generation) return false
+        // Never replay a marked command. Once due() is empty, doWork()
+        // enters retrySummary and only reads the subscription list.
+        val outstanding = due(generation)
+        val marked = markedResults(generation)
+        for (id in active.unambiguousLines()) {
+            if (id in messages || id.fileName !in marked) continue
+            val notice = lastFor(id)?.notice ?: Notice(NoticeKind.UNVERIFIED)
+            current[id.fileName] = notice.copy(slot = id.slot + 1)
+        }
+        val unresolved = marked.keys - current.keys
+        if (retry || (outstanding.isEmpty() && unavailable?.kind != NoticeKind.NO_PERMISSION &&
+                retryBoot(attempt, unresolved))) {
+            check(editor.commit())
+            return true
+        }
+        val results = current.values.toMutableList()
+        val absent = (missing + waiting).intersect(outstanding)
         if (absent.isNotEmpty()) {
             val notice = unavailable ?: Notice(if (members().size == 1) NoticeKind.NO_SIM else NoticeKind.MISSING_SIM)
             absent.forEach { editor.remember(it, notice) }
             results += notice
         }
-        // Only reuse a journal from this boot for the same active subscription.
-        // A manual enrollment clears the marker even if the profile is identical.
-        for (id in active.unambiguousLines()) {
-            if (id in messages || !enabled(id)) continue
-            if (ownsAttempt(id, generation) || systemRestored(id, generation))
-                lastFor(id)?.notice?.let { results += it.copy(slot = id.slot + 1) }
+        // Never label a replacement with an earlier subscription's result.
+        if (unresolved.isNotEmpty()) {
+            val warning = unavailable?.takeIf { it.kind == NoticeKind.NO_PERMISSION }
+                ?: Notice(NoticeKind.MISSING_SIM)
+            if (warning !in results) results += warning
         }
         publish(generation, editor, results)
+        return false
     }
 
-    // WorkManager may restart after the last pre-IPC marker. Wait for the
-    // complete set of marked subscriptions before committing a final summary.
-    // Called under radioLock, with no discovery, new attempt or radio access.
     fun retrySummary(generation: Int, attempt: Int, activeLines: () -> List<Identity>): Boolean {
         if (boot() != generation || due(generation).isNotEmpty() || lastResult() != null) return false
         var denied = false
@@ -188,26 +199,12 @@ internal class BootPlan(private val app: Context) {
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 denied = e is ControlError && e.kind == NoticeKind.NO_PERMISSION
-                null
+                emptyList()
             }
-        // Recheck ownership after the subscription service returns.
-        val marked = markedResults(generation)
-        if (marked.isEmpty()) return false
-        val current = active.orEmpty().unambiguousLines().filter { it.fileName in marked }
-        val missing = marked.keys - current.map { it.fileName }.toSet()
-        if (!denied && retryBoot(attempt, missing)) return true
-        val results = current.map { id ->
-            val notice = lastFor(id)?.notice ?: Notice(NoticeKind.UNVERIFIED)
-            notice.copy(slot = id.slot + 1)
-        }.toMutableList()
-        // Never attach an old subscription's result to a replacement in its slot.
-        if (missing.isNotEmpty()) results += Notice(when {
-            denied -> NoticeKind.NO_PERMISSION
-            active == null -> NoticeKind.LOADING
-            else -> NoticeKind.MISSING_SIM
-        })
-        publish(generation, prefs.edit(), results)
-        return false
+        return finish(generation, emptyMap(), emptySet(), active,
+            unavailable = if (denied) Notice(NoticeKind.NO_PERMISSION) else null, attempt = attempt) {
+            error("Summary has no readbacks")
+        }
     }
 
     private fun publish(generation: Int, editor: SharedPreferences.Editor, results: List<Notice>) {
@@ -574,16 +571,16 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             if (active != null) plan.confirmSystemProfiles(generation, active, ::alreadyRestored)
             val remaining = plan.due(generation)
             denied = denied || !app.hasPhonePermission()
-            val retry = !denied && retryBoot(runAttemptCount, remaining)
+            val retryWork = !denied && retryBoot(runAttemptCount, remaining)
             val outstanding = if (remaining.isEmpty() || active == null) null else batch(remaining, active)
-            if (!retry && outstanding != null && !denied) messages.putAll(outstanding.failures(reason))
+            if (!retryWork && outstanding != null && !denied) messages.putAll(outstanding.failures(reason))
             val unavailable = when {
                 denied -> Notice(NoticeKind.NO_PERMISSION)
                 active == null -> Notice(NoticeKind.LOADING)
                 else -> null
             }
-            plan.finish(generation, messages, if (denied) remaining else outstanding?.missing ?: remaining,
-                active.orEmpty().filter { it.fileName !in attempted }, retry, unavailable) {
+            val retry = plan.finish(generation, messages, if (denied) remaining else outstanding?.missing ?: remaining,
+                active.orEmpty().unambiguousLines().filter { it.fileName !in attempted }, retryWork, unavailable, runAttemptCount) {
                 status(it, verified[it])
             }
             bootRead {

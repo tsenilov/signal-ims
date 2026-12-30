@@ -46,6 +46,36 @@ import win.tshm.signalims.control.*
 @ConscryptMode(ConscryptMode.Mode.OFF)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CarrierScreenTest {
+    @Test fun delayedCellTechnologyRefinesOnlyItsOwnEventAndSurvivesReopening() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val at = System.currentTimeMillis() - 3_000L
+        val ids = listOf(Identity(10, 0, 100, false), Identity(11, 1, 200, true))
+        val histories = ids.map { VoiceJournal(app, it) }
+        val events = ids.map { LiveIms(it, true, Bearer.CELL, true, at, 23L, 4000L) }
+        for ((i, event) in events.withIndex()) {
+            val journal = histories[i]
+            journal.rememberStatus(at, event.snapshot(0), event.order)
+            journal.rememberStatus(at, event.snapshot(13), event.order + 1)
+            assertEquals(PastVoice(at, 0), journal.lastStatus)
+            assertEquals(0L, journal.lastLteSuccess)
+        }
+        for ((i, event) in events.withIndex()) {
+            val journal = histories[i]
+            journal.rememberStatus(at, event.snapshot(if (i == 0) 13 else 20), event.order)
+            journal.rememberStatus(at, event.snapshot(0), event.order)
+            journal.rememberStatus(at, event.snapshot(if (i == 0) 20 else 13), event.order)
+            val fresh = VoiceJournal(app, event.identity)
+            assertEquals(PastVoice(at, if (i == 0) 1 else 4), fresh.lastStatus)
+            assertEquals(if (i == 0) at else 0L, fresh.lastLteSuccess)
+            if (i == 0) assertEquals(PastVoice(at, 0), VoiceJournal(app, ids[1]).lastStatus)
+            assertNull(fresh.lastStatus!!.display(i, at + CACHE_MS).registered)
+            fresh.clear()
+            fresh.rememberStatus(at, event.snapshot(13), event.order)
+            assertNull(VoiceJournal(app, event.identity).lastStatus)
+            assertEquals(0L, VoiceJournal(app, event.identity).lastLteSuccess)
+        }
+    }
+
     @Test fun retryRecoverySurvivesRestartPerSimAndIsClearedWithHistory() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         val id = Identity(31, 1, 21, true)
@@ -525,12 +555,13 @@ class CarrierScreenTest {
                                     lteVoice = true, checkedAt = saved.at + 1000L, voiceOrder = 5L, voiceElapsed = 200L)
                                     .startupVoice(id, true, null, StartupRead(10L, 100L), 300L) else null
                                 val pending = ControlState(busy = true, preview = startup)
-                                val voice = pending.previewFor(id) ?: LineState(id.slot, null, null, null)
+                                val voice = pending.previewFor(id) ?: LineState(id.slot, null, null, null,
+                                    voiceOrder = if (changing.value) 4L else 0L)
                                 Column {
                                     VoiceHeader(sim, voice.startupDisplay(saved, false, now),
                                         busy = true, watching = false, checking = false, refresh = {},
                                         showRefresh = false, displayTime = now,
-                                        header = displayed)
+                                        header = displayed, registering = changing.value)
                                     WirelessAccess(pending, controller, true, false)
                                 }
                             } else if (readTest) {
@@ -680,13 +711,23 @@ class CarrierScreenTest {
             if (name == "startup") {
                 fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
                 assertNotNull(tag("checkTime"))
-                assertTrue(activity.getString(R.string.update_last_check).trimEnd() in texts())
+                assertTrue(activity.getString(R.string.voice_last_confirmation) in texts())
+                assertFalse(activity.getString(R.string.voice_working_now) in texts())
                 assertTrue(activity.getString(R.string.voice_voice_over_wi_fi) in texts())
                 assertNull(displayed.value)
+                changing.value = true
+                settle()
+                assertTrue(activity.getString(R.string.voice_awaiting_registration) in texts())
+                assertFalse(activity.getString(R.string.voice_working_now) in texts())
+                assertFalse(activity.getString(R.string.voice_voice_over_wi_fi) in texts())
+                assertNotNull(tag("checkTime"))
+                changing.value = false
                 alternate.value = true
                 settle()
                 assertEquals(sim.identity, displayed.value?.title?.id)
                 assertEquals(5L, displayed.value?.order)
+                assertTrue(activity.getString(R.string.voice_working_now) in texts())
+                assertFalse(activity.getString(R.string.voice_last_confirmation) in texts())
                 assertTrue(activity.getString(R.string.voice_voice_over_4g) in texts())
                 assertFalse(activity.getString(R.string.voice_voice_over_wi_fi) in texts())
                 assertTrue(activity.getString(R.string.checking_sim_settings) in texts())
@@ -784,6 +825,9 @@ class CarrierScreenTest {
             }
             if (name == "rejected") {
                 val words = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+                assertTrue(activity.getString(R.string.voice_ims_not_registered) in words)
+                assertFalse(activity.getString(R.string.voice_awaiting_registration) in words)
+                assertFalse(activity.getString(R.string.voice_working_now) in words)
                 assertFalse("Подробнее" in words)
                 assertNull(tag("actions"))
                 assertNotNull(tag("quickDiagnosis"))

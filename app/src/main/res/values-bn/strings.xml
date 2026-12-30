@@ -29,7 +29,7 @@
     <string name="boot_sim_profile_is_still_loading_check">"SIM প্রোফাইল লোড হচ্ছে। · signal-ims"</string>
     <string name="boot_check_settings">"সেটিংস দেখুন"</string>
     <string name="boot_result_unknown_open_signal_ims_and">"স্থিতি অজানা · signal-ims · সিমের স্থিতি আপডেট করুন"</string>
-    <string name="boot_one_of_your_previous_sims_is">"আপনার আগের সিমগুলোর মধ্যে একটি হারিয়ে গেছে।"</string>
+    <string name="boot_one_of_your_previous_sims_is">"আগের সিমগুলোর একটি যাচাই করা যায়নি।"</string>
     <string name="boot_check_interrupted_open_signal_ims_to">"signal-ims · স্থিতি অজানা · সেটিংস দেখুন"</string>
     <string name="boot_local_adb_unavailable_check_pairing_and">"ADB · ওয়্যারলেস ডিবাগিং সংযুক্ত নয়।"</string>
     <string name="option_4g_calls_and_the_call_switch">"4G কল"</string>
@@ -328,6 +328,9 @@
     <string name="voice_voice_over_4g_and_wi_fi">"4G + Wi-Fi দিয়ে ভয়েস"</string>
     <string name="voice_voice_over_wi_fi">"Wi-Fi দিয়ে ভয়েস"</string>
     <string name="voice_voice_over_4g">"4G দিয়ে ভয়েস"</string>
+    <string name="voice_working_now">"এখন কাজ করছে"</string>
+    <string name="voice_awaiting_registration">"IMS নিবন্ধনের অপেক্ষায়"</string>
+    <string name="voice_last_confirmation">"শেষ নিশ্চিতকরণ"</string>
     <string name="voice_ims_registered">"IMS নিবন্ধিত"</string>
     <string name="voice_refresh_sim_status">"সিমের স্থিতি আপডেট করুন"</string>
     <string name="voice_wi_fi_required_to_check">"Wi-Fi প্রয়োজন"</string>

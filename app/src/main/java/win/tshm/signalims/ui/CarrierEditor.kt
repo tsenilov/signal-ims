@@ -108,7 +108,8 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
                           checking: Boolean = false, journal: VoiceJournal? = null, resolving: Boolean = false,
                           reconnecting: Boolean = false, displayTime: Long? = null,
                           diagnosis: DiagnosisNavigation = remember { DiagnosisNavigation() },
-                          header: androidx.compose.runtime.MutableState<HeaderFrame?>? = null) {
+                          header: androidx.compose.runtime.MutableState<HeaderFrame?>? = null,
+                          registering: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val policy = line.nrMode ?: sim.nr
@@ -263,7 +264,7 @@ internal fun CarrierEditor(sim: SimSummary, line: LineState, state: ControlState
             VoiceHeader(sim, line, busy, waiting, checking, refresh, resolving,
                 if (journal == null) null else ({ returnOffset = scroll.value; showingHistory = true }),
                 refreshing = !checking && (busy || waiting), findings = hints, displayTime = displayTime,
-                journal = journal, header = header)
+                journal = journal, header = header, registering = registering)
             if (line.externalProfile) {
                 Text(localized(R.string.editor_another_app_changed_these_settings_read, "Настройки изменены другим приложением. Доступен только просмотр."),
                     Modifier.padding(12.dp), style = t.bodyMedium, color = c.onSurfaceVariant)

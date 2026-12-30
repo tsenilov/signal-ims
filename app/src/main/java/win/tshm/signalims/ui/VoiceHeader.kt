@@ -117,13 +117,13 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                          findings: NetworkFindings = NetworkFindings(), displayTime: Long? = null,
                          showRefresh: Boolean = true, accessMissing: Boolean = false,
                          journal: VoiceJournal? = null,
-                         header: MutableState<HeaderFrame?>? = null) {
+                         header: MutableState<HeaderFrame?>? = null, registering: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val t = MaterialTheme.typography
     val voice = line.voiceSnapshot()
     val paused = line.blocked == NO_WIFI && !line.offlineLive
     val checkedAt = line.checkedAt
-    val ready = !line.previousOnly && !checking && !paused && voice.confirmedVoice != 0
+    val ready = !resolving && line.activeVoiceMask(checking) != 0 && checkedAt != null
     val id = sim.identity
     val loss = line.frameLoss(checking, resolving)
     val rechecking = resolving && loss == null && !line.previousOnly
@@ -135,7 +135,7 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
         }
     }
     // Keep stale routes masked even when Android never finishes a transition.
-    val progress = checking || resolving || refreshing || watching
+    val progress = checking || resolving || refreshing || watching || registering
     var expired by remember(sim.identity, progress) { mutableStateOf(false) }
     LaunchedEffect(sim.identity, progress) {
         if (progress) {
@@ -143,6 +143,11 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
             expired = true
         }
     }
+    // A settings toggle or an idle missing reading cannot establish that the
+    // modem is registering. Keep explicit rejections and their details visible.
+    val waiting = !expired && !line.previousOnly && !checking && line.registered == null &&
+        (registering || (watching && !paused))
+    val previousVoice = line.previousOnly && checkedAt != null && voice.confirmedVoice != 0
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 2.dp, top = 14.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically) {
         sim.operator?.let {
@@ -159,18 +164,26 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
             else Icon(Icons.Rounded.Refresh, localized(R.string.voice_refresh_sim_status, "Проверить состояние SIM"))
         }
     }
-    val color by animateColorAsState(if (ready) c.primaryContainer else c.surfaceContainerHigh)
+    val color by animateColorAsState(when {
+        ready -> c.primaryContainer
+        waiting -> c.tertiaryContainer
+        else -> c.surfaceContainerHigh
+    })
     val compact = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f ||
         androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
     val history = localized(R.string.history_title, "История переключений")
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = color,
-        contentColor = if (ready) c.onPrimaryContainer else c.onSurface) {
+        contentColor = when {
+            ready -> c.onPrimaryContainer
+            waiting -> c.onTertiaryContainer
+            else -> c.onSurface
+        }) {
         val tap = if (openHistory == null) Modifier else Modifier.testTag("openHistory")
             .clickable(onClickLabel = history, onClick = openHistory)
         Row(tap.padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (!compact) Surface(shape = CircleShape, color = if (ready) c.primary else c.secondaryContainer) {
-                Crossfade(!expired && (checking || resolving), animationSpec = tween(180), label = "voiceProgress") { pending ->
+                Crossfade(!expired && (checking || resolving || waiting), animationSpec = tween(180), label = "voiceProgress") { pending ->
                     if (pending) CircularProgressIndicator(Modifier.padding(11.dp).size(22.dp),
                         color = c.onSecondaryContainer, strokeWidth = 2.dp)
                     else Icon(Icons.Rounded.Phone, null, Modifier.padding(11.dp).size(22.dp))
@@ -178,17 +191,22 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
             }
             Column(Modifier.weight(1f).padding(start = if (compact) 0.dp else 14.dp, end = 2.dp)) {
                 val title = when {
+                    ready -> localized(R.string.voice_working_now, "Работает сейчас")
+                    waiting -> localized(R.string.voice_awaiting_registration, "Ожидается регистрация IMS")
                     rechecking -> voice.voiceTitle()
                     expired && (checking || resolving) -> localized(R.string.voice_unknown_status, "Статус неизвестен")
                     checking -> localized(R.string.voice_switching, "Переключаем сеть…")
                     resolving -> localized(R.string.voice_resolving, "Уточняем сеть звонков…")
                     paused -> localized(R.string.voice_unconfirmed, "Голос не подтверждён")
+                    previousVoice -> localized(R.string.voice_last_confirmation, "Последнее подтверждение")
                     line.previousOnly && line.registered == null -> localized(R.string.no_fresh_result, "Нет свежих данных")
                     line.previousOnly -> localized(R.string.update_last_check, "Последняя проверка").trimEnd()
                     else -> voice.voiceTitle()
                 }
-                Text(title, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = t.titleMedium)
+                Text(title, Modifier.testTag("voiceStatus").semantics { liveRegion = LiveRegionMode.Polite }, style = t.titleMedium)
                 val detail = when {
+                    ready -> voice.voiceTitle()
+                    waiting -> if (checkedAt == null) null else localized(R.string.update_last_check, "Последняя проверка").trimEnd()
                     rechecking && !expired -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
                     expired && (checking || resolving) -> localized(R.string.device_android_could_not_query_ims_refresh, "Android не выполнил запрос IMS. Обновите состояние.")
                     (checking || paused || line.registered == null) && checkedAt != null ->
@@ -198,14 +216,13 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     checking -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
                     resolving -> localized(R.string.voice_waiting_for_the_network, "Ожидаем ответа сети")
                     line.previousOnly -> voice.voiceTitle()
-                    ready -> localized(R.string.voice_ims_registered, "IMS зарегистрирован")
-                    watching && !expired -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
                     line.registered == false && sim.yandexSim -> null
                     line.registered == false && findings.any -> findings.summary(
                         staleFinding(findings.lteAt), staleFinding(findings.wifiAt))
                     line.registered == true && (line.lteVoice == null || line.wifiVoice == null) ->
                         localized(R.string.voice_unconfirmed, "Голос не подтверждён")
                     line.registered == true -> localized(R.string.voice_voice_unavailable, "Голос пока недоступен")
+                    watching && !expired -> localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
                     line.offlineLive -> localized(R.string.diagnose_partial, "Для полной проверки подключите Wi-Fi и беспроводную отладку.")
                     line.externalProfile -> localized(R.string.voice_managed_outside_signal_ims, "Управление вне signal-ims")
                     line.registered == false && !watching && line.enabledCalls() != 0 ->
@@ -216,7 +233,9 @@ internal fun VoiceHeader(sim: SimSummary, line: LineState, busy: Boolean, watchi
                     line.availableVoice == 0 && sim.profile.bothVoiceBlocked() -> localized(R.string.voice_calls_blocked_by_profile, "Звонки отключены в профиле")
                     else -> localized(R.string.voice_check_service_availability, "Проверьте доступность услуг")
                 }
-                if (detail != null) Text(detail, style = t.bodyMedium)
+                if (detail != null) Text(detail,
+                    if (ready) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+                    style = t.bodyMedium)
                 // Terms remain visible when the live reading is missing or in transition.
                 if (sim.yandexSim && !ready) {
                     Text(localized(R.string.yandex_voice_short, "Яндекс Сим пока не поддерживает VoLTE и VoWiFi."),

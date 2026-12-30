@@ -419,7 +419,7 @@ internal fun MySims(
             if (row.slot != id.slot || !controller.matches(id)) continue
             history.recordNetwork(row.findings)
             val at = row.checkedAt
-            if (!row.previousOnly && at != null) history.rememberStatus(at, row.voiceSnapshot())
+            if (!row.previousOnly && at != null) history.rememberStatus(at, row.voiceSnapshot(), row.voiceOrder)
         }
     }
     // A first reading can arrive while the subscription list is still loading.
@@ -478,7 +478,7 @@ internal fun MySims(
     }
     fun recordSignal(signal: LiveIms, result: OfflineReading) {
         if (result.id == signal.identity && result.order == signal.order && signal == ImsEvents.latest.value)
-            journals[result.id]?.rememberStatus(result.at, result.snapshot)
+            journals[result.id]?.rememberStatus(result.at, result.snapshot, result.order)
         if (signal == ImsEvents.latest.value && result.order == signal.order &&
             result.snapshot.confirmedVoice != 0 && signal.order > (observedLine?.voiceOrder ?: 0L))
             sessions[result.id]?.sample(result.id, signal.order, signal.elapsed, signal.observedAt,
@@ -504,6 +504,7 @@ internal fun MySims(
 
     val transitioning = event != null && event.registered == null &&
         event.order > (line?.voiceOrder ?: identity?.let { control.previewFor(it)?.voiceOrder } ?: 0L)
+    val registering = transitioning && event?.registering == true
     var resolving by remember(identity, wifi, event, recording, revision, control.connected) {
         mutableStateOf(recording && wifi == WifiPhase.ONLINE && transitioning && control.connected)
     }
@@ -676,7 +677,7 @@ internal fun MySims(
                 val timed = display.copy(checkedAt = lastCheck).forDisplay(now)
                 CarrierEditor(sim, timed, control, controller, reload, { onNetwork(sim.subId) }, displayTime = now,
                     hasSecondSim = items.size > 1, checking = checking, journal = journal, reconnecting = reconnecting, diagnosis = diagnosis, header = header,
-                    resolving = resolving && display.voiceSnapshot().confirmedVoice == 0)
+                    resolving = resolving && display.voiceSnapshot().confirmedVoice == 0, registering = registering)
             }
         }
         return
@@ -699,7 +700,7 @@ internal fun MySims(
                 busy = control.busy, watching = false, checking = false, refresh = reload, displayTime = now,
                 showRefresh = offline, accessMissing = !offline, resolving = transitioning && control.busy && wifi == WifiPhase.ONLINE,
                 openHistory = { localHistory = true },
-                header = header)
+                header = header, registering = registering)
         }
         if (canConnect || control.connected || control.searching || control.busy || control.message != null ||
             control.autoCount > 0) {

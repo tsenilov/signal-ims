@@ -181,6 +181,30 @@ internal class BootRestoreTest {
         }
     }
 
+    @Test fun closedChannelRediscoveryIsReadOnlyAndNeverOverridesCertificateChecks() = runBlocking {
+        val stable = pending.mapValues { it.value.copy(restart = false) }
+        val close = java.nio.channels.ClosedChannelException()
+        val rejected = javax.net.ssl.SSLHandshakeException("bad certificate").apply { initCause(close) }
+        for (error in listOf(close, java.io.IOException(close), rejected)) {
+            val messages = mutableMapOf<Identity, Notice>()
+            val checks = BootChecks()
+            val initial = initialReadback(stable, messages, current, checks) { id ->
+                if (id == second) throw error
+                live
+            }
+            var searches = 0
+            val reads = mutableListOf<Pair<Int, Identity>>()
+            checks.verify(31000, stable, initial, { searches++; 32000 }, { 0L }, {}) { port, batch, early ->
+                readBootPass(batch, messages, current, checks, early) { sample ->
+                    sample { id -> reads += port to id; live }
+                }
+            }
+            assertEquals(if (error == rejected) 0 else 1, searches)
+            assertEquals(listOf((if (error == rejected) 31000 else 32000) to second), reads)
+            assertEquals(outcome.notice(live), messages[first])
+        }
+    }
+
     @Test fun openingFailureRechecksOwnershipAfterDiscoveryAndSkipsAReplacedSim() = runBlocking {
         val checks = BootChecks()
         val messages = mutableMapOf<Identity, Notice>()
@@ -316,6 +340,45 @@ internal class BootRestoreTest {
         }
         assertEquals(setOf(second.fileName), later.due(later.boot()))
         assertEquals(NoticeKind.UNVERIFIED, later.lastFor(first)?.notice?.kind)
+    }
+
+    @Test fun lateSystemRestoreWaitsForEarlierUnknownResultWithoutAnotherWrite() {
+        val plan = nextBoot()
+        val generation = plan.boot()
+        plan.mark(first, generation)
+        val unknown = Notice(NoticeKind.UNVERIFIED)
+        assertTrue(plan.finish(generation, mapOf(first to unknown), emptySet(), retry = true) { ReadbackLine.CURRENT })
+        val fresh = BootPlan(RuntimeEnvironment.getApplication())
+        assertEquals(setOf(second.fileName), fresh.due(generation))
+        fresh.confirmSystemProfiles(generation, listOf(second)) { true }
+        assertTrue(fresh.due(generation).isEmpty())
+        val history = lines.map(fresh::lastFor)
+        assertTrue(fresh.finish(generation, emptyMap(), emptySet(), listOf(second), attempt = 1) {
+            error("no readback")
+        })
+        assertNull(fresh.lastResult())
+        assertTrue(fresh.retrySummary(generation, 2) { listOf(second) })
+        assertFalse(fresh.retrySummary(generation, 3) { lines })
+        assertEquals(listOf(unknown.copy(slot = 1).render(), Notice(NoticeKind.SYSTEM_RESTORED, 2).render()),
+            fresh.lastResult()?.lines())
+        assertEquals(history, lines.map(fresh::lastFor))
+        assertTrue(fresh.due(generation).isEmpty())
+    }
+
+    @Test fun lastWriteAtRetryLimitDoesNotHideMissingEsimOrRelabelItsReplacement() {
+        val plan = nextBoot()
+        val generation = plan.boot()
+        plan.mark(second, generation)
+        plan.mark(first, generation)
+        val replacement = second.copy(subId = 32)
+        val restored = outcome.notice(live)
+        assertFalse(plan.finish(generation, mapOf(first to restored), emptySet(), listOf(replacement),
+            attempt = 6) { ReadbackLine.CURRENT })
+        assertEquals(listOf(restored.copy(slot = 1).render(), Notice(NoticeKind.MISSING_SIM).render()),
+            plan.lastResult()?.lines())
+        assertNull(plan.lastFor(replacement))
+        assertEquals(NoticeKind.UNVERIFIED, plan.lastFor(second)?.notice?.kind)
+        assertTrue(plan.due(generation).isEmpty())
     }
 
     @Test fun summaryOnlyResumeWaitsForEveryMarkedSimAndPublishesOnce() {
@@ -521,12 +584,14 @@ internal class BootRestoreTest {
         val messages = lines.associateWith { outcome.notice(live) }
         for (fail in listOf(false, true)) {
             lines.forEach { plan.set(it, true); plan.mark(it, plan.boot()) }
-            plan.finish(plan.boot(), messages, emptySet()) { id ->
+            assertTrue(plan.finish(plan.boot(), messages, emptySet()) { id ->
                 if (id == second) ReadbackLine.CURRENT
                 else if (fail) error("subscription service restarting")
                 else ReadbackLine.WAIT
-            }
+            })
             val saved = BootPlan(app)
+            assertNull(saved.lastResult())
+            assertFalse(saved.retrySummary(plan.boot(), 1) { lines })
             assertEquals(Notice(NoticeKind.RESTORED, live = Snapshot(true, true, null)), saved.lastFor(first)?.notice)
             assertEquals(outcome.notice(live), saved.lastFor(second)?.notice)
             assertEquals(listOf(

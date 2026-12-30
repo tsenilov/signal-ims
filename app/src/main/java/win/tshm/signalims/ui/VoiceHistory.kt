@@ -161,6 +161,9 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
     })
         private set
     private var priorStatus: PastVoice? = null
+    // Event order is process-local. Equal wall times alone cannot identify
+    // two different callbacks from the same SIM.
+    private var statusOrder = 0L
 
     // Wi-Fi can replace lastStatus before the next launch. Keep only the
     // LTE timestamp for this SIM, never use it to infer a current bearer.
@@ -191,15 +194,22 @@ internal class VoiceJournal(context: android.content.Context, val id: Identity) 
         if (sample.at > lastStatus?.at.observedBy(now)) rememberRecovery(sample.at, now)
     }
 
-    fun rememberStatus(at: Long, voice: Snapshot) {
+    @JvmOverloads
+    fun rememberStatus(at: Long, voice: Snapshot, order: Long = 0L) {
         val now = System.currentTimeMillis()
         if (at <= clearedAt.observedBy(now) || at > now || voice.registered == null) return
-        if (voice.registered && voice.lteVoice == true && at > lastLteSuccess.observedBy(now)) {
-            lastLteSuccess = at
-            if (at <= lastStatus?.at.observedBy(now)) prefs.edit().putLong(successKey, at).apply()
-        }
-        if (at <= lastStatus?.at.observedBy(now)) return
         val mask = if (voice.registered) voice.confirmedVoice else -1
+        val previous = lastStatus?.at.observedBy(now)
+        if (at < previous) {
+            if (mask > 0 && mask and 1 != 0) rememberRecovery(at, now)
+            return
+        }
+        // Android may identify LTE or NR after reporting cellular IMS. Only
+        // refine an unknown route once, preserving the original event time.
+        if (at == previous && (statusOrder != order || lastStatus?.mask != 0 ||
+                (mask != 1 && mask != 4))) return
+        if (mask > 0 && mask and 1 != 0 && at > lastLteSuccess.observedBy(now)) lastLteSuccess = at
+        statusOrder = order
         lastStatus = PastVoice(at, mask)
         val edit = prefs.edit().putString(lastKey, "$at,$mask")
         if (lastLteSuccess.observedBy(now) > clearedAt.observedBy(now)) edit.putLong(successKey, lastLteSuccess)
