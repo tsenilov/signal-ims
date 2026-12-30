@@ -343,6 +343,16 @@ class CarrierScreenTest {
             assertTrue(context.getString(R.string.help_about_1, "43").contains("43"))
             assertTrue(context.getString(R.string.voice_ims_registered).contains("IMS"))
             assertTrue(context.getString(R.string.sim_temporarily_unavailable, "SIM2").contains("SIM2"))
+            for (resource in listOf(R.string.trace_attempt, R.string.checked_seconds)) {
+                val rendered = context.getString(resource, 23)
+                assertEquals("$language: $rendered", listOf(2, 3), rendered.mapNotNull { it.digitToIntOrNull() })
+            }
+            val progress = context.getString(R.string.update_downloaded_1, "57")
+            assertTrue(language, "57" in progress && progress.count { it == '%' } == 1)
+            val previous = context.getString(R.string.editor_before_changes_nvolte_1_vowifi_2, "LTE1", "WIFI2")
+            assertTrue(language, previous.substringBefore('\n', "").isNotBlank())
+            val services = previous.substringAfter('\n')
+            assertTrue(language, "VoLTE — LTE1" in services && "VoWiFi — WIFI2" in services)
         }
         val logos = operators.values.mapNotNull { it.logo }.distinct()
         assertTrue(logos.size >= 29)
