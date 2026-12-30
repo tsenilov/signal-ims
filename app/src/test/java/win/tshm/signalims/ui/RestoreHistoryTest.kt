@@ -28,6 +28,18 @@ class RestoreHistoryTest {
         assertEquals("—", first.copy(delayMs = null).elapsedLabel(Locale.US))
     }
 
+    @Test fun stageIntervalsUseTheLocaleAndExcludeRetryDelaysAndUnknownClocks() {
+        assertEquals("+30,2 с", checked.intervalLabel(written, Locale.forLanguageTag("ru")))
+        assertEquals("+30.2 с", checked.intervalLabel(written, Locale.US))
+        assertEquals("+3.8 с", finished.intervalLabel(checked, Locale.US))
+        for (previous in listOf(null, first, written.copy(delayMs = null), checked,
+            checked.copy(delayMs = 44_340L), finished)) {
+            assertNull(checked.intervalLabel(previous, Locale.US))
+        }
+        assertNull(checked.copy(delayMs = null).intervalLabel(written, Locale.US))
+        assertNull(written.copy(state = BootState.STARTED).intervalLabel(first, Locale.US))
+    }
+
     @Test fun olderAttemptsKeepTheirCombinedResultWithoutBorrowingAnotherReadback() {
         val legacy = requireNotNull(BootEvent.decode("1|21000|FINISHED|RESTORED"))
         val history = listOf(first, legacy, written, checked, finished)

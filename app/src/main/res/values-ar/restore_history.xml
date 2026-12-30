@@ -1,6 +1,6 @@
 <resources>
     <string name="trace_title">الاستعادة التلقائية بعد إعادة التشغيل</string>
-    <string name="trace_clock">الوقت بالثواني منذ تلقّي التطبيق إشعار إعادة التشغيل من Android.</string>
+    <string name="trace_clock">الوقت بالثواني منذ تلقّي التطبيق إشعار إعادة التشغيل من Android. تشير علامة الجمع (+) إلى الوقت المنقضي منذ الحدث السابق في هذه المحاولة.</string>
     <string name="trace_received">تم تلقّي إشعار إعادة التشغيل</string>
     <string name="trace_attempt">المحاولة %1$d</string>
     <string name="trace_waiting">في الانتظار</string>

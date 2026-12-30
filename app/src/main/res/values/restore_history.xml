@@ -1,6 +1,6 @@
 <resources>
     <string name="trace_title">Automatic restore after restart</string>
-    <string name="trace_clock">Seconds since the app received the Android restart notification.</string>
+    <string name="trace_clock">Seconds since the app received the Android restart notification. A plus sign shows the time since the previous event in this attempt.</string>
     <string name="trace_received">Restart detected</string>
     <string name="trace_attempt">Attempt %1$d</string>
     <string name="trace_waiting">Waiting</string>

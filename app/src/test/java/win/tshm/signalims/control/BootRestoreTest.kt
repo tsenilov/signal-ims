@@ -265,6 +265,108 @@ internal class BootRestoreTest {
         return plan
     }
 
+    @Test fun lostWriteResponseRetiresTheConnectionButLeavesTheUntouchedSimDue() {
+        for (error in listOf(java.io.EOFException(), java.net.SocketException(),
+            java.io.IOException(java.net.SocketTimeoutException()), javax.net.ssl.SSLException("closed"),
+            java.nio.channels.ClosedChannelException())) {
+            val plan = nextBoot()
+            val generation = plan.boot()
+            val writes = BootWrites(plan, generation)
+            val calls = mutableListOf<Identity>()
+            lines.forEach { id ->
+                writes.restore(id) {
+                    assertTrue(plan.ownsAttempt(id, generation))
+                    calls += id
+                    throw error
+                }
+            }
+            assertTrue(writes.disconnected)
+            assertEquals(listOf(first), calls)
+            assertEquals(setOf(first.fileName), writes.attempted)
+            assertEquals(mapOf(first to Notice(NoticeKind.UNVERIFIED)), writes.messages)
+            val remaining = plan.due(generation)
+            assertEquals(setOf(second.fileName), remaining)
+            assertTrue(retryBoot(0, remaining))
+            plan.finish(generation, writes.messages, emptySet(), retry = true) { ReadbackLine.CURRENT }
+            val fresh = BootPlan(RuntimeEnvironment.getApplication())
+            val next = BootWrites(fresh, generation)
+            lines.forEach { id -> next.restore(id) { calls += id; outcome } }
+            assertEquals(lines, calls)
+            assertEquals(mapOf(second to outcome), next.verified)
+            assertTrue(fresh.due(generation).isEmpty())
+            fresh.finish(generation, mapOf(second to outcome.notice(live)), emptySet(), lines) { ReadbackLine.CURRENT }
+            assertEquals(listOf(Notice(NoticeKind.UNVERIFIED, 1).render(),
+                outcome.notice(live).copy(slot = 2).render()), fresh.lastResult()?.lines())
+        }
+    }
+
+    @Test fun localRefusalLeavesTheSessionUsableAndCancellationPreservesTheMarker() {
+        val plan = nextBoot()
+        val writes = BootWrites(plan, plan.boot())
+        writes.restore(first) { throw ControlError(NoticeKind.CONFLICT) }
+        assertFalse(writes.disconnected)
+        writes.restore(second) { outcome }
+        assertEquals(NoticeKind.CONFLICT, writes.messages[first]?.kind)
+        assertEquals(mapOf(second to outcome), writes.verified)
+
+        val later = nextBoot()
+        val cancelled = BootWrites(later, later.boot())
+        assertThrows(CancellationException::class.java) {
+            cancelled.restore(first) { throw CancellationException() }
+        }
+        assertEquals(setOf(second.fileName), later.due(later.boot()))
+        assertEquals(NoticeKind.UNVERIFIED, later.lastFor(first)?.notice?.kind)
+    }
+
+    @Test fun summaryOnlyResumeWaitsForEveryMarkedSimAndPublishesOnce() {
+        val plan = nextBoot()
+        val generation = plan.boot()
+        plan.mark(first, generation)
+        plan.mark(second, generation, Notice(NoticeKind.SYSTEM_RESTORED))
+        val before = lines.map { plan.lastFor(it) }
+        assertTrue(plan.retrySummary(generation, 1) { error("subscription service restarting") })
+        assertTrue(plan.retrySummary(generation, 2) { emptyList() })
+        assertTrue(plan.retrySummary(generation, 3) { listOf(second) })
+        assertTrue(plan.retrySummary(generation, 4) { lines + first.copy(subId = 99) })
+        assertNull(plan.lastResult())
+        val fresh = BootPlan(RuntimeEnvironment.getApplication())
+        assertFalse(fresh.retrySummary(generation, 5) { lines.reversed() })
+        assertEquals(listOf(Notice(NoticeKind.UNVERIFIED, 1).render(),
+            Notice(NoticeKind.SYSTEM_RESTORED, 2).render()), fresh.lastResult()?.lines())
+        assertFalse(fresh.retrySummary(generation, 6) { error("already published") })
+        assertEquals(before, lines.map { fresh.lastFor(it) })
+        assertTrue(fresh.due(generation).isEmpty())
+    }
+
+    @Test fun exhaustedPublicationDoesNotAttributeAResultToAReplacement() {
+        val plan = nextBoot()
+        val generation = plan.boot()
+        plan.mark(first, generation, outcome.notice(live))
+        plan.mark(second, generation)
+        val active = listOf(first.copy(subId = 99), second)
+        assertTrue(plan.retrySummary(generation, 5) { active })
+        assertFalse(plan.retrySummary(generation, 6) { active })
+        assertEquals(listOf(Notice(NoticeKind.UNVERIFIED, 2).render(), Notice(NoticeKind.MISSING_SIM).render()),
+            plan.lastResult()?.lines())
+        assertEquals(outcome.notice(live), plan.lastFor(first)?.notice)
+        assertNull(plan.lastFor(active.first()))
+    }
+
+    @Test fun summaryResumeRespectsCancellationPermissionAndManualDecisions() {
+        val plan = nextBoot()
+        val generation = plan.boot()
+        lines.forEach { plan.mark(it, generation) }
+        assertThrows(CancellationException::class.java) {
+            plan.retrySummary(generation, 1) { throw CancellationException() }
+        }
+        assertNull(plan.lastResult())
+        assertFalse(plan.retrySummary(generation, 2) { throw ControlError(NoticeKind.NO_PERMISSION) })
+        assertEquals(Notice(NoticeKind.NO_PERMISSION).render(), plan.lastResult())
+        lines.forEach { plan.set(it, true) }
+        assertFalse(plan.retrySummary(generation, 3) { lines })
+        assertNull(plan.lastResult())
+    }
+
     @Test fun lateEsimSharesRetryLimitAndEarlierResultSurvivesProcessRestart() {
         val plan = nextBoot()
         val generation = plan.boot()

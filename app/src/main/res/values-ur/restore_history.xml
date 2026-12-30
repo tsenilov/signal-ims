@@ -1,6 +1,6 @@
 <resources>
     <string name="trace_title">دوبارہ شروع ہونے پر خودکار بحالی</string>
-    <string name="trace_clock">ایپ کو Android سے دوبارہ شروع ہونے کا پیغام ملنے کے بعد گزرا ہوا وقت، سیکنڈ میں۔</string>
+    <string name="trace_clock">ایپ کو Android سے دوبارہ شروع ہونے کا پیغام ملنے کے بعد گزرا ہوا وقت، سیکنڈ میں۔ جمع کا نشان (+) بتاتا ہے کہ اس کوشش میں پچھلے واقعے کے بعد کتنا وقت گزرا ہے۔</string>
     <string name="trace_received">دوبارہ شروع ہونے کا پیغام موصول ہوا</string>
     <string name="trace_attempt">کوشش %1$d</string>
     <string name="trace_waiting">انتظار ہے</string>

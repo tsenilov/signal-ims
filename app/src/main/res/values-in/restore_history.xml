@@ -1,6 +1,6 @@
 <resources>
     <string name="trace_title">Pemulihan otomatis setelah mulai ulang</string>
-    <string name="trace_clock">Waktu dalam detik sejak aplikasi menerima pemberitahuan mulai ulang dari Android.</string>
+    <string name="trace_clock">Waktu dalam detik sejak aplikasi menerima pemberitahuan mulai ulang dari Android. Tanda tambah (+) menunjukkan waktu sejak peristiwa sebelumnya dalam upaya ini.</string>
     <string name="trace_received">Mulai ulang terdeteksi</string>
     <string name="trace_attempt">Percobaan ke-%1$d</string>
     <string name="trace_waiting">Menunggu</string>

@@ -175,6 +175,42 @@ internal class BootPlan(private val app: Context) {
             if (ownsAttempt(id, generation) || systemRestored(id, generation))
                 lastFor(id)?.notice?.let { results += it.copy(slot = id.slot + 1) }
         }
+        publish(generation, editor, results)
+    }
+
+    // WorkManager may restart after the last pre-IPC marker. Wait for the
+    // complete set of marked subscriptions before committing a final summary.
+    // Called under radioLock, with no discovery, new attempt or radio access.
+    fun retrySummary(generation: Int, attempt: Int, activeLines: () -> List<Identity>): Boolean {
+        if (boot() != generation || due(generation).isNotEmpty() || lastResult() != null) return false
+        var denied = false
+        val active = try { activeLines() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                denied = e is ControlError && e.kind == NoticeKind.NO_PERMISSION
+                null
+            }
+        // Recheck ownership after the subscription service returns.
+        val marked = markedResults(generation)
+        if (marked.isEmpty()) return false
+        val current = active.orEmpty().unambiguousLines().filter { it.fileName in marked }
+        val missing = marked.keys - current.map { it.fileName }.toSet()
+        if (!denied && retryBoot(attempt, missing)) return true
+        val results = current.map { id ->
+            val notice = lastFor(id)?.notice ?: Notice(NoticeKind.UNVERIFIED)
+            notice.copy(slot = id.slot + 1)
+        }.toMutableList()
+        // Never attach an old subscription's result to a replacement in its slot.
+        if (missing.isNotEmpty()) results += Notice(when {
+            denied -> NoticeKind.NO_PERMISSION
+            active == null -> NoticeKind.LOADING
+            else -> NoticeKind.MISSING_SIM
+        })
+        publish(generation, prefs.edit(), results)
+        return false
+    }
+
+    private fun publish(generation: Int, editor: SharedPreferences.Editor, results: List<Notice>) {
         if (results.isEmpty() || boot() != generation) return
         val summary = results.sortedBy { it.slot ?: Int.MAX_VALUE }
         check(editor.putString("result", summary.joinToString("\n") { it.encode() })
@@ -356,6 +392,37 @@ internal class BootChecks(private val trace: BootTrace.Attempt? = null) {
     }
 }
 
+// Only this session can mark a line for writing. The next worker builds
+// a fresh batch from due(), which excludes every uncertain IPC result.
+internal class BootWrites(private val plan: BootPlan, private val generation: Int) {
+    val attempted = mutableSetOf<String>()
+    val verified = linkedMapOf<Identity, BootRecovery.Outcome>()
+    val messages = linkedMapOf<Identity, Notice>()
+    var disconnected = false
+        private set
+
+    fun restore(id: Identity, write: () -> BootRecovery.Outcome) {
+        if (disconnected || plan.boot() != generation || id.fileName !in plan.due(generation)) return
+        plan.mark(id, generation)
+        attempted.add(id.fileName)
+        try {
+            verified[id] = write()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (error: ControlError) {
+            messages[id] = error.notice()
+        } catch (error: Exception) {
+            messages[id] = Notice(NoticeKind.UNVERIFIED)
+            // An established TLS session can also fail without a nested
+            // socket exception. Retire it without retrying its command.
+            disconnected = error.isTransportFailure() ||
+                generateSequence<Throwable>(error) { it.cause }.take(12).any {
+                    it is javax.net.ssl.SSLException || it is java.nio.channels.ClosedChannelException
+                }
+        }
+    }
+}
+
 // Once all per-line outcomes are known, a transport close failure cannot
 // invalidate them. Failures before that point must reach the worker.
 internal fun <T> withBootSession(connect: ((T) -> Unit) -> Unit, run: (T) -> Unit) {
@@ -468,22 +535,18 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             bootRead { journal?.reconcile(generation, plan.markedResults(generation)) }
             plan.due(generation)
         }
-        // WorkManager may resume after the final pre-IPC marker but before the
-        // response was journalled. Publish the uncertain outcome without ADB.
         if (enrolled.isEmpty()) {
-            radioLock.withLock {
-                if (plan.lastResult() == null) {
-                    val active = bootRead { app.activeLines() }.orEmpty()
-                    plan.finish(generation, emptyMap(), emptySet(), active) { ReadbackLine.CHANGED }
-                }
+            val retry = radioLock.withLock {
+                plan.retrySummary(generation, runAttemptCount) { app.activeLines() }
             }
-            return@withContext Result.success()
+            return@withContext if (retry) Result.retry() else Result.success()
         }
         val trace = bootRead { journal?.start(generation, runAttemptCount, enrolled) }
         val checks = BootChecks(trace)
-        val attempted = mutableSetOf<String>()
-        val verified = linkedMapOf<Identity, BootRecovery.Outcome>()
-        val messages = linkedMapOf<Identity, Notice>()
+        val writes = BootWrites(plan, generation)
+        val attempted = writes.attempted
+        val verified = writes.verified
+        val messages = writes.messages
         var firstPass: Map<Identity, BootRecovery.Outcome>? = null
         fun status(id: Identity, outcome: BootRecovery.Outcome?): ReadbackLine {
             val eligible = if (id.fileName in attempted) plan.ownsAttempt(id, generation)
@@ -607,10 +670,7 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                             continue
                         }
                         if (plan.confirmSystemProfiles(generation, listOf(id), ::alreadyRestored).isNotEmpty()) continue
-                        // Record the attempt before IPC. A lost response must not trigger another write.
-                        plan.mark(id, generation)
-                        attempted.add(id.fileName)
-                        try {
+                        writes.restore(id) {
                             val device = Device(app, adb, id)
                             val recovery = BootRecovery(ProfileDevice(app, adb, id), ProfileFile(app, id),
                                 device, RecoveryStore(app, id))
@@ -620,16 +680,15 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                                 device.restartIms()
                                 bootRead { trace?.settling(id.fileName) }
                             }
-                            verified[id] = outcome
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (error: ControlError) {
-                            messages[id] = error.notice()
-                        } catch (_: Exception) {
-                            messages[id] = Notice(NoticeKind.UNVERIFIED)
+                            outcome
+                        }
+                        if (writes.disconnected) {
+                            blocked = NoticeKind.NO_ADB
+                            break
                         }
                     }
                     worker.ensureActive()
+                    if (writes.disconnected) return@withBootSession
                     firstPass = initialReadback(verified, messages, ::status, checks) { id ->
                         worker.ensureActive()
                         Device(app, adb, id).snapshot()

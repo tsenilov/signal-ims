@@ -1,6 +1,6 @@
 <resources>
     <string name="trace_title">रीस्टार्ट के बाद अपने आप बहाल करना</string>
-    <string name="trace_clock">ऐप को Android से रीस्टार्ट की सूचना मिलने के बाद बीता समय, सेकंड में।</string>
+    <string name="trace_clock">ऐप को Android से रीस्टार्ट की सूचना मिलने के बाद बीता समय, सेकंड में। प्लस का निशान (+) दिखाता है कि इस कोशिश की पिछली घटना के बाद कितना समय बीता है।</string>
     <string name="trace_received">रीस्टार्ट की सूचना मिली</string>
     <string name="trace_attempt">कोशिश %1$d</string>
     <string name="trace_waiting">इंतज़ार है</string>

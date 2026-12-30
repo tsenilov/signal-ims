@@ -22,6 +22,18 @@ internal fun BootEvent.elapsedLabel(locale: Locale): String {
     return localized(R.string.history_duration, "$seconds с", seconds)
 }
 
+// This is an interval between observations on the same SIM, not an
+// estimate of when registration happened. Keep WorkManager backoff separate.
+internal fun BootEvent.intervalLabel(previous: BootEvent?, locale: Locale): String? {
+    if (previous == null || attempt != previous.attempt || state == BootState.STARTED) return null
+    val start = previous.delayMs ?: return null
+    val end = delayMs ?: return null
+    // Omit simultaneous observations and intervals that would round to +0.0.
+    if (end - start < 50L) return null
+    val seconds = String.format(locale, "%+.1f", (end - start) / 1000.0)
+    return localized(R.string.history_duration, "$seconds с", seconds)
+}
+
 // Only VOICE_READY records when the app first confirmed voice availability.
 // The network may have registered the line earlier.
 internal fun BootEvent.traceLabel(history: List<BootEvent> = emptyList()): String {
@@ -93,8 +105,13 @@ internal fun RestoreHistory(id: Identity) {
             if (start && index > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = colors.outlineVariant)
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).semantics(mergeDescendants = true) {},
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(event.elapsedLabel(locale), Modifier.weight(1f), style = type.labelLarge, color = colors.primary)
-                Text(event.traceLabel(rows), Modifier.weight(3f),
+                Column(Modifier.weight(1f)) {
+                    Text(event.elapsedLabel(locale), style = type.labelLarge, color = colors.primary)
+                    event.intervalLabel(rows.getOrNull(index - 1), locale)?.let { interval ->
+                        Text(interval, style = type.labelMedium, color = colors.onSurfaceVariant)
+                    }
+                }
+                Text(event.traceLabel(rows), Modifier.weight(2.5f),
                     style = if (start) type.titleSmall else type.bodyMedium)
             }
         }

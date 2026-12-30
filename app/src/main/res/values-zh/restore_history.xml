@@ -1,6 +1,6 @@
 <resources>
     <string name="trace_title">重启后自动恢复</string>
-    <string name="trace_clock">从应用收到 Android 重启通知时开始计时，单位为秒。</string>
+    <string name="trace_clock">从应用收到 Android 重启通知时开始计时，单位为秒。加号表示本次尝试中距上一事件的时间。</string>
     <string name="trace_received">已收到重启通知</string>
     <string name="trace_attempt">第 %1$d 次尝试</string>
     <string name="trace_waiting">等待中</string>

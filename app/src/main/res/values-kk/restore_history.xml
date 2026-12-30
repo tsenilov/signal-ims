@@ -1,6 +1,6 @@
 <resources>
     <string name="trace_title">Қайта іске қосылғаннан кейін автоматты түрде қалпына келтіру</string>
-    <string name="trace_clock">Қолданба Android жүйесінен қайта іске қосу туралы хабар алған сәттен бері өткен уақыт (секундпен).</string>
+    <string name="trace_clock">Қолданба Android жүйесінен қайта іске қосу туралы хабар алған сәттен бері өткен уақыт (секундпен). «+» белгісі осы әрекеттегі алдыңғы оқиғадан бері қанша уақыт өткенін көрсетеді.</string>
     <string name="trace_received">Қайта іске қосу туралы хабар алынды</string>
     <string name="trace_attempt">%1$d-әрекет</string>
     <string name="trace_waiting">Күту</string>

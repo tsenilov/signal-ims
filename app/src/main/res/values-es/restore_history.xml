@@ -1,6 +1,6 @@
 <resources>
     <string name="trace_title">Restauración automática tras el reinicio</string>
-    <string name="trace_clock">Segundos desde que la app recibió el aviso de reinicio de Android.</string>
+    <string name="trace_clock">Segundos desde que la app recibió el aviso de reinicio de Android. El signo «+» indica el tiempo transcurrido desde el evento anterior de este intento.</string>
     <string name="trace_received">Reinicio detectado</string>
     <string name="trace_attempt">Intento %1$d</string>
     <string name="trace_waiting">En espera</string>
