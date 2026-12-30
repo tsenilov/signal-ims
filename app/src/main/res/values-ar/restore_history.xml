@@ -11,6 +11,7 @@
     <string name="trace_wifi">لا يوجد اتصال بشبكة Wi-Fi</string>
     <string name="trace_search">جارٍ البحث عن خدمة تصحيح الأخطاء لاسلكيًا</string>
     <string name="trace_settling">في انتظار استقرار المودم</string>
+    <string name="trace_at_check">وقت التحقّق · %1$s</string>
     <string name="trace_voice_ready">تم تأكيد الاتصال الصوتي عبر IMS</string>
     <string name="trace_debug">تصحيح الأخطاء لاسلكيًا غير متاح</string>
     <string name="trace_adb">لا يوجد اتصال بخدمة ADB المحلية</string>

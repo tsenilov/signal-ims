@@ -346,6 +346,8 @@ class CarrierScreenTest {
     @Test fun backgroundCancelsTheDeadlineAndDoesNotReplayARead() = render("readPause", true, false, 1f)
     @Test fun startupShowsSavedThenVerifiedVoiceWithoutAnEditor() = render("startup", true, false, 1f)
     @Test fun diagnosticsGroupsAndBackNavigation() = render("tools", false, false, 1f)
+    @Test fun unchangedSimKeepsHandoverAndClearUndoAcrossSubscriptionChanges() =
+        render("changingSims", false, false, 1f)
     @Test fun tenSwitchesWithLargeText() = render("historyLarge", false, true, 1.4f, 340)
     @Test fun historyWithMeasuredAndUnknownTime() = render("history", false, false, 1f)
 
@@ -502,13 +504,20 @@ class CarrierScreenTest {
             val historyAt = androidx.compose.runtime.mutableStateOf<Long?>(null)
             val yandexRegistered = androidx.compose.runtime.mutableStateOf(false)
             var selectedGuide: CarrierEntry? = null
+            val activeIds = androidx.compose.runtime.mutableStateOf(listOf(checkNotNull(sim.identity)))
+            val since = androidx.compose.runtime.mutableLongStateOf(1L)
+            var histories = emptyMap<Identity, LineHistory>()
             var installs = 0
             var details = 0
             activity.setContent(parent = recomposer) {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                         Surface(Modifier.fillMaxSize()) {
-                            if (name == "startup") {
+                            if (name == "changingSims") {
+                                val lines = rememberLineHistories(activity, activeIds.value, WifiPhase.ONLINE, true, since.longValue)
+                                androidx.compose.runtime.SideEffect { histories = lines }
+                                HistoryPage(lines.getValue(checkNotNull(sim.identity)).journal, sim.name) {}
+                            } else if (name == "startup") {
                                 val id = checkNotNull(sim.identity)
                                 val now = System.currentTimeMillis()
                                 val saved = PastVoice(diagnosisAt.longValue, 2)
@@ -637,6 +646,36 @@ class CarrierScreenTest {
             fun click(node: SemanticsNode) {
                 assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
                 settle()
+            }
+            if (name == "changingSims") {
+                val id = checkNotNull(sim.identity)
+                val peer = checkNotNull(yandex.identity)
+                val original = histories.getValue(id)
+                val beforeClear = original.journal.entries
+                val session = checkNotNull(original.session)
+                session.sample(id, 1, 100, 100, 2, false)
+                session.network(WifiPhase.OFFLINE, 200)
+                click(checkNotNull(tag("clearHistory")))
+                activeIds.value = listOf(peer, id)
+                settle()
+                val removed = histories.getValue(peer)
+                assertEquals(original, histories.getValue(id))
+                assertTrue(removed.journal.entries.isEmpty())
+                activeIds.value = listOf(id)
+                settle()
+                assertEquals(original, histories.getValue(id))
+                session.sample(id, 2, 550, 550, 1, false)
+                val arrived = Transition(Route.VoWiFi, Route.VoLTE, 550, 350)
+                assertEquals(listOf(arrived), original.journal.entries)
+                click(checkNotNull(tag("undoHistory")))
+                assertEquals(beforeClear.prepend(arrived), VoiceJournal(activity, id).entries)
+                activeIds.value = listOf(peer, id)
+                since.longValue = 600L
+                settle()
+                assertNotSame(removed.session, histories.getValue(peer).session)
+                assertNotSame(original.session, histories.getValue(id).session)
+                assertSame(original.journal, histories.getValue(id).journal)
+                return
             }
             if (name == "startup") {
                 fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }

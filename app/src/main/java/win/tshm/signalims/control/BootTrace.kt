@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
-internal enum class BootState { RECEIVED, STARTED, WAITING, SEARCHING, WRITTEN, SETTLING, VOICE_READY, CHECKED, RETRY, FINISHED }
+internal enum class BootState { RECEIVED, STARTED, WAITING, SEARCHING, WRITTEN, SETTLING, IMS_UNKNOWN, UNREGISTERED, VOICE_UNCONFIRMED, VOICE_READY, CHECKED, RETRY, FINISHED }
 
 // Attempts start at one. With no receiver timestamp (e.g. after an upgrade),
 // leave the offset unknown instead of reporting time since device startup.
@@ -93,6 +93,14 @@ internal class BootTrace(private val app: Context, private val now: () -> Long =
         fun searching(member: String) = phase(member, BootState.SEARCHING)
         fun settling(member: String) = phase(member, BootState.SETTLING)
         fun voiceReady(member: String) = phase(member, BootState.VOICE_READY)
+        fun observedVoice(member: String, sample: Snapshot) {
+            when {
+                sample.confirmedVoice != 0 -> voiceReady(member)
+                sample.registered == false -> phase(member, BootState.UNREGISTERED)
+                sample.registered == true -> phase(member, BootState.VOICE_UNCONFIRMED)
+                else -> phase(member, BootState.IMS_UNKNOWN)
+            }
+        }
         fun checked(member: String) = phase(member, BootState.CHECKED)
 
         fun written(member: String) = append(generation, setOf(member)) { _, delay ->

@@ -120,3 +120,33 @@ internal fun Context.verifyResume(network: Network, gapMs: Long, known: Map<Int,
         }
     }
 }
+
+// Main dispatcher only. Track the launch read, never a manual action, an
+// established session, or the replacement itself. A pause can race join().
+internal class InterruptedStartup {
+    private var initial: kotlinx.coroutines.Job? = null
+    private var pending = false
+    private var pauseNumber = 0L
+
+    fun track(job: kotlinx.coroutines.Job?) { initial = job }
+
+    fun pause(connected: Boolean) {
+        pauseNumber++
+        if (!connected && initial?.isActive == true) pending = true
+    }
+
+    fun discard() {
+        initial = null
+        pending = false
+    }
+
+    suspend fun resume(eligible: () -> Boolean, retry: () -> Unit) {
+        if (!pending) return
+        val job = initial ?: return
+        val whenRequested = pauseNumber
+        job.join()
+        if (whenRequested != pauseNumber || initial !== job) return
+        discard()
+        if (job.isCancelled && eligible()) retry()
+    }
+}

@@ -218,6 +218,25 @@ private fun LineTabs(tabs: SimTabs, enabled: Boolean, select: (String) -> Unit) 
     }
 }
 
+internal data class LineHistory(val journal: VoiceJournal, val session: RouteSession?)
+
+// Keep the journal (including undo) with the full SIM identity. The timer
+// also belongs to one uninterrupted foreground interval. Network changes
+// are measured by the existing session and must not create another one.
+@Composable
+internal fun rememberLineHistories(context: Context, ids: List<Identity>, wifi: WifiPhase?,
+                                   recording: Boolean, since: Long): Map<Identity, LineHistory> {
+    val histories = mutableMapOf<Identity, LineHistory>()
+    for (id in ids) key(id) {
+        val journal = remember(context) { VoiceJournal(context, id) }
+        val session = if (recording) remember(journal, since) {
+            RouteSession(id, wifi, since, journal::append)
+        } else null
+        histories[id] = LineHistory(journal, session)
+    }
+    return histories
+}
+
 @Composable
 internal fun MySims(
     controller: ImsController,
@@ -367,9 +386,10 @@ internal fun MySims(
     } }
     val observedLine by rememberUpdatedState(line)
     val activeIds = items.mapNotNull { it.identity }
-    val journals = remember(context, activeIds) { activeIds.associateWith { VoiceJournal(context, it) } }
-    val journal = journals[identity]
     val recording = resumed && visible && requested
+    val histories = rememberLineHistories(context, activeIds, wifi, recording, foregroundSince)
+    val journals = histories.mapValues { it.value.journal }
+    val journal = journals[identity]
     // Both layouts own the same timer. Publishing another line or history
     // must not restart a dwell when the selected title remains on screen.
     val header = remember(controller) { mutableStateOf<HeaderFrame?>(null) }
@@ -404,11 +424,9 @@ internal fun MySims(
     }
     // A first reading can arrive while the subscription list is still loading.
     // Accept it only from this foreground interval, never from a previous visit.
-    DisposableEffect(journals, recording, foregroundSince) {
-        if (recording) sessions = journals.mapValues { (id, history) ->
-            RouteSession(id, wifi, foregroundSince, history::append)
-        }
-        onDispose { sessions = emptyMap() }
+    SideEffect {
+        sessions = if (resumed && recording) histories.mapValues { checkNotNull(it.value.session) }
+            else emptyMap()
     }
     LaunchedEffect(sessions, controller) {
         val active = sessions
@@ -583,6 +601,7 @@ internal fun MySims(
                 delay(1200)
                 controller.wifiReturned()
             } else if (initial && controller.state.value.connected) controller.screenRecreated(network)
+            else if (resumed) controller.resumeStartup(network)
             if (controller.wifiPowerOff) return@collectLatest
             sessions.values.forEach { it.network(WifiPhase.ONLINE, monotonicMs()) }
             wifi = WifiPhase.ONLINE

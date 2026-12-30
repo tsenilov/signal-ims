@@ -37,6 +37,9 @@ internal fun Exception.notice() = Notice(when (this) {
     else -> NoticeKind.UNKNOWN
 })
 
+internal fun atBootCheck(status: String) =
+    localized(R.string.trace_at_check, "На момент проверки · $status", status)
+
 internal data class Notice(val kind: NoticeKind, val slot: Int? = null, val live: Snapshot? = null) {
     fun encode() = "v1|${kind.name}|${slot ?: 0}|${live?.encode().orEmpty()}"
 
@@ -54,7 +57,7 @@ internal data class Notice(val kind: NoticeKind, val slot: Int? = null, val live
     }
 
     fun render(): String {
-        val voice = live?.registrationStatus() ?: localized(R.string.boot_ims_unknown, "IMS · Нет данных")
+        val voice = atBootCheck(live?.registrationStatus() ?: localized(R.string.boot_ims_unknown, "IMS · Нет данных"))
         val message = when (kind) {
             NoticeKind.RESTORED -> localized(R.string.boot_settings_restored, "Настройки восстановлены") + ". $voice"
             NoticeKind.CURRENT -> localized(R.string.boot_settings_already_applied, "Настройки уже действовали") + ". $voice"

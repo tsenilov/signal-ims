@@ -11,6 +11,7 @@
     <string name="trace_wifi">Няма падключэння да Wi-Fi</string>
     <string name="trace_search">Пошук бесправадной адладкі</string>
     <string name="trace_settling">Стабілізацыя мадэма</string>
+    <string name="trace_at_check">На момант праверкі · %1$s</string>
     <string name="trace_voice_ready">Голас праз IMS пацверджаны</string>
     <string name="trace_debug">Бесправадная адладка недаступная</string>
     <string name="trace_adb">Няма злучэння з лакальным ADB</string>

@@ -11,6 +11,7 @@
     <string name="trace_wifi">Нет подключения к Wi-Fi</string>
     <string name="trace_search">Поиск беспроводной отладки</string>
     <string name="trace_settling">Стабилизация модема</string>
+    <string name="trace_at_check">На момент проверки · %1$s</string>
     <string name="trace_voice_ready">Голос через IMS подтверждён</string>
     <string name="trace_debug">Беспроводная отладка недоступна</string>
     <string name="trace_adb">Нет связи с локальным ADB</string>

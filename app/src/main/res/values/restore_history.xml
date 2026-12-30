@@ -11,6 +11,7 @@
     <string name="trace_wifi">No Wi-Fi connection</string>
     <string name="trace_search">Looking for wireless debugging</string>
     <string name="trace_settling">Waiting for the modem to settle</string>
+    <string name="trace_at_check">At the time of the check · %1$s</string>
     <string name="trace_voice_ready">IMS voice confirmed</string>
     <string name="trace_debug">Wireless debugging unavailable</string>
     <string name="trace_adb">No local ADB connection</string>

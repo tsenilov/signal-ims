@@ -11,6 +11,7 @@
     <string name="trace_wifi">Aucune connexion Wi-Fi</string>
     <string name="trace_search">Recherche du débogage sans fil</string>
     <string name="trace_settling">En attente de stabilisation du modem</string>
+    <string name="trace_at_check">Au moment de la vérification · %1$s</string>
     <string name="trace_voice_ready">Voix via IMS confirmée</string>
     <string name="trace_debug">Débogage sans fil indisponible</string>
     <string name="trace_adb">Aucune connexion à ADB en local</string>

@@ -11,6 +11,7 @@
     <string name="trace_wifi">Wi-Fi қосылымы жоқ</string>
     <string name="trace_search">Сымсыз жөндеу ізделуде</string>
     <string name="trace_settling">Модемнің тұрақтануын күту</string>
+    <string name="trace_at_check">Тексеру кезінде · %1$s</string>
     <string name="trace_voice_ready">IMS арқылы дауыс байланысы расталды</string>
     <string name="trace_debug">Сымсыз жөндеу қолжетімсіз</string>
     <string name="trace_adb">Жергілікті ADB қызметіне қосылым жоқ</string>

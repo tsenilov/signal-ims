@@ -340,6 +340,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     private val data = MutableStateFlow(offline(boot.lastResult()))
     val state = data.asStateFlow()
     private var automaticRead: Job? = null
+    private val startup = InterruptedStartup()
     private val pendingFrames = MutableStateFlow<StartupFrames?>(null)
     internal val frameSession = pendingFrames.asStateFlow()
     private var awaitingFrame: StartupFrames?
@@ -355,8 +356,10 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         if (data.value.knownPair && cm?.getNetworkCapabilities(cm.activeNetwork)
                 ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true && pairPrefs.getBoolean("resume", true) &&
             app.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED)
+                android.content.pm.PackageManager.PERMISSION_GRANTED) {
             establish(null, null, automatic = true, started = monotonicMs())
+            startup.track(automaticRead)
+        }
     }
 
     private fun offline(message: String?) = ControlState(
@@ -419,6 +422,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
 
     fun disconnect() {
         if (data.value.busy) return
+        startup.discard()
         stopObserving()
         pairPrefs.edit().putBoolean("resume", false).apply()
         stopDiscovery()
@@ -459,6 +463,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
     private fun establish(code: String?, pairing: Int?, manual: Int? = null, automatic: Boolean = false,
                           started: Long? = null) {
         if (data.value.busy || data.value.connected) return
+        startup.discard()
         if (manual == null) startDiscovery(includePairing = !automatic)
         data.update { it.copy(busy = true, message = if (code != null) localized(R.string.access_pairing, "Сопряжение…") else localized(R.string.access_looking_for_this_phone, "Ищем телефон…")) }
         val task = viewModelScope.launch {
@@ -606,7 +611,21 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // The resumed Wi-Fi collector also covers a pause before its first
+    // network callback. Wait for discovery and any blocking read to unwind.
+    internal suspend fun resumeStartup(network: android.net.Network) {
+        startup.resume(eligible = {
+            val state = data.value
+            ImsEvents.visible && !wifiPowerOff && !state.connected &&
+                state.canResumeAccess(pairPrefs.getBoolean("resume", true)) &&
+                app.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                runCatching { app.sameWifi(network) }.getOrDefault(false)
+        }) { establish(null, null, automatic = true, started = monotonicMs()) }
+    }
+
     internal fun pauseResumeCheck() {
+        startup.pause(data.value.connected)
         resumeCheck?.cancel()
         automaticRead?.cancel()
         poll?.cancel()
@@ -704,6 +723,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
                         at = measured.at, order = measured.order, issue = issue, nrMode = policy.nrMode,
                         settingsAt = if (issue == DiagnosticIssue.OFFLINE || live?.settings == null) 0L else start.at,
                         offlineEventOrder = if (issue == DiagnosticIssue.OFFLINE && voice != null) fallback?.order ?: 0L else 0L,
+                        offlineIdentity = if (issue == DiagnosticIssue.OFFLINE) id else null,
                         serviceSample = capabilities.takeIf { live != null && fallback == null && issue == null },
                         modes = if (live != null && online && !wifiPowerOff) modes else CallingModes())
                 }
@@ -774,6 +794,7 @@ class ImsController(private val app: Application) : AndroidViewModel(app) {
 
     @Volatile private var handoverBoundary = 0L
     internal suspend fun wifiReturned() {
+        startup.discard()
         handoverBoundary = VoiceStamp().order
         // Timeout alone cannot make pre-handover data current. Wait for any in-flight
         // operation, or let the foreground collector cancel us on pause or network loss.

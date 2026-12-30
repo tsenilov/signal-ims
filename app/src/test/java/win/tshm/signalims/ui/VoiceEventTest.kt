@@ -227,4 +227,42 @@ class VoiceEventTest {
             assertEquals(0, result.activeVoiceMask(false))
         }
     }
+
+    @Test fun sameCellEventCanResolveItsUnknownRouteOnceWithoutRenewingTheReading() {
+        val signal = event.copy(bearer = Bearer.CELL)
+        fun sample(network: Int) = line.offline(OfflineReading(id, signal.snapshot(network), signal.observedAt, signal.order))
+        val unknown = requireNotNull(sample(0).offlineDiagnosis(id)).copy(previousOnly = true)
+        for ((network, mask) in listOf(13 to 1, 20 to 4)) {
+            val route = sample(network)
+            val refined = unknown.withVoice(id, route)
+            assertEquals(mask, refined.voice?.confirmedVoice)
+            assertEquals(unknown.at, refined.at)
+            assertEquals(unknown.order, refined.order)
+            assertTrue(refined.previousOnly)
+            assertEquals(0L, refined.settingsAt)
+            assertNull(refined.voice?.volte)
+            assertNull(refined.voice?.vowifi)
+            assertSame(refined, refined.withVoice(id, sample(0)))
+            assertSame(refined, refined.withVoice(id, sample(if (network == 13) 20 else 13)))
+            assertSame(unknown, unknown.withVoice(id.copy(subId = 99), route))
+            assertSame(unknown, unknown.withVoice(id.copy(carrier = 55), route))
+            assertSame(unknown, unknown.withVoice(id, route.copy(checkedAt = signal.observedAt + 1)))
+            assertSame(unknown, unknown.withVoice(id, route.copy(voiceOrder = 1L)))
+            assertSame(unknown, unknown.withVoice(id, route.copy(offlineLive = false)))
+            assertSame(unknown, unknown.withVoice(id, route.copy(wifiVoice = true)))
+        }
+    }
+
+    @Test fun lateOfflineReadMayNotReplaceANewerEventEvenWithALaterWallClock() {
+        val sample = line.offline(OfflineReading(id, event.copy(bearer = Bearer.CELL).snapshot(0), event.observedAt, 5))
+        val current = requireNotNull(sample.offlineDiagnosis(id))
+        val late = sample.copy(voiceOrder = 4, checkedAt = event.observedAt + 1, lteVoice = true)
+        assertFalse(requireNotNull(late.offlineDiagnosis(id)).newerOfflineThan(current))
+        assertSame(current, current.withVoice(id, late))
+        assertSame(current, current.withVoice(id, sample.copy(registered = false)))
+        val negative = current.copy(voice = Snapshot(null, null, false))
+        assertSame(negative, negative.withVoice(id, sample.copy(lteVoice = true)))
+        val legacy = current.copy(offlineEventOrder = 0)
+        assertSame(legacy, legacy.withVoice(id, sample.copy(lteVoice = true)))
+    }
 }

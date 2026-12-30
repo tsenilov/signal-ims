@@ -523,4 +523,33 @@ internal class BootRestoreTest {
             withBootSession<Unit>({ run -> run(Unit); throw CancellationException() }) {}
         }
     }
+
+    @Test fun registrationAtTwentySecondsDoesNotRewriteTwoEarlierChecksOrOpenAnotherSession() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val generation = nextBoot().boot()
+        var clock = 0L
+        val journal = BootTrace(app) { clock }
+        val members = lines.map { it.fileName }.toSet()
+        journal.received(generation, members)
+        val checks = BootChecks(journal.start(generation, 0, members))
+        val messages = mutableMapOf<Identity, Notice>()
+        var connections = 0
+        fun registration() = if (clock < 20_000L) Snapshot.parse("SIGNAL1 11000") else live
+        checks.verify(31000, pending, null, { error("unexpected search") }, { clock }, { clock += it }) {
+            _, batch, early ->
+            readBootPass(batch, messages, current, checks, early) { consume ->
+                connections++
+                consume { registration() }
+            }
+        }
+        assertEquals(2, connections)
+        clock = 20_000L
+        assertEquals(1, registration().confirmedVoice)
+        assertEquals(false, messages.getValue(first).live?.registered)
+        assertTrue(messages.getValue(first).render().contains(app.getString(
+            win.tshm.signalims.R.string.trace_at_check, messages.getValue(first).live!!.registrationStatus())))
+        val events = journal.events(first).first()
+        assertEquals(listOf(7000L, 15000L), events.filter { it.state == BootState.UNREGISTERED }.map { it.delayMs })
+        assertFalse(events.any { it.state == BootState.VOICE_READY })
+    }
 }

@@ -304,7 +304,9 @@ internal class BootChecks(private val trace: BootTrace.Attempt? = null) {
         if (trace == null || notice.live == null) return
         if (notice.kind == NoticeKind.CURRENT || notice.kind == NoticeKind.RESTORED)
             bootRead { trace.checked(id.fileName) }
-        if (notice.live.confirmedVoice != 0) bootRead { trace.voiceReady(id.fileName) }
+        // Each read has its own timestamp, even if a second line keeps
+        // the worker alive long after this SIM's last registration check.
+        bootRead { trace.observedVoice(id.fileName, notice.live) }
     }
 
     fun failed(id: Identity, error: Exception) {

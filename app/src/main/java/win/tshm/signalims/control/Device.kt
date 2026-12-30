@@ -63,6 +63,7 @@ internal data class Diagnosis(val allowed: Int?, val volte: Boolean?, val vowifi
                               val modes: CallingModes = CallingModes(),
                               val services: ImsServices = ImsServices(),
                               val offlineEventOrder: Long = 0L,
+                              val offlineIdentity: Identity? = null,
                               val serviceSample: ServiceSample? = null,
                               val previousOnly: Boolean = false,
                               // Voice events never change the timestamp of the last settings read.

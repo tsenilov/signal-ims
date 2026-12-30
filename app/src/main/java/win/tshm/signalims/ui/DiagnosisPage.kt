@@ -68,11 +68,23 @@ internal fun Diagnosis.advice(): String? = when {
 // voice from Wi-Fi or launch a full diagnostic read on each IMS callback.
 internal fun Diagnosis.withVoice(id: Identity, line: LineState?): Diagnosis {
     if (line == null || line.slot != id.slot || line.voiceOrder < order) return this
+    if (issue == DiagnosticIssue.OFFLINE) {
+        if (offlineIdentity != id || !line.offlineLive) return this
+        // Android can report the voice network type after registration. Only
+        // fill a missing mobile route for the original callback, never re-age it.
+        if (line.voiceOrder == order && voice?.registered == true) {
+            if (order <= 0L || order != offlineEventOrder || line.checkedAt != at ||
+                voice.confirmedVoice != 0 || voice.lteVoice != null || voice.nrVoice != null ||
+                line.voiceSnapshot().confirmedVoice !in setOf(1, 4)) return this
+            return copy(voice = voice.copy(lteVoice = line.lteVoice, nrVoice = line.nrVoice))
+        }
+    }
     // A framework event first hides the old route. Its verified reading arrives
     // with the same sequence number and may fill that gap exactly once.
     if (line.voiceOrder == order && (order <= 0L || voice?.registered != null || line.registered == null))
         return this
-    return copy(previousOnly = line.previousOnly, voice = line.voiceSnapshot(), at = line.checkedAt ?: at, order = line.voiceOrder,
+    return copy(previousOnly = line.previousOnly, voice = if (issue == DiagnosticIssue.OFFLINE)
+        line.voiceSnapshot().copy(volte = null, vowifi = null) else line.voiceSnapshot(), at = line.checkedAt ?: at, order = line.voiceOrder,
         offlineEventOrder = if (issue == DiagnosticIssue.OFFLINE && line.offlineLive) line.voiceOrder else 0L,
         network = if (line.registered == false && issue == null)
             line.findings.forCalls((allowed ?: 0) and Settings(volte == true, vowifi == true).bits)
@@ -85,8 +97,13 @@ internal fun LineState.offlineDiagnosis(id: Identity): Diagnosis? {
     if (slot != id.slot || !offlineLive || registered == null || checkedAt == null) return null
     return Diagnosis(null, null, null, voiceSnapshot().copy(volte = null, vowifi = null), autoRestore, autoPaused,
         at = checkedAt, order = voiceOrder, issue = DiagnosticIssue.OFFLINE,
-        offlineEventOrder = voiceOrder, previousOnly = previousOnly, settingsAt = 0L)
+        offlineEventOrder = voiceOrder, offlineIdentity = id, previousOnly = previousOnly, settingsAt = 0L)
 }
+
+// Legacy registration queries have no callback order. A delayed callback
+// cannot replace a newer event simply because its wall clock was later.
+internal fun Diagnosis.newerOfflineThan(existing: Diagnosis?) = existing == null ||
+    (at > existing.at && (order == 0L || order > existing.order))
 
 internal fun Diagnosis.canReplace(existing: Diagnosis?, rejectedOrder: Long): Boolean =
     order > rejectedOrder && (existing == null || order > existing.order ||
@@ -230,8 +247,13 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
         var request = !opened || attempt > 0
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (!request) {
-                result = recent()?.takeIf { !online || it.order >= (result?.order ?: 0L) }
-                    ?: result?.copy(previousOnly = true)
+                val candidate = recent()
+                result = when {
+                    candidate == null -> result?.copy(previousOnly = true)
+                    online -> candidate.takeIf { it.order >= (result?.order ?: 0L) } ?: result?.copy(previousOnly = true)
+                    candidate.newerOfflineThan(result) -> candidate
+                    else -> result?.withVoice(id, latestLine)
+                }
                 loading = false
                 return@repeatOnLifecycle
             }
@@ -287,7 +309,7 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
             val current = result
             val newer = recent()?.takeIf {
                 if (online) it.canReplace(current, navigation.failure(id)?.order ?: -1L)
-                else current == null || it.at > current.at
+                else it.newerOfflineThan(current)
             }
             result = (newer ?: current)?.withVoice(id, line)
             if (result != null && result?.issue != DiagnosticIssue.NO_RESPONSE) navigation.recovered(id)

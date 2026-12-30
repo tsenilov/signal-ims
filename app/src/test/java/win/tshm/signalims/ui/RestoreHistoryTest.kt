@@ -22,7 +22,7 @@ class RestoreHistoryTest {
         assertEquals(0, history.take(3).latestAttemptIndex())
         val visible = history.drop(history.latestAttemptIndex())
         assertEquals(listOf("Попытка 2", "Поиск беспроводной отладки", "Настройки применены", "Стабилизация модема",
-            "Голос через IMS подтверждён", "Настройки проверены", "Завершено"), visible.map { it.traceLabel(visible) })
+            "На момент проверки · Голос через IMS подтверждён", "Настройки проверены", "Завершено"), visible.map { it.traceLabel(visible) })
         assertEquals(listOf("13,9 с", "14,0 с", "14,2 с", "14,3 с", "21,6 с", "44,4 с", "48,1 с"),
             visible.map { it.elapsedLabel(Locale.forLanguageTag("ru")) })
         assertEquals("—", first.copy(delayMs = null).elapsedLabel(Locale.US))
@@ -57,5 +57,12 @@ class RestoreHistoryTest {
             assertNotEquals(written.traceLabel(), text)
             assertNotEquals(checked.traceLabel(), text)
         }
+    }
+
+    @Test fun aTimedObservationDistinguishesNegativeUnknownAndRegisteredWithoutVoice() {
+        fun label(state: BootState) = checked.copy(state = state).traceLabel()
+        assertEquals("На момент проверки · IMS · Нет регистрации", label(BootState.UNREGISTERED))
+        assertEquals("На момент проверки · IMS · Нет данных", label(BootState.IMS_UNKNOWN))
+        assertTrue(label(BootState.VOICE_UNCONFIRMED).contains("Есть регистрация"))
     }
 }

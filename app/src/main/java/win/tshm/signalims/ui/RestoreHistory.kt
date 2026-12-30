@@ -34,7 +34,11 @@ internal fun BootEvent.traceLabel(history: List<BootEvent> = emptyList()): Strin
         BootState.SEARCHING -> return localized(R.string.trace_search, "Поиск беспроводной отладки")
         BootState.WRITTEN -> return localized(R.string.trace_written, "Настройки применены")
         BootState.SETTLING -> return localized(R.string.trace_settling, "Стабилизация модема")
-        BootState.VOICE_READY -> return localized(R.string.trace_voice_ready, "Голос через IMS подтверждён")
+        BootState.IMS_UNKNOWN -> return atBootCheck(localized(R.string.boot_ims_unknown, "IMS · Нет данных"))
+        BootState.UNREGISTERED -> return atBootCheck(localized(R.string.ims_ims_not_registered, "IMS · Нет регистрации"))
+        BootState.VOICE_UNCONFIRMED -> return atBootCheck(localized(R.string.ims_ims_registered_voice_unconfirmed,
+            "IMS · Есть регистрация. Звонки не подтверждены"))
+        BootState.VOICE_READY -> return atBootCheck(localized(R.string.trace_voice_ready, "Голос через IMS подтверждён"))
         BootState.CHECKED -> return localized(R.string.trace_verified, "Настройки проверены")
         BootState.WAITING -> localized(R.string.trace_waiting, "Ожидание")
         BootState.RETRY -> localized(R.string.trace_retry, "Запланирован повтор")

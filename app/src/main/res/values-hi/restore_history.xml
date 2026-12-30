@@ -11,6 +11,7 @@
     <string name="trace_wifi">Wi-Fi कनेक्शन नहीं है</string>
     <string name="trace_search">वायरलेस डीबगिंग की खोज जारी है</string>
     <string name="trace_settling">मॉडेम के स्थिर होने की प्रतीक्षा</string>
+    <string name="trace_at_check">जाँच के समय · %1$s</string>
     <string name="trace_voice_ready">IMS के ज़रिए वॉइस की पुष्टि हुई</string>
     <string name="trace_debug">वायरलेस डीबगिंग उपलब्ध नहीं है</string>
     <string name="trace_adb">लोकल ADB से कनेक्शन नहीं है</string>
