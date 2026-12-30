@@ -1,0 +1,23 @@
+<resources>
+    <string name="trace_title">الاستعادة التلقائية بعد إعادة التشغيل</string>
+    <string name="trace_clock">الوقت بالثواني منذ تلقّي التطبيق إشعار إعادة التشغيل من Android.</string>
+    <string name="trace_received">تم تلقّي إشعار إعادة التشغيل</string>
+    <string name="trace_attempt">المحاولة %1$d</string>
+    <string name="trace_waiting">في الانتظار</string>
+    <string name="trace_written">تم تطبيق الإعدادات</string>
+    <string name="trace_retry">تمت جدولة إعادة المحاولة</string>
+    <string name="trace_done">انتهت المحاولة</string>
+    <string name="trace_verified">تم التحقق من الإعدادات</string>
+    <string name="trace_wifi">لا يوجد اتصال بشبكة Wi-Fi</string>
+    <string name="trace_search">جارٍ البحث عن خدمة تصحيح الأخطاء لاسلكيًا</string>
+    <string name="trace_debug">تصحيح الأخطاء لاسلكيًا غير متاح</string>
+    <string name="trace_adb">لا يوجد اتصال بخدمة ADB المحلية</string>
+    <string name="trace_call">مكالمة جارية</string>
+    <string name="trace_loading">لا يزال ملف تعريف SIM قيد التحميل</string>
+    <string name="trace_sim">شريحة SIM غير متاحة</string>
+    <string name="trace_update">بانتظار تثبيت التحديث</string>
+    <string name="trace_mismatch">إعدادات المكالمات غير متطابقة</string>
+    <string name="trace_readback">تعذّر التحقق من إعدادات المكالمات</string>
+    <string name="trace_all">عرض المحاولات السابقة</string>
+    <string name="trace_less">عرض المحاولة الأخيرة فقط</string>
+</resources>

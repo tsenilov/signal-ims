@@ -1,0 +1,23 @@
+<resources>
+    <string name="trace_title">Pemulihan otomatis setelah mulai ulang</string>
+    <string name="trace_clock">Waktu dalam detik sejak aplikasi menerima pemberitahuan mulai ulang dari Android.</string>
+    <string name="trace_received">Mulai ulang terdeteksi</string>
+    <string name="trace_attempt">Percobaan ke-%1$d</string>
+    <string name="trace_waiting">Menunggu</string>
+    <string name="trace_written">Setelan diterapkan</string>
+    <string name="trace_retry">Percobaan ulang dijadwalkan</string>
+    <string name="trace_done">Selesai</string>
+    <string name="trace_verified">Setelan terverifikasi</string>
+    <string name="trace_wifi">Tidak ada koneksi Wi-Fi</string>
+    <string name="trace_search">Mencari debugging nirkabel</string>
+    <string name="trace_debug">Debugging nirkabel tidak tersedia</string>
+    <string name="trace_adb">Tidak ada koneksi ke ADB lokal</string>
+    <string name="trace_call">Panggilan berlangsung</string>
+    <string name="trace_loading">Profil SIM masih dimuat</string>
+    <string name="trace_sim">SIM tidak tersedia</string>
+    <string name="trace_update">Pembaruan tertunda</string>
+    <string name="trace_mismatch">Setelan panggilan tidak cocok</string>
+    <string name="trace_readback">Tidak dapat memverifikasi setelan panggilan</string>
+    <string name="trace_all">Tampilkan percobaan sebelumnya</string>
+    <string name="trace_less">Tampilkan percobaan terakhir saja</string>
+</resources>

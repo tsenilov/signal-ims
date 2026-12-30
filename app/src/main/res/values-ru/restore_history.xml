@@ -1,0 +1,23 @@
+<resources>
+    <string name="trace_title">Автовосстановление после перезагрузки</string>
+    <string name="trace_clock">Время в секундах с момента, когда приложение получило от Android сигнал о перезагрузке.</string>
+    <string name="trace_received">Получен сигнал о перезагрузке</string>
+    <string name="trace_attempt">Попытка %1$d</string>
+    <string name="trace_waiting">Ожидание</string>
+    <string name="trace_written">Настройки применены</string>
+    <string name="trace_retry">Запланирован повтор</string>
+    <string name="trace_done">Завершено</string>
+    <string name="trace_verified">Настройки проверены</string>
+    <string name="trace_wifi">Нет подключения к Wi-Fi</string>
+    <string name="trace_search">Поиск беспроводной отладки</string>
+    <string name="trace_debug">Беспроводная отладка недоступна</string>
+    <string name="trace_adb">Нет связи с локальным ADB</string>
+    <string name="trace_call">Идёт звонок</string>
+    <string name="trace_loading">Профиль SIM ещё загружается</string>
+    <string name="trace_sim">SIM недоступна</string>
+    <string name="trace_update">Ожидается установка обновления</string>
+    <string name="trace_mismatch">Настройки звонков не совпадают</string>
+    <string name="trace_readback">Не удалось проверить настройки звонков</string>
+    <string name="trace_all">Показать предыдущие попытки</string>
+    <string name="trace_less">Показать только последнюю попытку</string>
+</resources>

@@ -1,0 +1,23 @@
+<resources>
+    <string name="trace_title">Restauração automática após reiniciar</string>
+    <string name="trace_clock">Segundos desde que o app recebeu o aviso de reinicialização do Android.</string>
+    <string name="trace_received">Reinicialização detectada</string>
+    <string name="trace_attempt">Tentativa %1$d</string>
+    <string name="trace_waiting">Aguardando</string>
+    <string name="trace_written">Configurações aplicadas</string>
+    <string name="trace_retry">Nova tentativa agendada</string>
+    <string name="trace_done">Concluído</string>
+    <string name="trace_verified">Configurações verificadas</string>
+    <string name="trace_wifi">Sem conexão Wi-Fi</string>
+    <string name="trace_search">Buscando a depuração sem fio</string>
+    <string name="trace_debug">Depuração sem fio indisponível</string>
+    <string name="trace_adb">Sem conexão com o ADB local</string>
+    <string name="trace_call">Chamada em andamento</string>
+    <string name="trace_loading">O perfil do SIM ainda está carregando</string>
+    <string name="trace_sim">SIM indisponível</string>
+    <string name="trace_update">Atualização pendente</string>
+    <string name="trace_mismatch">As configurações de chamada não correspondem</string>
+    <string name="trace_readback">Não foi possível verificar as configurações de chamada</string>
+    <string name="trace_all">Ver tentativas anteriores</string>
+    <string name="trace_less">Ver apenas a última tentativa</string>
+</resources>

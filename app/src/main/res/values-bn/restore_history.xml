@@ -1,0 +1,23 @@
+<resources>
+    <string name="trace_title">রিস্টার্টের পর স্বয়ংক্রিয়ভাবে পুনরুদ্ধার</string>
+    <string name="trace_clock">অ্যাপটি Android থেকে রিস্টার্টের বিজ্ঞপ্তি পাওয়ার পর কেটে যাওয়া সময়, সেকেন্ডে।</string>
+    <string name="trace_received">রিস্টার্টের বিজ্ঞপ্তি পাওয়া গেছে</string>
+    <string name="trace_attempt">চেষ্টা %1$d</string>
+    <string name="trace_waiting">অপেক্ষা করা হচ্ছে</string>
+    <string name="trace_written">সেটিংস প্রয়োগ করা হয়েছে</string>
+    <string name="trace_retry">আবার চেষ্টা করার সময় নির্ধারিত হয়েছে</string>
+    <string name="trace_done">চেষ্টা শেষ হয়েছে</string>
+    <string name="trace_verified">সেটিংস যাচাই করা হয়েছে</string>
+    <string name="trace_wifi">Wi-Fi সংযোগ নেই</string>
+    <string name="trace_search">ওয়্যারলেস ডিবাগিং খোঁজা হচ্ছে</string>
+    <string name="trace_debug">ওয়্যারলেস ডিবাগিং পাওয়া যাচ্ছে না</string>
+    <string name="trace_adb">স্থানীয় ADB-এর সঙ্গে সংযোগ নেই</string>
+    <string name="trace_call">কল চলছে</string>
+    <string name="trace_loading">সিম প্রোফাইল এখনও লোড হচ্ছে</string>
+    <string name="trace_sim">সিম পাওয়া যাচ্ছে না</string>
+    <string name="trace_update">আপডেট ইনস্টল হওয়ার অপেক্ষায়</string>
+    <string name="trace_mismatch">কলের সেটিংস মিলছে না</string>
+    <string name="trace_readback">কলের সেটিংস যাচাই করা যায়নি</string>
+    <string name="trace_all">আগের চেষ্টাগুলি দেখুন</string>
+    <string name="trace_less">শুধু শেষ চেষ্টা দেখুন</string>
+</resources>

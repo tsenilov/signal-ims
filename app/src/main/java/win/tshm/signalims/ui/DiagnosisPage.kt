@@ -310,7 +310,7 @@ internal fun DiagnosisPage(name: String, id: Identity, controller: ImsController
     }
     DiagnosisScreen(name, loading, enriched, back, nr, isYandex, id.subId, sim, cooldown,
         historyPending = historyOrder != null && historyOrder == enriched?.order,
-        codes = navigation.codesFor(id),
+        codes = navigation.codesFor(id), restoreId = id,
         cacheOnly = !checkOnOpen && attempt == 0,
         failure = failure.takeIf { enriched == null || enriched.issue == DiagnosticIssue.NO_RESPONSE }) { attempt++ }
 }
@@ -321,7 +321,7 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
                              subId: Int = -1, sim: SimSummary? = null, cooldown: Boolean = false, cacheOnly: Boolean = false,
                              failure: MissedRead? = null, historyPending: Boolean = false,
                              codes: MutableState<Boolean> = remember(subId) { mutableStateOf(false) },
-                             refresh: () -> Unit) {
+                             restoreId: Identity? = null, refresh: () -> Unit) {
     val again = localized(R.string.diagnosis_refresh, "Проверить заново")
     val checking = localized(R.string.voice_checking_registration, "Проверяем регистрацию…")
     val lineName = listOfNotNull(name, sim?.location).joinToString(" · ")
@@ -355,6 +355,7 @@ internal fun DiagnosisScreen(name: String, loading: Boolean, result: Diagnosis?,
         if (result != null) DiagnosisResults(lineName, result, nr, loading, isYandex, subId, sim, historyPending, codes)
         else if (!loading && failure == null) Text(stringResource(if (cacheOnly) R.string.no_fresh_result
             else R.string.device_android_could_not_query_ims_refresh))
+        if (restoreId != null) key(restoreId) { RestoreHistory(restoreId) }
     }
 }
 

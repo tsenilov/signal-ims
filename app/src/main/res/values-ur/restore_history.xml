@@ -1,0 +1,23 @@
+<resources>
+    <string name="trace_title">دوبارہ شروع ہونے پر خودکار بحالی</string>
+    <string name="trace_clock">ایپ کو Android سے دوبارہ شروع ہونے کا پیغام ملنے کے بعد گزرا ہوا وقت، سیکنڈ میں۔</string>
+    <string name="trace_received">دوبارہ شروع ہونے کا پیغام موصول ہوا</string>
+    <string name="trace_attempt">کوشش %1$d</string>
+    <string name="trace_waiting">انتظار ہے</string>
+    <string name="trace_written">ترتیبات لاگو ہو گئیں</string>
+    <string name="trace_retry">دوبارہ کوشش طے ہو گئی</string>
+    <string name="trace_done">کوشش ختم ہوئی</string>
+    <string name="trace_verified">ترتیبات کی تصدیق ہو گئی</string>
+    <string name="trace_wifi">Wi-Fi سے کنکشن نہیں ہے</string>
+    <string name="trace_search">وائرلیس ڈیبگنگ کی تلاش جاری ہے</string>
+    <string name="trace_debug">وائرلیس ڈیبگنگ دستیاب نہیں</string>
+    <string name="trace_adb">مقامی ADB سے کنکشن نہیں ہے</string>
+    <string name="trace_call">کال جاری ہے</string>
+    <string name="trace_loading">سم پروفائل ابھی لوڈ ہو رہا ہے</string>
+    <string name="trace_sim">سم دستیاب نہیں</string>
+    <string name="trace_update">اپ ڈیٹ کی تنصیب کا انتظار ہے</string>
+    <string name="trace_mismatch">کال کی ترتیبات مختلف ہیں</string>
+    <string name="trace_readback">کال کی ترتیبات کی تصدیق نہیں ہو سکی</string>
+    <string name="trace_all">پچھلی کوششیں دکھائیں</string>
+    <string name="trace_less">صرف آخری کوشش دکھائیں</string>
+</resources>

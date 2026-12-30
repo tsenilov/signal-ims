@@ -1,0 +1,23 @@
+<resources>
+    <string name="trace_title">रीस्टार्ट के बाद अपने आप बहाल करना</string>
+    <string name="trace_clock">ऐप को Android से रीस्टार्ट की सूचना मिलने के बाद बीता समय, सेकंड में।</string>
+    <string name="trace_received">रीस्टार्ट की सूचना मिली</string>
+    <string name="trace_attempt">कोशिश %1$d</string>
+    <string name="trace_waiting">इंतज़ार है</string>
+    <string name="trace_written">सेटिंग लागू हुईं</string>
+    <string name="trace_retry">फिर से कोशिश करने का समय तय हुआ</string>
+    <string name="trace_done">कोशिश पूरी हुई</string>
+    <string name="trace_verified">सेटिंग की पुष्टि हुई</string>
+    <string name="trace_wifi">Wi-Fi कनेक्शन नहीं है</string>
+    <string name="trace_search">वायरलेस डीबगिंग की खोज जारी है</string>
+    <string name="trace_debug">वायरलेस डीबगिंग उपलब्ध नहीं है</string>
+    <string name="trace_adb">लोकल ADB से कनेक्शन नहीं है</string>
+    <string name="trace_call">कॉल जारी है</string>
+    <string name="trace_loading">सिम प्रोफ़ाइल अभी लोड हो रही है</string>
+    <string name="trace_sim">सिम उपलब्ध नहीं है</string>
+    <string name="trace_update">अपडेट इंस्टॉल होने का इंतज़ार है</string>
+    <string name="trace_mismatch">कॉल की सेटिंग मेल नहीं खातीं</string>
+    <string name="trace_readback">कॉल की सेटिंग की पुष्टि नहीं हो सकी</string>
+    <string name="trace_all">पिछली कोशिशें दिखाएँ</string>
+    <string name="trace_less">सिर्फ़ आखिरी कोशिश दिखाएँ</string>
+</resources>

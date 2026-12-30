@@ -1,0 +1,23 @@
+<resources>
+    <string name="trace_title">重启后自动恢复</string>
+    <string name="trace_clock">从应用收到 Android 重启通知时开始计时，单位为秒。</string>
+    <string name="trace_received">已收到重启通知</string>
+    <string name="trace_attempt">第 %1$d 次尝试</string>
+    <string name="trace_waiting">等待中</string>
+    <string name="trace_written">已应用设置</string>
+    <string name="trace_retry">已安排重试</string>
+    <string name="trace_done">已结束</string>
+    <string name="trace_verified">已验证设置</string>
+    <string name="trace_wifi">未连接到 Wi-Fi</string>
+    <string name="trace_search">正在查找无线调试服务</string>
+    <string name="trace_debug">无线调试不可用</string>
+    <string name="trace_adb">无法连接到本机 ADB</string>
+    <string name="trace_call">正在通话</string>
+    <string name="trace_loading">仍在加载 SIM 卡配置</string>
+    <string name="trace_sim">SIM 卡不可用</string>
+    <string name="trace_update">正在等待安装更新</string>
+    <string name="trace_mismatch">通话设置不一致</string>
+    <string name="trace_readback">无法验证通话设置</string>
+    <string name="trace_all">显示之前的尝试</string>
+    <string name="trace_less">仅显示最近一次尝试</string>
+</resources>

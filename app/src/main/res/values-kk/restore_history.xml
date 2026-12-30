@@ -1,0 +1,23 @@
+<resources>
+    <string name="trace_title">Қайта іске қосылғаннан кейін автоматты түрде қалпына келтіру</string>
+    <string name="trace_clock">Қолданба Android жүйесінен қайта іске қосу туралы хабар алған сәттен бері өткен уақыт (секундпен).</string>
+    <string name="trace_received">Қайта іске қосу туралы хабар алынды</string>
+    <string name="trace_attempt">%1$d-әрекет</string>
+    <string name="trace_waiting">Күту</string>
+    <string name="trace_written">Параметрлер қолданылды</string>
+    <string name="trace_retry">Қайталап көру жоспарланды</string>
+    <string name="trace_done">Аяқталды</string>
+    <string name="trace_verified">Параметрлер тексерілді</string>
+    <string name="trace_wifi">Wi-Fi қосылымы жоқ</string>
+    <string name="trace_search">Сымсыз жөндеу ізделуде</string>
+    <string name="trace_debug">Сымсыз жөндеу қолжетімсіз</string>
+    <string name="trace_adb">Жергілікті ADB қызметіне қосылым жоқ</string>
+    <string name="trace_call">Қоңырау жүріп жатыр</string>
+    <string name="trace_loading">SIM профилі әлі жүктелуде</string>
+    <string name="trace_sim">SIM қолжетімсіз</string>
+    <string name="trace_update">Жаңарту орнатылуды күтуде</string>
+    <string name="trace_mismatch">Қоңырау параметрлері сәйкес келмейді</string>
+    <string name="trace_readback">Қоңырау параметрлерін тексеру мүмкін болмады</string>
+    <string name="trace_all">Алдыңғы әрекеттерді көрсету</string>
+    <string name="trace_less">Тек соңғы әрекетті көрсету</string>
+</resources>

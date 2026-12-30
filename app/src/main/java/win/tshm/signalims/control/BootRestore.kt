@@ -20,6 +20,7 @@ import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -81,8 +82,10 @@ internal class BootPlan(private val app: Context) {
             prefs.getInt("system_" + key, 0) == -1
     }
 
-    // Commit the attempt and its provisional outcome together. Death during IPC
-    // must neither expose a previous boot's success nor permit another write.
+    fun systemRestored(id: Identity, generation: Int) =
+        prefs.getInt("system_" + id.fileName, -1) == generation
+
+    // A lost IPC response must never enable another write.
     fun mark(id: Identity, boot: Int, notice: Notice = Notice(NoticeKind.UNVERIFIED)) {
         check(prefs.edit().putInt(id.fileName, boot)
             .putInt("system_" + id.fileName, if (notice.kind == NoticeKind.SYSTEM_RESTORED) boot else -1)
@@ -99,10 +102,23 @@ internal class BootPlan(private val app: Context) {
     }
     fun lastResult() = prefs.getString("result", null)?.takeIf { prefs.getInt("resultBoot", -1) == boot() }
         ?.lines()?.mapNotNull { Notice.decode(it)?.render() }?.takeIf { it.isNotEmpty() }?.joinToString("\n")
-    fun lastFor(id: Identity): BootResult? {
-        val raw = prefs.getString("history_" + id.fileName, null) ?: return null
+    fun lastFor(id: Identity) = lastForMember(id.fileName)
+    private fun lastForMember(key: String): BootResult? {
+        val raw = prefs.getString("history_" + key, null) ?: return null
         val at = raw.substringBefore('|').toLongOrNull()?.takeIf { it > 0 } ?: return null
         return BootResult(at, Notice.decode(raw.substringAfter('|')) ?: return null)
+    }
+
+    // A user enabling restore manually also writes the boot count but clears
+    // the system marker. Never attribute old results to that new decision.
+    fun markedResults(generation: Int): Map<String, NoticeKind> = buildMap {
+        if (boot() != generation) return@buildMap
+        for (key in members()) {
+            if (prefs.getInt(key, -1) != generation) continue
+            val marker = prefs.getInt("system_" + key, Int.MIN_VALUE)
+            if (marker == -1 || marker == generation)
+                put(key, lastForMember(key)?.notice?.kind ?: NoticeKind.UNVERIFIED)
+        }
     }
 
     fun results(id: Identity) = callbackFlow {
@@ -153,7 +169,7 @@ internal class BootPlan(private val app: Context) {
         // A manual enrollment clears the marker even if the profile is identical.
         for (id in active.unambiguousLines()) {
             if (id in messages || !enabled(id)) continue
-            if (ownsAttempt(id, generation) || prefs.getInt("system_" + id.fileName, -1) == generation)
+            if (ownsAttempt(id, generation) || systemRestored(id, generation))
                 lastFor(id)?.notice?.let { results += it.copy(slot = id.slot + 1) }
         }
         if (results.isEmpty() || boot() != generation) return
@@ -186,13 +202,33 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val plan = BootPlan(context)
         val generation = plan.boot()
-        if (generation < 0 || plan.due(generation).isEmpty()) return
-        val work = OneTimeWorkRequestBuilder<BootRestore>()
-            .setInputData(workDataOf("boot" to generation))
-            .setInitialDelay(25, TimeUnit.SECONDS)
-            .setBackoffCriteria(BackoffPolicy.LINEAR, 45, TimeUnit.SECONDS)
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork("signal-ims-boot-$generation", ExistingWorkPolicy.KEEP, work)
+        if (generation < 0) return
+        val members = plan.due(generation)
+        if (members.isEmpty()) return
+        bootRead { BootTrace(context).received(generation, members) }
+        WorkManager.getInstance(context).enqueueUniqueWork("signal-ims-boot-$generation",
+            ExistingWorkPolicy.KEEP, bootRequest(generation))
+    }
+}
+
+// Request an immediate job once after unlock. Later retries remain ordinary,
+// bounded WorkManager jobs, even when expedited quota is exhausted.
+internal fun bootRequest(generation: Int) = OneTimeWorkRequestBuilder<BootRestore>()
+    .setInputData(workDataOf("boot" to generation))
+    .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
+    .build()
+
+// Only the first worker waits briefly for network and subscription callbacks.
+// All sleeps happen outside radioLock and before opening a wireless session.
+internal fun readinessDelay(attempt: Int, sample: Int, reason: NoticeKind): Long? {
+    if (attempt != 0 || reason !in setOf(NoticeKind.LOADING, NoticeKind.MISSING_SIM, NoticeKind.NEED_WIFI))
+        return null
+    return when (sample) {
+        0 -> 1500L
+        1 -> 2500L
+        2 -> 4000L
+        else -> null
     }
 }
 
@@ -234,7 +270,24 @@ internal fun bootBatch(due: Set<String>, active: List<Identity>,
 internal fun BootBatch.failures(reason: NoticeKind) =
     waiting + ready.associateWith { Notice(reason) }
 
-internal fun retryBoot(attempt: Int, remaining: Set<String>) = remaining.isNotEmpty() && attempt < 5
+// Starts nominally at 0, 10, 30, 70, 150, 310 and 630 seconds plus processing time.
+internal fun retryBoot(attempt: Int, remaining: Set<String>) = remaining.isNotEmpty() && attempt < 6
+
+internal fun BootBatch.reasons(reason: NoticeKind): Map<String, NoticeKind> = buildMap {
+    missing.forEach { put(it, NoticeKind.MISSING_SIM) }
+    waiting.forEach { (id, notice) -> put(id.fileName, notice.kind) }
+    ready.forEach { put(it.fileName, reason) }
+}
+
+// A second SIM can finish loading while its peer is being restored. Reuse
+// the open session for that SIM only, before waiting for modem readback.
+internal fun BootBatch.candidates(refresh: () -> BootBatch?): Sequence<Identity> = sequence {
+    yieldAll(ready)
+    if (waiting.isEmpty() && missing.isEmpty()) return@sequence
+    val late = missing + waiting.keys.map { it.fileName }
+    val current = refresh() ?: return@sequence
+    for (id in current.ready) if (id.fileName in late) yield(id)
+}
 
 internal typealias BootReader = (Identity) -> Snapshot?
 
@@ -339,9 +392,14 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
         if (generation < 0 || generation != plan.boot()) {
             return@withContext Result.success()
         }
+        val journal = bootRead { BootTrace(app) }
+        val enrolled = radioLock.withLock {
+            bootRead { journal?.reconcile(generation, plan.markedResults(generation)) }
+            plan.due(generation)
+        }
         // WorkManager may resume after the final pre-IPC marker but before the
         // response was journalled. Publish the uncertain outcome without ADB.
-        if (plan.due(generation).isEmpty()) {
+        if (enrolled.isEmpty()) {
             radioLock.withLock {
                 if (plan.lastResult() == null) {
                     val active = bootRead { app.activeLines() }.orEmpty()
@@ -350,6 +408,7 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             }
             return@withContext Result.success()
         }
+        val trace = bootRead { journal?.start(generation, runAttemptCount, enrolled) }
         val attempted = mutableSetOf<String>()
         val verified = linkedMapOf<Identity, BootRecovery.Outcome>()
         val messages = linkedMapOf<Identity, Notice>()
@@ -381,8 +440,8 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             val remaining = plan.due(generation)
             denied = denied || !app.hasPhonePermission()
             val retry = !denied && retryBoot(runAttemptCount, remaining)
-            val outstanding = if (retry || remaining.isEmpty() || active == null) null else batch(remaining, active)
-            if (outstanding != null && !denied) messages.putAll(outstanding.failures(reason))
+            val outstanding = if (remaining.isEmpty() || active == null) null else batch(remaining, active)
+            if (!retry && outstanding != null && !denied) messages.putAll(outstanding.failures(reason))
             val unavailable = when {
                 denied -> Notice(NoticeKind.NO_PERMISSION)
                 active == null -> Notice(NoticeKind.LOADING)
@@ -391,6 +450,13 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             plan.finish(generation, messages, if (denied) remaining else outstanding?.missing ?: remaining,
                 active.orEmpty().filter { it.fileName !in attempted }, retry, unavailable) {
                 status(it, verified[it])
+            }
+            bootRead {
+                if (plan.boot() != generation) return@bootRead
+                val pendingReasons = outstanding?.reasons(reason).orEmpty()
+                val results = plan.markedResults(generation).filterKeys { it in enrolled }.toMutableMap()
+                for (key in remaining) results[key] = unavailable?.kind ?: pendingReasons[key] ?: reason
+                trace?.finish(retry, results, remaining)
             }
             return when {
                 retry -> Result.retry()
@@ -410,36 +476,61 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             if (plan.boot() != generation || plan.due(generation).isEmpty()) return null
             val active = bootRead { app.activeLines() } ?: return null
             plan.confirmSystemProfiles(generation, active, ::alreadyRestored)
-            return batch(plan.due(generation), active).takeIf { it.ready.isNotEmpty() }
+            return batch(plan.due(generation), active)
         }
 
+        var stage = NoticeKind.LOADING
         try {
-            val startup = radioLock.withLock {
-                if (ready() == null) return@withLock complete()
-                if (!app.idle()) return@withLock complete(NoticeKind.IN_CALL)
-                null
+            var sample = 0
+            while (true) {
+                val readiness = radioLock.withLock {
+                    if (plan.boot() != generation) return@withContext Result.success()
+                    val batch = ready()
+                    val due = plan.due(generation)
+                    if (due.isEmpty()) return@withContext complete()
+                    val reason = when {
+                        !app.hasPhonePermission() -> NoticeKind.NO_PERMISSION
+                        batch == null -> NoticeKind.LOADING
+                        batch.ready.isEmpty() -> if (batch.waiting.isEmpty()) NoticeKind.MISSING_SIM else NoticeKind.LOADING
+                        !app.idle() -> NoticeKind.IN_CALL
+                        !wifiAvailable() -> NoticeKind.NEED_WIFI
+                        else -> null
+                    }
+                    val reasons = batch?.reasons(reason ?: NoticeKind.NEED_DEBUG)
+                    for (member in due) {
+                        val why = reasons?.get(member) ?: reason ?: NoticeKind.LOADING
+                        bootRead { trace?.waiting(member, why) }
+                    }
+                    reason
+                } ?: break
+                val pause = readinessDelay(runAttemptCount, sample++, readiness)
+                    ?: return@withContext report(readiness)
+                delay(pause)
             }
-            if (startup != null) return@withContext startup
-            if (!wifiAvailable()) return@withContext report(NoticeKind.NEED_WIFI)
+            stage = NoticeKind.NEED_DEBUG
             val port = withTimeoutOrNull(14000) {
                 LocalDiscovery(app).observe(includePairing = false).connectionPort()
             } ?: return@withContext report(if (wifiAvailable()) NoticeKind.NEED_DEBUG else NoticeKind.NEED_WIFI)
+            stage = NoticeKind.NO_ADB
             var blocked = NoticeKind.LOADING
             val early = radioLock.withLock {
-                if (win.tshm.signalims.updates.Updater.pendingInstall(app)) return@withLock complete()
-                val batch = ready() ?: return@withLock complete()
+                if (win.tshm.signalims.updates.Updater.pendingInstall(app)) return@withLock complete(NoticeKind.CHECK_SETTINGS)
+                val batch = ready()?.takeIf { it.ready.isNotEmpty() } ?: return@withLock complete()
                 if (!app.idle()) return@withLock complete(NoticeKind.IN_CALL)
                 if (!wifiAvailable()) return@withLock complete(NoticeKind.NEED_WIFI)
                 val worker = currentCoroutineContext()
                 withBootSession<Kadb>({ body -> withDevice(app, port, body) }) { adb ->
-                    for (id in batch.ready) {
+                    for (id in batch.candidates { worker.ensureActive(); ready() }) {
                         worker.ensureActive()
                         // Opening ADB or restarting IMS on the previous line can
                         // take seconds. Never use a stale or ambiguous slot.
                         if (generation != plan.boot() || status(id, null) != ReadbackLine.CURRENT) continue
                         if (!app.idle()) { blocked = NoticeKind.IN_CALL; break }
                         if (!wifiAvailable()) { blocked = NoticeKind.NEED_WIFI; break }
-                        if (!loaded(id)) continue
+                        if (!loaded(id)) {
+                            bootRead { trace?.waiting(id.fileName, NoticeKind.LOADING) }
+                            continue
+                        }
                         if (plan.confirmSystemProfiles(generation, listOf(id), ::alreadyRestored).isNotEmpty()) continue
                         // Record the attempt before IPC. A lost response must not trigger another write.
                         plan.mark(id, generation)
@@ -449,6 +540,7 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
                             val recovery = BootRecovery(ProfileDevice(app, adb, id), ProfileFile(app, id),
                                 device, RecoveryStore(app, id))
                             val outcome = recovery.restore(plan.enabled(id)) { app.availableVoice(id.subId) }
+                            if (outcome.changed) bootRead { trace?.written(id.fileName) }
                             if (outcome.restart) device.restartIms()
                             verified[id] = outcome
                         } catch (e: CancellationException) {
@@ -492,13 +584,18 @@ class BootRestore(context: Context, params: WorkerParameters) : CoroutineWorker(
             val reason = when {
                 failure is ControlError && failure.kind == NoticeKind.NO_PERMISSION -> NoticeKind.NO_PERMISSION
                 bootRead { wifiAvailable() } == false -> NoticeKind.NEED_WIFI
-                else -> NoticeKind.NO_ADB
+                else -> stage
             }
             try { report(reason) }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 // A failed journal commit must never re-enable a marked write.
-                if (retryBoot(runAttemptCount, plan.due(generation))) Result.retry() else Result.failure()
+                val pending = plan.due(generation)
+                val again = retryBoot(runAttemptCount, pending)
+                bootRead {
+                    trace?.finish(again, enrolled.associateWith { NoticeKind.INTERRUPTED }, pending)
+                }
+                if (again) Result.retry() else Result.failure()
             }
         }
     }

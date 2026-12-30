@@ -22,6 +22,65 @@ internal class BootRestoreTest {
     private val live = Snapshot.parse("SIGNAL1 11110")
     private val current = { _: Identity, _: BootRecovery.Outcome -> ReadbackLine.CURRENT }
 
+    @Test fun delayedSecondLineJoinsTheSameConnectionOnlyAfterFirstLine() {
+        val due = lines.map { it.fileName }.toSet()
+        for (initial in listOf(lines, listOf(first))) {
+            var refreshed = 0
+            val it = bootBatch(due, initial) { it == first }.candidates {
+                refreshed++
+                bootBatch(due, lines) { true }
+            }.iterator()
+            assertEquals(first, it.next())
+            assertEquals(0, refreshed)
+            assertEquals(second, it.next())
+            assertFalse(it.hasNext())
+            assertEquals(1, refreshed)
+        }
+        val original = bootBatch(due, listOf(first)) { true }
+        val replacement = second.copy(subId = 99)
+        assertEquals(listOf(first), original.candidates {
+            bootBatch(setOf(replacement.fileName), listOf(replacement)) { true }
+        }.toList())
+        assertEquals(lines, bootBatch(due, lines) { true }.candidates { error("unexpected refresh") }.toList())
+    }
+
+    @Test fun bootRequestStartsWithoutFixedDelayAndKeepsLateRecoveryWindow() {
+        val spec = bootRequest(19).workSpec
+        assertEquals(19, spec.input.getInt("boot", -1))
+        assertEquals(0L, spec.initialDelay)
+        assertTrue(spec.expedited)
+        assertEquals(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST, spec.outOfQuotaPolicy)
+        assertEquals(androidx.work.BackoffPolicy.EXPONENTIAL, spec.backoffPolicy)
+        assertEquals(10_000L, spec.backoffDelayDuration)
+        val due = setOf(first.fileName)
+        val offsets = mutableListOf(0L)
+        while (retryBoot(offsets.lastIndex, due)) {
+            check(offsets.size < 10)
+            offsets += offsets.last() + (spec.backoffDelayDuration shl offsets.lastIndex)
+        }
+        assertEquals(listOf(0L, 10_000L, 30_000L, 70_000L, 150_000L, 310_000L, 630_000L), offsets)
+    }
+
+    @Test fun readinessWaitIsBoundedToFirstWorkerAndNeverPollsCallsOrPairing() {
+        for (reason in NoticeKind.entries) {
+            val delays = (0..5).mapNotNull { readinessDelay(0, it, reason) }
+            if (reason in listOf(NoticeKind.LOADING, NoticeKind.MISSING_SIM, NoticeKind.NEED_WIFI))
+                assertEquals(listOf(1500L, 2500L, 4000L), delays)
+            else assertTrue(delays.isEmpty())
+            assertNull(readinessDelay(1, 0, reason))
+        }
+    }
+
+    @Test fun connectionErrorsDoNotHideAWaitingOrMissingPeer() {
+        val due = lines.map { it.fileName }.toSet()
+        val missing = bootBatch(due, listOf(first)) { true }.reasons(NoticeKind.NO_ADB)
+        assertEquals(NoticeKind.NO_ADB, missing[first.fileName])
+        assertEquals(NoticeKind.MISSING_SIM, missing[second.fileName])
+        val loading = bootBatch(due, lines) { it == second }.reasons(NoticeKind.NEED_WIFI)
+        assertEquals(NoticeKind.LOADING, loading[first.fileName])
+        assertEquals(NoticeKind.NEED_WIFI, loading[second.fileName])
+    }
+
     @Test fun stableLinesUseTheExistingConnectionAndOnlyIncompleteLinesNeedAnotherPass() {
         val stable = pending.mapValues { it.value.copy(restart = false) }
         val messages = mutableMapOf<Identity, Notice>()
@@ -93,7 +152,8 @@ internal class BootRestoreTest {
         assertEquals(restored, fresh.lastFor(first)?.notice)
         val remaining = fresh.due(generation)
         assertTrue(retryBoot(4, remaining))
-        assertFalse(retryBoot(5, remaining))
+        assertTrue(retryBoot(5, remaining))
+        assertFalse(retryBoot(6, remaining))
         assertEquals(listOf(second), bootBatch(remaining, lines) { true }.ready)
         fresh.mark(second, generation)
         assertFalse(retryBoot(1, fresh.due(generation)))

@@ -1,0 +1,23 @@
+<resources>
+    <string name="trace_title">Аўтааднаўленне пасля перазагрузкі</string>
+    <string name="trace_clock">Час у секундах з моманту, калі праграма атрымала ад Android сігнал аб перазагрузцы.</string>
+    <string name="trace_received">Атрыманы сігнал аб перазагрузцы</string>
+    <string name="trace_attempt">Спроба %1$d</string>
+    <string name="trace_waiting">Чаканне</string>
+    <string name="trace_written">Налады прыменены</string>
+    <string name="trace_retry">Запланавана паўторная спроба</string>
+    <string name="trace_done">Завершана</string>
+    <string name="trace_verified">Налады правераны</string>
+    <string name="trace_wifi">Няма падключэння да Wi-Fi</string>
+    <string name="trace_search">Пошук бесправадной адладкі</string>
+    <string name="trace_debug">Бесправадная адладка недаступная</string>
+    <string name="trace_adb">Няма злучэння з лакальным ADB</string>
+    <string name="trace_call">Ідзе выклік</string>
+    <string name="trace_loading">Профіль SIM яшчэ загружаецца</string>
+    <string name="trace_sim">SIM недаступная</string>
+    <string name="trace_update">Чакаецца ўсталяванне абнаўлення</string>
+    <string name="trace_mismatch">Налады выклікаў не супадаюць</string>
+    <string name="trace_readback">Не ўдалося праверыць налады выклікаў</string>
+    <string name="trace_all">Паказаць папярэднія спробы</string>
+    <string name="trace_less">Паказаць толькі апошнюю спробу</string>
+</resources>

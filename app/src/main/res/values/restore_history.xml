@@ -1,0 +1,23 @@
+<resources>
+    <string name="trace_title">Automatic restore after restart</string>
+    <string name="trace_clock">Seconds since the app received the Android restart notification.</string>
+    <string name="trace_received">Restart detected</string>
+    <string name="trace_attempt">Attempt %1$d</string>
+    <string name="trace_waiting">Waiting</string>
+    <string name="trace_written">Settings applied</string>
+    <string name="trace_retry">Retry scheduled</string>
+    <string name="trace_done">Finished</string>
+    <string name="trace_verified">Settings verified</string>
+    <string name="trace_wifi">No Wi-Fi connection</string>
+    <string name="trace_search">Looking for wireless debugging</string>
+    <string name="trace_debug">Wireless debugging unavailable</string>
+    <string name="trace_adb">No local ADB connection</string>
+    <string name="trace_call">Call in progress</string>
+    <string name="trace_loading">SIM profile still loading</string>
+    <string name="trace_sim">SIM unavailable</string>
+    <string name="trace_update">Update pending</string>
+    <string name="trace_mismatch">Call settings differ</string>
+    <string name="trace_readback">Could not verify call settings</string>
+    <string name="trace_all">Show earlier attempts</string>
+    <string name="trace_less">Show latest attempt only</string>
+</resources>
